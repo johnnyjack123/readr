@@ -65,9 +65,11 @@ void main() {
 
   // 1 at the rim, 0 where the glass becomes flat. A convex rim bends rays
   // inwards, so the pane shows what lies further inside: the background
-  // looks magnified and pulled towards the edge.
+  // looks magnified and pulled towards the edge. The rim is a quarter
+  // circle in profile, so it steepens towards the edge: the bend gathers in
+  // the last few pixels and the middle, where the labels sit, stays calm.
   float rim = 1.0 - clamp(-d / max(uBevel, 1.0), 0.0, 1.0);
-  float bend = rim * rim;
+  float bend = 1.0 - sqrt(max(1.0 - rim * rim, 0.0));
   vec2 shift = -n * uRefraction * bend;
 
   // Frosted, dispersed sample: a small golden-angle disc, every channel

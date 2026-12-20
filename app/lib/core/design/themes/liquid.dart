@@ -11,9 +11,9 @@ import 'motion_presets.dart';
 
 const _lightGlass = GlassMaterial(
   tint: Color(0x47FFFFFF),
-  refraction: 14,
+  refraction: 26,
   bevel: 20,
-  dispersion: 0.28,
+  dispersion: 0.25,
   frost: 5,
   saturation: 1.45,
   highlight: 0.62,
@@ -21,9 +21,9 @@ const _lightGlass = GlassMaterial(
 
 const _darkGlass = GlassMaterial(
   tint: Color(0x570E1320),
-  refraction: 14,
+  refraction: 26,
   bevel: 20,
-  dispersion: 0.3,
+  dispersion: 0.27,
   frost: 5,
   saturation: 1.35,
   highlight: 0.42,

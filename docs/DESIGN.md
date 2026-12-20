@@ -132,7 +132,8 @@ Theme changes animate: `AnimatedTheme` plus `ReadrTokens.lerp`.
 
 A theme with `depth.liquid` renders `Glass` as refracting glass:
 - `GlassStage` wraps a screen; `GlassBackdrop` marks what the glass shows (pages plus canvas). Glass outside a stage, or before the shader has loaded, falls back to the frosted blur.
-- Each pane snapshots its part of the backdrop (at half resolution) and draws it through `shaders/liquid_glass.frag`: rim refraction from the rounded-box distance field, chromatic aberration at the rim, frost, saturation, tint and a specular edge.
+- Each pane snapshots its part of the backdrop (at about a third of the screen resolution) and draws it through `shaders/liquid_glass.frag`: rim refraction from the rounded-box distance field, chromatic aberration at the rim, frost, saturation, tint and a specular edge.
+- The rim has a quarter-circle profile, so the bend gathers at the very edge and the middle of a pane, where its labels sit, stays nearly flat.
 - This avoids Impeller-only backdrop filters, so it runs on the Windows and Linux release engines (Skia) and on the web.
 - Panes repaint once after any frame that changed something and on scroll, then the app is idle again.
 - Use glass for floating chrome only (nav, reader bars). Content cards stay `surface`.
