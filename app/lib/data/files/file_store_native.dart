@@ -3,12 +3,11 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-
+import '../data_dir.dart';
 import 'file_store.dart';
 
 Future<FileStore> openFileStore() async {
-  final base = await getApplicationSupportDirectory();
+  final base = await appDataDir();
   final root = Directory(p.join(base.path, 'files'));
   await root.create(recursive: true);
   return _NativeFileStore(root.path);
