@@ -1,0 +1,39 @@
+{
+  "name": "readr-server",
+  "version": "1.0.0",
+  "description": "Self-hosted sync, file and web-clipping server for the readr reading app.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/index.js",
+    "test": "tsx --test --test-concurrency=1 \"test/**/*.test.ts\"",
+    "lint": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@fastify/rate-limit": "^11.3.0",
+    "@fastify/static": "^11.0.0",
+    "@mozilla/readability": "^0.6.0",
+    "fastify": "^5.12.10",
+    "jose": "^6.3.1",
+    "jsdom": "^31.3.0",
+    "sharp": "^0.35.6",
+    "yauzl": "^3.4.0",
+    "yazl": "^3.3.1"
+  },
+  "devDependencies": {
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^24.19.5",
+    "@types/yauzl": "^3.4.0",
+    "@types/yazl": "^3.3.1",
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.3"
+  }
+}

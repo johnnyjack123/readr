@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title data-i18n="ext_name"></title>
+    <link rel="preload" href="../fonts/Shrikhand-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="../fonts/ArchivoNarrow-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../styles/tokens.css" />
+    <link rel="stylesheet" href="../styles/base.css" />
+    <link rel="stylesheet" href="popup.css" />
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body data-state="loading">
+    <header class="top-bar">
+      <span class="wordmark">readr</span>
+      <button
+        class="icon-button"
+        id="open-options"
+        type="button"
+        data-i18n-aria-label="popup_settings"
+        data-i18n-title="popup_settings"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 7h9M19 7h1M4 17h3M13 17h7" />
+          <circle cx="16" cy="7" r="2.5" />
+          <circle cx="10" cy="17" r="2.5" />
+        </svg>
+      </button>
+    </header>
+
+    <main>
+      <section class="view view-setup" aria-labelledby="setup-title">
+        <img class="setup-art" src="../icons/icon-128.png" alt="" />
+        <h1 class="setup-title" id="setup-title" data-i18n="popup_setup_title"></h1>
+        <p class="setup-text" id="setup-text" data-i18n="popup_setup_text"></p>
+        <button class="btn btn-primary btn-block btn-large" id="setup-button" type="button" data-i18n="popup_setup_button"></button>
+      </section>
+
+      <section class="view view-save">
+        <article class="page-card">
+          <div class="page-favicon">
+            <img id="page-favicon" alt="" hidden />
+            <span class="page-initial" id="page-initial" aria-hidden="true"></span>
+          </div>
+          <div class="page-meta">
+            <h1 class="page-title" id="page-title"></h1>
+            <p class="page-host" id="page-host"></p>
+          </div>
+        </article>
+
+        <section class="collections" id="collections" aria-labelledby="collections-label">
+          <div class="collections-header">
+            <span class="overline" id="collections-label" data-i18n="popup_collections"></span>
+            <span class="collections-hint" data-i18n="popup_collections_hint"></span>
+          </div>
+          <div class="chip-row" id="chip-row" role="group" aria-labelledby="collections-label"></div>
+        </section>
+
+        <div class="actions">
+          <div class="reveal" id="reveal">
+            <div class="reveal-inner">
+              <div class="status" id="status">
+                <span class="status-icon status-icon-duplicate" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+                    <path d="M6.5 3.5h11v17l-5.5-3.8-5.5 3.8z" />
+                  </svg>
+                </span>
+                <span class="status-icon status-icon-error" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                    <path d="M12 6.5v7" />
+                    <path d="M12 17.5h.01" />
+                  </svg>
+                </span>
+                <div class="status-text">
+                  <strong class="status-title" id="status-title"></strong>
+                  <span class="status-detail" id="status-detail"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button class="btn btn-primary btn-block btn-large save-button" id="save-button" type="button">
+            <svg class="save-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12.5l4.5 4.5L19 7.5" />
+            </svg>
+            <span class="save-label" id="save-label"></span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="account" id="account" hidden></footer>
+    <p class="visually-hidden" id="live" aria-live="polite"></p>
+  </body>
+</html>

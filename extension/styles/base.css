@@ -1,0 +1,343 @@
+/*
+ * Shared components for popup and options page. Every value comes from tokens.css.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--canvas-bottom);
+}
+
+body {
+  margin: 0;
+  min-height: 100%;
+  font-family: var(--font-ui);
+  font-size: var(--text-body);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-normal);
+  color: var(--on-canvas);
+  background: linear-gradient(to bottom, var(--canvas-top), var(--canvas-bottom));
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.wordmark {
+  font-family: var(--font-display);
+  font-size: var(--text-wordmark);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-tight);
+  color: var(--on-canvas);
+  letter-spacing: 0;
+}
+
+.overline {
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-overline);
+  text-transform: uppercase;
+  color: var(--on-canvas-muted);
+}
+
+/* Two-tone ring so focus stays visible on the pink canvas and on green cards. */
+:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-width);
+  box-shadow: 0 0 0 calc(var(--focus-width) * 2) var(--focus-halo);
+}
+
+/* Buttons */
+
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--hit-target);
+  padding: 0 var(--space-5);
+  border: 0;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  cursor: pointer;
+  overflow: hidden;
+  isolation: isolate;
+  transition:
+    transform var(--motion-fast) var(--ease-enter),
+    background-color var(--motion-medium) var(--ease-enter),
+    color var(--motion-medium) var(--ease-enter),
+    opacity var(--motion-medium) var(--ease-enter),
+    box-shadow var(--motion-medium) var(--ease-enter);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(var(--press-scale));
+}
+
+.btn:disabled {
+  cursor: default;
+  opacity: var(--opacity-disabled);
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: var(--shadow-button);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, var(--on-accent));
+}
+
+.btn-quiet {
+  background: var(--chip);
+  color: var(--on-chip);
+}
+
+.btn-quiet:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--chip), var(--on-chip) 8%);
+}
+
+.btn-block {
+  width: 100%;
+}
+
+.btn-large {
+  min-height: calc(var(--hit-target) + var(--space-2));
+  font-size: var(--text-title);
+}
+
+/* Moving sheen that signals work in progress without a spinner. */
+.btn.is-busy::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    var(--shimmer) 50%,
+    transparent 80%
+  );
+  background-size: 200% 100%;
+  animation: shimmer var(--motion-shimmer) linear infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: var(--hit-target);
+  height: var(--hit-target);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--on-canvas-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-enter),
+    color var(--motion-fast) var(--ease-enter);
+}
+
+.icon-button:hover {
+  background: var(--chip);
+  color: var(--on-canvas);
+}
+
+.icon-button svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+/* Chips */
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: calc(var(--hit-target) - var(--space-2));
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--chip);
+  color: var(--on-chip);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-enter),
+    color var(--motion-fast) var(--ease-enter),
+    transform var(--motion-fast) var(--ease-enter);
+}
+
+.chip:active:not(:disabled) {
+  transform: scale(var(--press-scale));
+}
+
+.chip[aria-pressed="true"] {
+  background: var(--chip-selected);
+  color: var(--on-chip-selected);
+}
+
+.chip:disabled {
+  cursor: default;
+  opacity: var(--opacity-disabled);
+}
+
+.chip-dot {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--chip-dot, currentColor);
+}
+
+/* Leading slot (emoji or colour dot) and the check mark trade places on selection,
+   like a Material filter chip, so the label never shifts sideways twice. */
+.chip-lead,
+.chip-check {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  height: var(--icon-sm);
+  overflow: hidden;
+  transition:
+    width var(--motion-fast) var(--ease-enter),
+    opacity var(--motion-fast) var(--ease-enter);
+}
+
+.chip-lead {
+  width: var(--icon-sm);
+}
+
+.chip-check {
+  width: 0;
+  opacity: 0;
+}
+
+.chip[aria-pressed="true"] .chip-lead {
+  width: 0;
+  opacity: 0;
+}
+
+.chip[aria-pressed="true"] .chip-check {
+  width: var(--icon-sm);
+  opacity: 1;
+}
+
+.chip:not(:has(.chip-lead)) .chip-check {
+  margin-right: calc(var(--space-2) * -1);
+}
+
+.chip[aria-pressed="true"]:not(:has(.chip-lead)) .chip-check {
+  margin-right: 0;
+}
+
+.skeleton {
+  display: inline-block;
+  height: calc(var(--hit-target) - var(--space-2));
+  border-radius: var(--radius-pill);
+  background: var(--skeleton);
+  animation: pulse var(--motion-shimmer) var(--ease-enter) infinite alternate;
+}
+
+@keyframes pulse {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: var(--opacity-pulse);
+  }
+}
+
+/* Inputs */
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.field-label {
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
+  color: var(--on-surface-muted);
+}
+
+.input {
+  width: 100%;
+  min-height: var(--hit-target);
+  padding: 0 var(--space-4);
+  border: var(--border-width) solid var(--outline);
+  border-radius: var(--radius-md);
+  background: var(--sunken);
+  color: var(--on-surface);
+  font-size: var(--text-body);
+  transition:
+    border-color var(--motion-fast) var(--ease-enter),
+    background-color var(--motion-fast) var(--ease-enter);
+}
+
+.input::placeholder {
+  color: var(--on-surface-muted);
+  opacity: var(--opacity-placeholder);
+}
+
+.input:hover {
+  border-color: color-mix(in srgb, var(--outline) 50%, var(--on-surface) 25%);
+}
+
+/* Shared entrance used by views and staggered lists. */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn.is-busy::after,
+  .skeleton {
+    animation: none;
+  }
+}

@@ -1,0 +1,11 @@
+node_modules
+dist
+data
+test
+scripts
+*.md
+.env
+.env.*
+npm-debug.log
+*.log
+.git

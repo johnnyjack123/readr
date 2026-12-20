@@ -1,0 +1,202 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+/// Error answered by the readr server (`{ error, message }`) or a transport
+/// failure ([offline] = the server could not be reached at all).
+class ApiException implements Exception {
+  ApiException(this.status, this.code, this.message, {this.offline = false});
+
+  final int status;
+  final String code;
+  final String message;
+  final bool offline;
+
+  bool get unauthorized => status == 401;
+
+  @override
+  String toString() => 'ApiException($status $code: $message)';
+}
+
+class AuthResult {
+  AuthResult(this.token, this.user, this.sessionId);
+
+  final String token;
+  final Map<String, Object?> user;
+  final String? sessionId;
+}
+
+class SearchHit {
+  SearchHit({required this.bookId, this.page, this.section, required this.snippet, required this.rank});
+
+  final String bookId;
+  final int? page;
+  final int? section;
+
+  /// Matches are wrapped in `[[` and `]]`.
+  final String snippet;
+
+  /// bm25: lower is better.
+  final double rank;
+}
+
+/// Thin typed client for the readr HTTP API (docs/SYNC.md §7).
+class ReadrApi {
+  ReadrApi(String server, {this.token, http.Client? client})
+    : base = normalizeServer(server),
+      _http = client ?? http.Client();
+
+  final String base;
+  final String? token;
+  final http.Client _http;
+
+  static const _timeout = Duration(seconds: 30);
+
+  /// Accepts `host:port`, with or without scheme and trailing slash.
+  static String normalizeServer(String input) {
+    var s = input.trim();
+    if (!s.startsWith('http://') && !s.startsWith('https://')) s = 'http://$s';
+    while (s.endsWith('/')) {
+      s = s.substring(0, s.length - 1);
+    }
+    return s;
+  }
+
+  Uri _uri(String path, [Map<String, String>? query]) => Uri.parse('$base/api$path').replace(queryParameters: query);
+
+  Map<String, String> get _auth => {if (token != null) 'Authorization': 'Bearer $token'};
+
+  Future<Map<String, Object?>> _json(Future<http.Response> request) async {
+    final http.Response res;
+    try {
+      res = await request.timeout(_timeout);
+    } on TimeoutException {
+      throw ApiException(0, 'timeout', 'Der Server antwortet nicht.', offline: true);
+    } on http.ClientException catch (e) {
+      throw ApiException(0, 'offline', e.message, offline: true);
+    } on Exception catch (e) {
+      // SocketException etc. (dart:io types are not visible on the web).
+      throw ApiException(0, 'offline', '$e', offline: true);
+    }
+    Map<String, Object?> body = const {};
+    if (res.body.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+        if (decoded is Map<String, Object?>) body = decoded;
+      } on FormatException {
+        // Not JSON (e.g. a proxy error page); handled by the status check.
+      }
+    }
+    if (res.statusCode >= 400) {
+      throw ApiException(
+        res.statusCode,
+        body['error'] as String? ?? 'http_${res.statusCode}',
+        body['message'] as String? ?? 'Serverfehler ${res.statusCode}',
+      );
+    }
+    return body;
+  }
+
+  Future<Map<String, Object?>> _post(String path, Object body) =>
+      _json(_http.post(_uri(path), headers: {..._auth, 'Content-Type': 'application/json'}, body: jsonEncode(body)));
+
+  Future<Map<String, Object?>> health() => _json(_http.get(_uri('/health')));
+
+  Future<AuthResult> login(String username, String password, String deviceName) async {
+    final r = await _post('/auth/login', {'username': username, 'password': password, 'deviceName': deviceName});
+    return AuthResult(r['token']! as String, (r['user']! as Map).cast(), r['sessionId'] as String?);
+  }
+
+  Future<AuthResult> register(String username, String password, String deviceName) async {
+    final r = await _post('/auth/register', {'username': username, 'password': password, 'deviceName': deviceName});
+    return AuthResult(r['token']! as String, (r['user']! as Map).cast(), r['sessionId'] as String?);
+  }
+
+  Future<List<Map<String, Object?>>> sessions() async {
+    final r = await _json(_http.get(_uri('/auth/sessions'), headers: _auth));
+    return [for (final s in r['sessions']! as List) (s as Map).cast<String, Object?>()];
+  }
+
+  Future<void> revokeSession(String id) => _json(_http.delete(_uri('/auth/sessions/$id'), headers: _auth));
+
+  Future<Map<String, Object?>> sync(Map<String, Object?> body) => _post('/sync', body);
+
+  Future<List<String>> missingFiles(List<String> hashes) async {
+    final r = await _post('/files/check', {'hashes': hashes});
+    return [for (final h in r['missing']! as List) h as String];
+  }
+
+  /// Streams a file to the server (content addressed, idempotent).
+  Future<void> putFile(
+    String hash,
+    Stream<List<int>> data,
+    int size, {
+    String? mime,
+    String? fileName,
+    void Function(int sent)? onProgress,
+  }) async {
+    final req = http.StreamedRequest('PUT', _uri('/files/$hash'))
+      ..contentLength = size
+      ..headers.addAll({
+        ..._auth,
+        'Content-Type': 'application/octet-stream',
+        'X-Content-Type': ?mime,
+        if (fileName != null) 'X-File-Name': Uri.encodeComponent(fileName),
+      });
+    var sent = 0;
+    unawaited(
+      data
+          .map((chunk) {
+            sent += chunk.length;
+            onProgress?.call(sent);
+            return chunk;
+          })
+          .pipe(req.sink),
+    );
+    await _json(_http.send(req).then(http.Response.fromStream));
+  }
+
+  /// Downloads a file as a stream plus its length (if the server sent one).
+  Future<(Stream<List<int>>, int?)> getFile(String hash) async {
+    final req = http.Request('GET', _uri('/files/$hash'))..headers.addAll(_auth);
+    final http.StreamedResponse res;
+    try {
+      res = await _http.send(req).timeout(_timeout);
+    } on Exception catch (e) {
+      throw ApiException(0, 'offline', '$e', offline: true);
+    }
+    if (res.statusCode != 200) {
+      await res.stream.drain<void>();
+      throw ApiException(res.statusCode, 'download_failed', 'Download fehlgeschlagen (${res.statusCode})');
+    }
+    return (res.stream, res.contentLength);
+  }
+
+  Future<Map<String, Object?>> convert(String hash, String fileName) =>
+      _post('/convert', {'hash': hash, 'fileName': fileName});
+
+  Future<Map<String, Object?>> requestOcr(String hash, {bool force = false}) =>
+      _post('/ocr', {'hash': hash, 'force': force});
+
+  Future<Map<String, Object?>> saveArticle(String url) => _post('/articles', {'url': url});
+
+  Future<List<SearchHit>> search(String query, {int limit = 50}) async {
+    final r = await _json(_http.get(_uri('/search', {'q': query, 'limit': '$limit'}), headers: _auth));
+    return [
+      for (final h in r['results']! as List)
+        () {
+          final m = (h as Map).cast<String, Object?>();
+          return SearchHit(
+            bookId: m['bookId']! as String,
+            page: (m['page'] as num?)?.toInt(),
+            section: (m['section'] as num?)?.toInt(),
+            snippet: m['snippet'] as String? ?? '',
+            rank: (m['rank'] as num?)?.toDouble() ?? 0,
+          );
+        }(),
+    ];
+  }
+
+  void close() => _http.close();
+}

@@ -1,0 +1,25 @@
+# OS and editor files (ecosystem-specific rules live in app/ and server/)
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+.vscode/
+.idea/
+*.iml
+
+# Build artifacts that must never be committed
+*.apk
+*.aab
+*.zip
+*.tar.gz
+
+# Secrets and signing material
+.env
+.env.*
+!.env.example
+key.properties
+*.jks
+*.keystore
+*.p12
+*.pem

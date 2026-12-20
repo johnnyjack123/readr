@@ -1,0 +1,415 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../app/providers.dart';
+import '../../app/settings.dart';
+import '../../core/design/theme_spec.dart';
+import '../../core/design/tokens.dart';
+import '../../core/util/format.dart';
+import '../../core/widgets/widgets.dart';
+import '../../data/models/models.dart';
+import '../document/doc_model.dart';
+import '../engine/reader_style.dart';
+
+/// Top and bottom bars that slide in over the page.
+class ReaderChrome extends StatelessWidget {
+  const ReaderChrome({
+    super.key,
+    required this.visible,
+    required this.title,
+    required this.onBack,
+    required this.actions,
+    required this.bottom,
+  });
+
+  final bool visible;
+  final String title;
+  final VoidCallback onBack;
+  final List<Widget> actions;
+  final Widget bottom;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final c = t.colors;
+    final m = context.motion;
+    final pad = MediaQuery.paddingOf(context);
+    final d = visible ? m.medium : m.exitOf(m.medium);
+    final curve = visible ? m.enter : m.exit;
+    return Stack(
+      children: [
+        AnimatedPositioned(
+          duration: d,
+          curve: curve,
+          left: t.space.md,
+          right: t.space.md,
+          top: visible ? pad.top + t.space.sm : -120,
+          child: AnimatedOpacity(
+            duration: d,
+            opacity: visible ? 1 : 0,
+            child: Glass(
+              radius: t.shape.chipRadius,
+              padding: EdgeInsets.all(t.space.xs),
+              child: Row(
+                children: [
+                  IconBtn(icon: LucideIcons.chevronLeft, label: 'Zurück', color: c.onChrome, onTap: onBack),
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.text.label.copyWith(color: c.onChrome),
+                    ),
+                  ),
+                  ...actions,
+                ],
+              ),
+            ),
+          ),
+        ),
+        AnimatedPositioned(
+          duration: d,
+          curve: curve,
+          left: t.space.md,
+          right: t.space.md,
+          bottom: visible ? pad.bottom + t.space.md : -160,
+          child: AnimatedOpacity(
+            duration: d,
+            opacity: visible ? 1 : 0,
+            child: Glass(
+              radius: t.shape.cardRadius,
+              padding: EdgeInsets.fromLTRB(t.space.lg, t.space.sm, t.space.lg, t.space.sm),
+              child: bottom,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Progress scrubber with a page label; commits on release.
+class ReaderScrubber extends StatefulWidget {
+  const ReaderScrubber({super.key, required this.percent, required this.label, required this.onSeek, this.preview});
+
+  final double percent;
+  final String label;
+  final ValueChanged<double> onSeek;
+
+  /// Label shown while dragging (e.g. "Seite 120").
+  final String Function(double)? preview;
+
+  @override
+  State<ReaderScrubber> createState() => _ReaderScrubberState();
+}
+
+class _ReaderScrubberState extends State<ReaderScrubber> {
+  double? _drag;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final c = t.colors;
+    final v = _drag ?? widget.percent;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            activeTrackColor: c.onChrome,
+            inactiveTrackColor: c.onChrome.withValues(alpha: 0.2),
+            thumbColor: c.onChrome,
+            overlayColor: c.onChrome.withValues(alpha: 0.12),
+            trackHeight: 4,
+          ),
+          child: Slider(
+            value: v.clamp(0, 1),
+            onChanged: (x) => setState(() => _drag = x),
+            onChangeEnd: (x) {
+              setState(() => _drag = null);
+              widget.onSeek(x);
+            },
+          ),
+        ),
+        Text(
+          _drag != null && widget.preview != null ? widget.preview!(_drag!) : widget.label,
+          style: t.text.caption.copyWith(color: c.onChromeMuted),
+        ),
+      ],
+    );
+  }
+}
+
+/// Table of contents + bookmarks.
+class TocSheet extends ConsumerStatefulWidget {
+  const TocSheet({
+    super.key,
+    required this.bookId,
+    required this.toc,
+    required this.currentSection,
+    required this.onToc,
+    required this.onBookmark,
+  });
+
+  final String bookId;
+  final List<TocEntry> toc;
+  final int currentSection;
+  final ValueChanged<TocEntry> onToc;
+  final ValueChanged<Bookmark> onBookmark;
+
+  @override
+  ConsumerState<TocSheet> createState() => _TocSheetState();
+}
+
+class _TocSheetState extends ConsumerState<TocSheet> {
+  int _tab = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final c = t.colors;
+    final bookmarks = ref.watch(bookmarksProvider(widget.bookId)).value ?? const [];
+    final current = widget.toc.lastIndexWhere((e) => e.section <= widget.currentSection);
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.7,
+      maxChildSize: 0.95,
+      builder: (context, scroll) => Column(
+        children: [
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: t.space.lg),
+            child: ChoicePills<int>(
+              options: const [0, 1],
+              value: _tab,
+              label: (i) => i == 0 ? 'Inhalt' : 'Lesezeichen (${bookmarks.length})',
+              onChanged: (i) => setState(() => _tab = i),
+            ),
+          ),
+          SizedBox(height: t.space.md),
+          Expanded(
+            child: _tab == 0
+                ? (widget.toc.isEmpty
+                      ? const EmptyState(
+                          icon: LucideIcons.listTree,
+                          title: 'Kein Inhaltsverzeichnis',
+                          message: 'Dieses Dokument bringt keins mit.',
+                          onCanvas: false,
+                        )
+                      : ListView.builder(
+                          controller: scroll,
+                          itemCount: widget.toc.length,
+                          itemBuilder: (context, i) {
+                            final e = widget.toc[i];
+                            final active = i == current;
+                            return SettingsTile(
+                              title: e.title,
+                              onTap: () => widget.onToc(e),
+                              trailing: active ? Icon(LucideIcons.bookOpen, size: 18, color: c.accent) : null,
+                            ).withIndent(e.depth * t.space.lg);
+                          },
+                        ))
+                : (bookmarks.isEmpty
+                      ? const EmptyState(
+                          icon: LucideIcons.bookmark,
+                          title: 'Noch keine Lesezeichen',
+                          message: 'Tippe oben auf das Lesezeichen-Symbol, um eine Seite zu merken.',
+                          onCanvas: false,
+                        )
+                      : ListView.builder(
+                          controller: scroll,
+                          itemCount: bookmarks.length,
+                          itemBuilder: (context, i) {
+                            final b = bookmarks[i];
+                            return Dismissible(
+                              key: ValueKey(b.id),
+                              direction: DismissDirection.endToStart,
+                              background: Container(
+                                color: c.danger,
+                                alignment: Alignment.centerRight,
+                                padding: EdgeInsets.only(right: t.space.xl),
+                                child: Icon(LucideIcons.trash2, color: c.onDanger),
+                              ),
+                              onDismissed: (_) => ref.read(readingRepoProvider).removeBookmark(b.id),
+                              child: SettingsTile(
+                                icon: LucideIcons.bookmark,
+                                title: b.label ?? (b.page != null ? 'Seite ${b.page}' : Fmt.percent(b.percent)),
+                                subtitle: '${Fmt.percent(b.percent)} · ${Fmt.relative(b.createdAt)}',
+                                onTap: () => widget.onBookmark(b),
+                              ),
+                            );
+                          },
+                        )),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+extension on Widget {
+  Widget withIndent(double left) => left == 0
+      ? this
+      : Padding(
+          padding: EdgeInsets.only(left: left),
+          child: this,
+        );
+}
+
+const _readerFonts = [
+  ('Literata', 'Literata'),
+  ('Lora', 'Lora'),
+  (Fonts.inter, 'Inter'),
+  (Fonts.atkinson, 'Atkinson'),
+  ('theme', 'Theme'),
+];
+
+/// "Aa" sheet: typography, layout mode, paper and page-turn style.
+class ReaderSettingsSheet extends ConsumerWidget {
+  const ReaderSettingsSheet({super.key, this.reflowable = true});
+
+  final bool reflowable;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = context.tokens;
+    final c = t.colors;
+    final s = ref.watch(settingsProvider);
+    void set(AppSettings Function(AppSettings) f) => ref.read(settingsProvider.notifier).update(f);
+    return ListView(
+      shrinkWrap: true,
+      padding: EdgeInsets.fromLTRB(t.space.lg, 0, t.space.lg, t.space.xxl),
+      children: [
+        Text('PAPIER', style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
+        SizedBox(height: t.space.sm),
+        Row(
+          children: [
+            for (final mode in PaperMode.values)
+              Padding(
+                padding: EdgeInsets.only(right: t.space.md),
+                child: _PaperSwatch(
+                  mode: mode,
+                  selected: s.paper == mode,
+                  onTap: () => set((x) => x.copyWith(paper: mode)),
+                ),
+              ),
+          ],
+        ),
+        if (reflowable) ...[
+          SizedBox(height: t.space.xl),
+          Text('SCHRIFT', style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
+          SizedBox(height: t.space.sm),
+          ChoicePills<String>(
+            options: [for (final f in _readerFonts) f.$1],
+            value: s.readerFont,
+            label: (v) => _readerFonts.firstWhere((f) => f.$1 == v).$2,
+            onChanged: (v) => set((x) => x.copyWith(readerFont: v)),
+          ),
+          SizedBox(height: t.space.lg),
+          SettingsGroup(
+            children: [
+              SliderTile(
+                icon: LucideIcons.aLargeSmall,
+                title: 'Schriftgröße',
+                value: s.fontSize,
+                min: 13,
+                max: 32,
+                divisions: 19,
+                format: (v) => '${v.round()} pt',
+                onChanged: (v) => set((x) => x.copyWith(fontSize: v)),
+              ),
+              SliderTile(
+                icon: LucideIcons.rows3,
+                title: 'Zeilenabstand',
+                value: s.lineHeight,
+                min: 1.2,
+                max: 2.0,
+                divisions: 16,
+                format: (v) => v.toStringAsFixed(2).replaceAll('.', ','),
+                onChanged: (v) => set((x) => x.copyWith(lineHeight: v)),
+              ),
+              SliderTile(
+                icon: LucideIcons.panelLeftDashed,
+                title: 'Seitenränder',
+                value: s.margin,
+                min: 0.5,
+                max: 2,
+                divisions: 6,
+                format: (v) => '${(v * 100).round()} %',
+                onChanged: (v) => set((x) => x.copyWith(margin: v)),
+              ),
+              SwitchTile(
+                icon: LucideIcons.textAlignJustify,
+                title: 'Blocksatz',
+                value: s.justify,
+                onChanged: (v) => set((x) => x.copyWith(justify: v)),
+              ),
+            ],
+          ),
+          Text('LESEMODUS', style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
+          SizedBox(height: t.space.sm),
+          ChoicePills<ReaderMode>(
+            options: ReaderMode.values,
+            value: s.readerMode,
+            label: (m) => m == ReaderMode.paged ? 'Blättern' : 'Scrollen',
+            onChanged: (m) => set((x) => x.copyWith(readerMode: m)),
+          ),
+          if (s.readerMode == ReaderMode.paged) ...[
+            SizedBox(height: t.space.lg),
+            Text('BLÄTTERN', style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
+            SizedBox(height: t.space.sm),
+            ChoicePills<PageTurn>(
+              options: PageTurn.values,
+              value: s.pageTurn,
+              label: (p) => switch (p) {
+                PageTurn.slide => 'Schieben',
+                PageTurn.depth => 'Stapel',
+                PageTurn.fade => 'Überblenden',
+              },
+              onChanged: (p) => set((x) => x.copyWith(pageTurn: p)),
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+class _PaperSwatch extends StatelessWidget {
+  const _PaperSwatch({required this.mode, required this.selected, required this.onTap});
+
+  final PaperMode mode;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final (paper, ink, _) = ReaderPalettes.of(mode, t.colors);
+    final m = context.motion;
+    return Pressable(
+      onTap: onTap,
+      radius: BorderRadius.circular(40),
+      semanticLabel: switch (mode) {
+        PaperMode.theme => 'Papier wie Theme',
+        PaperMode.white => 'Weiß',
+        PaperMode.sepia => 'Sepia',
+        PaperMode.gray => 'Grau',
+        PaperMode.night => 'Nacht',
+      },
+      child: AnimatedContainer(
+        duration: m.medium,
+        curve: m.emphasized,
+        width: t.space.hitTarget + 4,
+        height: t.space.hitTarget + 4,
+        decoration: BoxDecoration(
+          color: paper,
+          shape: BoxShape.circle,
+          border: Border.all(color: selected ? t.colors.accent : t.colors.outline, width: selected ? 3 : 1),
+        ),
+        alignment: Alignment.center,
+        child: Text('Aa', style: t.text.label.copyWith(color: ink)),
+      ),
+    );
+  }
+}

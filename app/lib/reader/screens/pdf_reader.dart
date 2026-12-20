@@ -1,0 +1,635 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:pdfrx/pdfrx.dart';
+
+import '../../app/providers.dart';
+import '../../core/design/tokens.dart';
+import '../../core/util/format.dart';
+import '../../core/widgets/widgets.dart';
+import '../../data/models/models.dart';
+import '../annotate/annotation_tools.dart';
+import '../annotate/page_text.dart';
+import '../document/pdf_reflow.dart';
+import '../engine/reader_style.dart';
+import '../widgets/reader_chrome.dart';
+import 'reading_session.dart';
+import 'reflow_reader.dart';
+import '../../core/util/haptics.dart';
+
+/// Inverts luminance but keeps hues (CSS `invert(1) hue-rotate(180deg)`), so
+/// scanned pages turn dark without turning blue photos orange.
+const _smartInvert = ColorFilter.matrix([
+  0.574, -1.43, -0.144, 0, 255, //
+  -0.426, -0.43, -0.144, 0, 255,
+  -0.426, -1.43, 0.856, 0, 255,
+  0, 0, 0, 1, 0,
+]);
+
+/// PDF reader with original-layout and reflow views of the same document.
+class PdfReaderScreen extends ConsumerStatefulWidget {
+  const PdfReaderScreen({
+    super.key,
+    required this.book,
+    required this.document,
+    required this.initialPage,
+    required this.onClose,
+    this.textLayer,
+  });
+
+  final Book book;
+  final PdfDocument document;
+  final int initialPage;
+  final VoidCallback onClose;
+  final TextLayer? textLayer;
+
+  @override
+  ConsumerState<PdfReaderScreen> createState() => _PdfReaderScreenState();
+}
+
+class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
+  final _ctrl = PdfViewerController();
+  late final PdfDocumentRef _ref = PdfDocumentRefDirect(widget.document, autoDispose: false);
+  late int _page = widget.initialPage.clamp(1, widget.document.pages.length);
+  bool _reflow = false;
+  bool _decided = false;
+  PdfReflowSource? _reflowSource;
+  bool _chrome = false;
+  SessionTracker? _session;
+  Timer? _save;
+
+  // Annotation mode.
+  InkTool? _tool;
+  final _toolColors = <InkTool, Color>{};
+  final _live = ValueNotifier<LiveStroke?>(null);
+  final _pageTexts = <int, Future<PageText>>{};
+  late final _history = AnnotationHistory(ref.read(readingRepoProvider));
+  List<Annotation> _annotations = const [];
+  int? _activePointer;
+  final _resolved = <String, List<Rect>>{};
+
+  List<Rect> _rectsOf(Annotation a) =>
+      a.points.isNotEmpty ? AnnotationPainter.rectsOf(a) : (_resolved[a.id] ?? const []);
+
+  String get _prefKey => 'pdf.reflow';
+
+  int get _count => widget.document.pages.length;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_decided) {
+      _decided = true;
+      _decideReflow();
+    }
+  }
+
+  Future<void> _decideReflow() async {
+    final s = ref.read(servicesProvider);
+    final hash = widget.book.readableHash!;
+    final pref = s.db.cacheGet(hash, _prefKey);
+    final narrow = MediaQuery.sizeOf(context).width < 640;
+    var reflow = pref == '1';
+    var auto = false;
+    if (pref == null && narrow && ref.read(settingsProvider).pdfAutoReflow) {
+      final a = await analysePdf(widget.document, layer: widget.textLayer);
+      reflow = a.hasText && a.multiColumn;
+      auto = reflow;
+    }
+    if (reflow) await _enterReflow(remember: false);
+    if (!mounted) return;
+    if (!reflow) {
+      _session = SessionTracker(ref.read(readingRepoProvider), widget.book.id, () => _percent);
+    }
+    setState(() {});
+    if (auto) {
+      toast(
+        context,
+        'Mehrspaltiges PDF – als Fließtext geöffnet',
+        action: 'Original',
+        onAction: () => _leaveReflow(_page),
+      );
+    }
+  }
+
+  Future<void> _enterReflow({bool remember = true}) async {
+    _session?.end(_percent);
+    _session = null;
+    _reflowSource ??= await PdfReflowSource.open(widget.document, textLayer: widget.textLayer);
+    if (remember) ref.read(servicesProvider).db.cacheSet(widget.book.readableHash!, _prefKey, '1');
+    if (mounted) setState(() => _reflow = true);
+  }
+
+  void _leaveReflow(int page) {
+    ref.read(servicesProvider).db.cacheSet(widget.book.readableHash!, _prefKey, '0');
+    _page = page;
+    _session = SessionTracker(ref.read(readingRepoProvider), widget.book.id, () => _percent);
+    setState(() => _reflow = false);
+  }
+
+  double get _percent => _count <= 1 ? 1 : (_page - 1) / (_count - 1);
+
+  void _pageChanged(int page) {
+    if (page == _page) return;
+    _page = page;
+    _session?.pageTurned();
+    _save?.cancel();
+    _save = Timer(const Duration(milliseconds: 1000), _saveProgress);
+    if (page == _count) {
+      final repo = ref.read(libraryRepoProvider);
+      if (repo.book(widget.book.id)?.finishedAt == null) repo.setFinished(widget.book.id, true);
+    }
+    setState(() {});
+  }
+
+  void _saveProgress() => ref
+      .read(readingRepoProvider)
+      .saveProgress(
+        widget.book.id,
+        Locator(page: _page),
+        percent: _percent,
+        page: _page,
+        pageCount: _count,
+      );
+
+  @override
+  void dispose() {
+    _live.dispose();
+    _save?.cancel();
+    if (!_reflow) {
+      _saveProgress();
+      _session?.end(_percent);
+    }
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    super.dispose();
+  }
+
+  void _setChrome(bool v) {
+    setState(() => _chrome = v);
+    SystemChrome.setEnabledSystemUIMode(v ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky);
+  }
+
+  Bookmark? _bookmarkHere(List<Bookmark> marks) => marks.where((m) => m.locator.page == _page).firstOrNull;
+
+  void _toggleBookmark(List<Bookmark> marks) {
+    Haptics.medium();
+    final here = _bookmarkHere(marks);
+    final repo = ref.read(readingRepoProvider);
+    if (here != null) {
+      repo.removeBookmark(here.id);
+    } else {
+      repo.addBookmark(
+        widget.book.id,
+        Locator(page: _page),
+        percent: _percent,
+        page: _page,
+        label: 'Seite $_page',
+      );
+    }
+  }
+
+  Future<void> _openToc() async {
+    final source = _reflowSource ?? await PdfReflowSource.open(widget.document);
+    if (!mounted) return;
+    showReadrSheet(
+      context,
+      (_) => TocSheet(
+        bookId: widget.book.id,
+        toc: source.toc,
+        currentSection: _page - 1,
+        onToc: (e) {
+          Navigator.pop(context);
+          _ctrl.goToPage(pageNumber: e.section + 1);
+        },
+        onBookmark: (b) {
+          Navigator.pop(context);
+          _ctrl.goToPage(pageNumber: b.locator.page ?? 1);
+        },
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------ annotations
+
+  /// Page and normalised position (0..1, top-left) under a viewer-local
+  /// point, or null between pages.
+  (PdfPage, Offset)? _pageAt(Offset local, {bool document = false}) {
+    final hit = _ctrl.getPdfPageHitTestResult(local, useDocumentLayoutCoordinates: document);
+    if (hit == null) return null;
+    final pg = hit.page;
+    return (pg, Offset(hit.offset.x / pg.width, 1 - hit.offset.y / pg.height));
+  }
+
+  Future<PageText> _textOf(PdfPage page) =>
+      _pageTexts.putIfAbsent(page.pageNumber, () => PageText.load(page, layer: widget.textLayer));
+
+  Color _colorFor(InkTool tool) {
+    return _toolColors[tool] ?? AnnotationToolbar.paletteFor(tool).first;
+  }
+
+  double _widthFor(InkTool tool) => tool == InkTool.marker ? 0.022 : 0.0035;
+
+  void _pointerDown(PointerDownEvent e) {
+    final tool = _tool;
+    if (tool == null || _activePointer != null) return;
+    final at = _pageAt(e.localPosition);
+    if (at == null) return;
+    _activePointer = e.pointer;
+    final (page, p) = at;
+    if (tool == InkTool.eraser) {
+      _live.value = LiveStroke(page.pageNumber, tool, _colorFor(InkTool.pen), 0);
+      _eraseAt(page.pageNumber, p);
+      return;
+    }
+    if (tool == InkTool.textbox) return;
+    _live.value = LiveStroke(page.pageNumber, tool, _colorFor(tool), _widthFor(tool))..points.add(p);
+  }
+
+  void _pointerMove(PointerMoveEvent e) {
+    final l = _live.value;
+    if (e.pointer != _activePointer || l == null) return;
+    final at = _pageAt(e.localPosition);
+    if (at == null || at.$1.pageNumber != l.page) return;
+    if (l.tool == InkTool.eraser) {
+      _eraseAt(l.page, at.$2);
+      return;
+    }
+    l.points.add(at.$2);
+    // Same object, new notification: repaint without a widget rebuild.
+    _live.value = null;
+    _live.value = l;
+  }
+
+  Future<void> _pointerUp(PointerUpEvent e) async {
+    if (e.pointer != _activePointer) return;
+    _activePointer = null;
+    final tool = _tool;
+    if (tool == InkTool.textbox) {
+      final at = _pageAt(e.localPosition);
+      if (at != null) await _textboxAt(at.$1, at.$2);
+      return;
+    }
+    final l = _live.value;
+    _live.value = null;
+    if (l == null || l.tool == InkTool.eraser || l.points.isEmpty) return;
+    final repo = ref.read(readingRepoProvider);
+    final base = <String, Object?>{
+      'locator': {'page': l.page},
+      'page': l.page,
+      'color': colorToHex(l.color),
+    };
+    if (l.tool == InkTool.marker) {
+      final page = widget.document.pages[l.page - 1];
+      final snapped = (await _textOf(page)).snap(l.points);
+      if (snapped != null) {
+        Haptics.light();
+        _history.added(
+          repo.addAnnotation(widget.book.id, {
+            ...base,
+            'kind': AnnotationKind.highlight.name,
+            'tool': 'marker',
+            'locator': {'page': l.page, 'quote': snapped.text},
+            'points': [
+              for (final r in snapped.rects) ...[r.left, r.top, r.width, r.height].map(_round),
+            ],
+          }),
+        );
+        return;
+      }
+    }
+    _history.added(
+      repo.addAnnotation(widget.book.id, {
+        ...base,
+        'kind': AnnotationKind.ink.name,
+        'tool': l.tool == InkTool.marker ? 'marker' : 'pen',
+        'width': l.width,
+        'points': [
+          for (final p in l.points) ...[_round(p.dx), _round(p.dy)],
+        ],
+      }),
+    );
+  }
+
+  static double _round(double v) => (v * 10000).roundToDouble() / 10000;
+
+  void _eraseAt(int page, Offset p) {
+    final hit = hitAnnotation(_annotations.where((a) => a.page == page), p, rectsFor: _rectsOf);
+    if (hit == null) return;
+    Haptics.selection();
+    ref.read(readingRepoProvider).deleteAnnotation(hit.id);
+    _history.deleted(hit.id);
+  }
+
+  Future<void> _textboxAt(PdfPage page, Offset p) async {
+    final existing = hitAnnotation(
+      _annotations.where((a) => a.page == page.pageNumber && a.kind == AnnotationKind.textbox),
+      p,
+    );
+    if (existing != null) return _editTextbox(existing);
+    final text = await editTextbox(context);
+    if (text == null || text.trim().isEmpty) return;
+    _history.added(
+      ref.read(readingRepoProvider).addAnnotation(widget.book.id, {
+        'kind': AnnotationKind.textbox.name,
+        'locator': {'page': page.pageNumber},
+        'page': page.pageNumber,
+        'color': colorToHex(_colorFor(InkTool.textbox)),
+        'rect': [_round(p.dx), _round(p.dy), 0.3, 0.05],
+        'fontSize': 0.022,
+        'text': text.trim(),
+      }),
+    );
+  }
+
+  Future<void> _editTextbox(Annotation a) async {
+    final text = await editTextbox(context, initial: a.text ?? '');
+    if (text == null) return;
+    final repo = ref.read(readingRepoProvider);
+    if (text.trim().isEmpty) {
+      repo.deleteAnnotation(a.id);
+      _history.deleted(a.id);
+    } else {
+      repo.updateAnnotation(a.id, {'text': text.trim()});
+    }
+  }
+
+  /// Taps on existing marks open their actions; anything else toggles chrome.
+  bool _onTap(PdfViewerGeneralTapHandlerDetails details) {
+    final at = _pageAt(details.documentPosition, document: true);
+    if (at != null) {
+      final hit = hitAnnotation(
+        _annotations.where((a) => a.page == at.$1.pageNumber),
+        at.$2,
+        tolerance: 0.008,
+        rectsFor: _rectsOf,
+      );
+      if (hit != null) {
+        if (hit.kind == AnnotationKind.textbox) {
+          _editTextbox(hit);
+        } else {
+          showHighlightActions(
+            context,
+            annotation: hit,
+            repo: ref.read(readingRepoProvider),
+            palette: DocumentInks.highlighters,
+            history: _history,
+          );
+        }
+        return true;
+      }
+    }
+    _setChrome(!_chrome);
+    return true;
+  }
+
+  void _setTool(InkTool? tool) {
+    setState(() => _tool = tool);
+    if (tool != null && _chrome) _setChrome(false);
+  }
+
+  List<Widget> _pageOverlay(BuildContext context, Rect pageRect, PdfPage page, bool dark) {
+    final items = _annotations.where((a) => a.page == page.pageNumber).toList();
+    final unresolved = [
+      for (final a in items)
+        if (a.kind == AnnotationKind.highlight && a.points.isEmpty && a.quote != null && !_resolved.containsKey(a.id))
+          a,
+    ];
+    if (unresolved.isNotEmpty) {
+      _textOf(page).then((text) {
+        if (!mounted) return;
+        setState(() {
+          for (final a in unresolved) {
+            _resolved[a.id] = text.findQuote(a.quote!) ?? const [];
+          }
+        });
+      });
+    }
+    final hasLive = _live.value?.page == page.pageNumber;
+    if (items.isEmpty && !hasLive && _tool == null) return const [];
+    final size = pageRect.size;
+    Widget layer = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: CustomPaint(
+              painter: AnnotationPainter(items: items, live: _live, page: page.pageNumber, rectsFor: _rectsOf),
+            ),
+          ),
+        ),
+        for (final a in items)
+          if (a.kind == AnnotationKind.textbox)
+            TextboxView(
+              annotation: a,
+              pageSize: size,
+              onTap: _tool == null || _tool == InkTool.textbox ? () => _editTextbox(a) : null,
+            ),
+      ],
+    );
+    // The whole viewer is inverted in night mode; inverting the marks again
+    // keeps their colours (the matrix is its own inverse up to rounding).
+    if (dark) layer = ColorFiltered(colorFilter: _smartInvert, child: layer);
+    return [Positioned.fill(child: layer)];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_decided) return const SizedBox();
+    final t = context.tokens;
+    final c = t.colors;
+    final settings = ref.watch(settingsProvider);
+
+    if (_reflow && _reflowSource != null) {
+      return ReflowReader(
+        key: const ValueKey('reflow'),
+        book: widget.book,
+        source: _reflowSource!,
+        initial: Locator(page: _page),
+        pageLocators: true,
+        onClose: widget.onClose,
+        onShowOriginal: _leaveReflow,
+        extraActions: [
+          IconBtn(
+            icon: LucideIcons.fileText,
+            label: 'Originallayout',
+            color: c.onChrome,
+            onTap: () {
+              final p = ref.read(readingRepoProvider).myProgress(widget.book.id)?.locator.page ?? _page;
+              _leaveReflow(p);
+            },
+          ),
+        ],
+      );
+    }
+
+    final (paper, ink, _) = ReaderPalettes.of(settings.paper, c);
+    final dark = ReaderPalettes.isDark(paper);
+    final marks = ref.watch(bookmarksProvider(widget.book.id)).value ?? const [];
+    final here = _bookmarkHere(marks) != null;
+    _annotations = ref.watch(annotationsProvider(widget.book.id)).value ?? const [];
+    final tool = _tool;
+
+    Widget viewer = PdfViewer(
+      _ref,
+      controller: _ctrl,
+      params: PdfViewerParams(
+        backgroundColor: Color.lerp(paper, ink, 0.07)!,
+        margin: 10,
+        pageDropShadow: dark ? null : BoxShadow(color: c.shadow, blurRadius: 10, offset: const Offset(0, 3)),
+        maxImageBytesCachedOnMemory: 48 * 1024 * 1024,
+        calculateInitialPageNumber: (_, _) => _page,
+        onPageChanged: (n) {
+          if (n != null) _pageChanged(n);
+        },
+        onGeneralTap: (context, controller, details) {
+          if (details.type != PdfViewerGeneralTapType.tap || _tool != null) return false;
+          return _onTap(details);
+        },
+        pageOverlaysBuilder: (context, rect, page) => _pageOverlay(context, rect, page, dark),
+        loadingBannerBuilder: (context, done, total) => Center(child: CircularProgressIndicator(color: c.accent)),
+      ),
+    );
+    if (dark) viewer = ColorFiltered(colorFilter: _smartInvert, child: viewer);
+
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () => _tool != null ? _setTool(null) : widget.onClose(),
+        const SingleActivator(LogicalKeyboardKey.keyZ, control: true): () => setState(_history.undo),
+        const SingleActivator(LogicalKeyboardKey.keyY, control: true): () => setState(_history.redo),
+      },
+      child: Focus(
+        autofocus: true,
+        child: ColoredBox(
+          color: paper,
+          child: Stack(
+            children: [
+              Positioned.fill(child: viewer),
+              // While a tool is active, single-pointer input draws instead of
+              // scrolling; the wheel still turns pages.
+              if (tool != null)
+                Positioned.fill(
+                  child: Listener(
+                    behavior: HitTestBehavior.opaque,
+                    onPointerDown: _pointerDown,
+                    onPointerMove: _pointerMove,
+                    onPointerUp: _pointerUp,
+                    onPointerCancel: (_) {
+                      _activePointer = null;
+                      _live.value = null;
+                    },
+                    onPointerSignal: (e) {
+                      if (e is PointerScrollEvent) {
+                        _ctrl.goToPage(pageNumber: (_page + (e.scrollDelta.dy > 0 ? 1 : -1)).clamp(1, _count));
+                      }
+                    },
+                    child: MouseRegion(
+                      cursor: tool == InkTool.textbox ? SystemMouseCursors.text : SystemMouseCursors.precise,
+                    ),
+                  ),
+                ),
+              ReaderChrome(
+                visible: _chrome,
+                title: widget.book.title,
+                onBack: widget.onClose,
+                actions: [
+                  IconBtn(
+                    icon: LucideIcons.penLine,
+                    label: 'Markieren & Zeichnen',
+                    color: c.onChrome,
+                    onTap: () => _setTool(InkTool.marker),
+                  ),
+                  IconBtn(
+                    icon: LucideIcons.wrapText,
+                    label: 'Fließtext (Reflow)',
+                    color: c.onChrome,
+                    onTap: () async {
+                      final hasText = (await analysePdf(widget.document, layer: widget.textLayer)).hasText;
+                      if (!context.mounted) return;
+                      if (!hasText) {
+                        toast(
+                          context,
+                          'Dieses PDF enthält keinen Text – Reflow ist erst nach der Texterkennung (OCR) möglich.',
+                        );
+                        return;
+                      }
+                      _saveProgress();
+                      await _enterReflow();
+                    },
+                  ),
+                  IconBtn(
+                    icon: LucideIcons.listTree,
+                    label: 'Inhalt & Lesezeichen',
+                    color: c.onChrome,
+                    onTap: _openToc,
+                  ),
+                  IconBtn(
+                    icon: LucideIcons.sunMoon,
+                    label: 'Papier',
+                    color: c.onChrome,
+                    onTap: () => showReadrSheet(context, (_) => const ReaderSettingsSheet(reflowable: false)),
+                  ),
+                  IconBtn(
+                    icon: here ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
+                    label: here ? 'Lesezeichen entfernen' : 'Lesezeichen setzen',
+                    color: c.onChrome,
+                    active: here,
+                    activeColor: c.onChrome,
+                    onTap: () => _toggleBookmark(marks),
+                  ),
+                ],
+                bottom: ReaderScrubber(
+                  percent: _percent,
+                  label: 'Seite $_page von $_count · ${Fmt.percent(_percent)}',
+                  preview: (v) => 'Seite ${(v * (_count - 1)).round() + 1}',
+                  onSeek: (v) => _ctrl.goToPage(pageNumber: (v * (_count - 1)).round() + 1),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: MediaQuery.paddingOf(context).bottom + t.space.md,
+                child: IgnorePointer(
+                  ignoring: tool == null,
+                  child: AnimatedSlide(
+                    duration: tool != null ? context.motion.medium : context.motion.exitOf(context.motion.medium),
+                    curve: tool != null ? context.motion.emphasized : context.motion.exit,
+                    offset: tool != null ? Offset.zero : const Offset(0, 1.6),
+                    child: Center(
+                      child: FittedBox(
+                        child: AnnotationToolbar(
+                          tool: tool ?? InkTool.marker,
+                          color: _colorFor(tool ?? InkTool.marker),
+                          onTool: _setTool,
+                          onColor: (col) => setState(() => _toolColors[tool ?? InkTool.marker] = col),
+                          onUndo: _history.canUndo ? () => setState(_history.undo) : null,
+                          onRedo: _history.canRedo ? () => setState(_history.redo) : null,
+                          onDone: () => _setTool(null),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 0,
+                right: 24,
+                child: IgnorePointer(
+                  child: AnimatedSlide(
+                    duration: context.motion.medium,
+                    curve: context.motion.emphasized,
+                    offset: here ? Offset.zero : const Offset(0, -1.2),
+                    child: Icon(Icons.bookmark_rounded, size: 40, color: c.accent),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

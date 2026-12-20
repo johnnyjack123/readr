@@ -1,0 +1,1008 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../app/providers.dart';
+import '../../app/settings.dart';
+import '../../core/design/tokens.dart';
+import '../../core/util/format.dart';
+import '../../core/widgets/widgets.dart';
+import '../../data/models/models.dart';
+import '../annotate/annotation_tools.dart';
+import '../document/doc_model.dart';
+import '../engine/layout.dart';
+import '../engine/reader_style.dart';
+import '../widgets/page_content.dart';
+import '../widgets/reader_chrome.dart';
+import 'reading_session.dart';
+import '../../core/util/haptics.dart';
+
+/// Reader for everything reflowable: EPUB, articles, HTML, TXT, Markdown and
+/// the reflow view of PDFs.
+///
+/// Only a window of three sections is laid out at any time; crossing into a
+/// new section re-centres the window, which keeps memory flat for books of
+/// any length.
+class ReflowReader extends ConsumerStatefulWidget {
+  const ReflowReader({
+    super.key,
+    required this.book,
+    required this.source,
+    required this.initial,
+    required this.onClose,
+    this.pageLocators = false,
+    this.onShowOriginal,
+    this.extraActions = const [],
+  });
+
+  final Book book;
+  final ReflowSource source;
+  final Locator initial;
+  final VoidCallback onClose;
+
+  /// Save positions as `{page}` (PDF reflow) instead of `{section, offset}`.
+  final bool pageLocators;
+  final ValueChanged<int>? onShowOriginal;
+  final List<Widget> extraActions;
+
+  @override
+  ConsumerState<ReflowReader> createState() => _ReflowReaderState();
+}
+
+class _Pos {
+  const _Pos(this.section, this.offset);
+
+  final int section;
+  final int offset;
+}
+
+class _ReflowReaderState extends ConsumerState<ReflowReader> {
+  late final SessionTracker _session;
+  bool _chrome = false;
+
+  // Shared layout state.
+  ReaderStyle? _style;
+  Size? _viewport;
+  EdgeInsets _padding = EdgeInsets.zero;
+  String? _layoutKey;
+  final _sections = <int, DocSection>{};
+  final _imageSizes = <String, Size>{};
+  late _Pos _pos;
+
+  // Paged mode.
+  final _pages = <int, List<PageSlice>>{};
+  List<(int, int)> _flat = const [];
+  PageController? _pager;
+  Key _pagerKey = UniqueKey();
+  int _windowCenter = -1;
+  bool _rebasing = false;
+
+  // Scroll mode.
+  final _heights = <int, List<double>>{};
+  ScrollController? _scroll;
+  int _scrollCenter = -1;
+  final _centerKey = GlobalKey();
+  final _scrollSections = <int>[];
+
+  bool _ready = false;
+  Timer? _saveTimer;
+
+  // Highlights and the text selection being made (section offsets).
+  List<Annotation> _annotations = const [];
+  (int, int, int)? _sel;
+  int _selFrom = 0;
+  int _selTo = 0;
+  final _quoteRanges = <String, (int, int)?>{};
+
+  ReaderMode get _mode => ref.read(settingsProvider).readerMode;
+
+  @override
+  void initState() {
+    super.initState();
+    final loc = widget.initial;
+    if (widget.pageLocators && loc.page != null) {
+      _pos = _Pos((loc.page! - 1).clamp(0, widget.source.sectionCount - 1), 0);
+    } else {
+      _pos = _Pos((loc.section ?? 0).clamp(0, math.max(0, widget.source.sectionCount - 1)), loc.offset ?? 0);
+    }
+    _session = SessionTracker(ref.read(readingRepoProvider), widget.book.id, () => _percent);
+  }
+
+  @override
+  void dispose() {
+    _saveTimer?.cancel();
+    _saveProgress();
+    _session.end(_percent);
+    _pager?.dispose();
+    _scroll?.dispose();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    super.dispose();
+  }
+
+  double get _percent => widget.source.percentAt(_pos.section, _pos.offset);
+
+  Locator get _locator =>
+      widget.pageLocators ? Locator(page: _pos.section + 1) : Locator(section: _pos.section, offset: _pos.offset);
+
+  void _saveProgress() {
+    ref
+        .read(readingRepoProvider)
+        .saveProgress(widget.book.id, _locator, percent: _percent, page: _pageNumber, pageCount: _pageTotal);
+  }
+
+  void _moved(_Pos p) {
+    if (p.section == _pos.section && p.offset == _pos.offset) return;
+    _pos = p;
+    _session.pageTurned();
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 1200), _saveProgress);
+    if (mounted) setState(() {});
+  }
+
+  // ---------------------------------------------------------------- layout
+
+  Future<DocSection> _section(int i) async {
+    final cached = _sections[i];
+    if (cached != null) return cached;
+    final s = await widget.source.section(i);
+    for (final b in s.blocks) {
+      if (b.kind == BlockKind.image && b.src != null && !_imageSizes.containsKey(b.src)) {
+        final bytes = await widget.source.resource(b.src!);
+        _imageSizes[b.src!] = (bytes == null ? null : imageHeaderSize(bytes)) ?? const Size(4, 3);
+      }
+    }
+    _sections[i] = s;
+    return s;
+  }
+
+  Size get _contentSize =>
+      Size(math.max(50, _viewport!.width - _padding.horizontal), math.max(80, _viewport!.height - _padding.vertical));
+
+  Future<List<PageSlice>> _paginate(int i) async {
+    final cached = _pages[i];
+    if (cached != null) return cached;
+    final s = await _section(i);
+    final pages = Paginator(_style!, _contentSize, _imageSizes).paginate(s);
+    _pages[i] = pages;
+    return pages;
+  }
+
+  Future<List<double>> _measure(int i) async {
+    final cached = _heights[i];
+    if (cached != null) return cached;
+    final s = await _section(i);
+    final h = Paginator(_style!, _contentSize, _imageSizes).measure(s);
+    _heights[i] = h;
+    return h;
+  }
+
+  /// Rebuilds the layout from scratch at the current position (style,
+  /// viewport or mode changed).
+  Future<void> _relayout() async {
+    _pages.clear();
+    _heights.clear();
+    _windowCenter = -1;
+    _scrollCenter = -1;
+    if (_mode == ReaderMode.paged) {
+      await _buildWindow(_pos.section, keepPos: true);
+    } else {
+      await _buildScroll(_pos.section);
+    }
+    if (mounted) setState(() => _ready = true);
+  }
+
+  // ------------------------------------------------------------ paged mode
+
+  Future<void> _buildWindow(int center, {required bool keepPos}) async {
+    final n = widget.source.sectionCount;
+    final ids = [
+      for (var s = center - 1; s <= center + 1; s++)
+        if (s >= 0 && s < n) s,
+    ];
+    for (final s in ids) {
+      await _paginate(s);
+    }
+    // Evict sections far from the window to bound memory.
+    _pages.removeWhere((k, _) => (k - center).abs() > 2);
+    _sections.removeWhere((k, _) => (k - center).abs() > 2);
+    final flat = <(int, int)>[
+      for (final s in ids)
+        for (var p = 0; p < _pages[s]!.length; p++) (s, p),
+    ];
+    final pages = _pages[_pos.section] ?? _pages[center]!;
+    final sec = _pages.containsKey(_pos.section) ? _pos.section : center;
+    var pageIdx = 0;
+    if (keepPos) {
+      for (var p = 0; p < pages.length; p++) {
+        if (pages[p].startOffset <= _pos.offset) pageIdx = p;
+      }
+    }
+    final index = math.max(0, flat.indexOf((sec, pageIdx)));
+    final old = _pager;
+    _pager = PageController(initialPage: index);
+    _pagerKey = UniqueKey();
+    _flat = flat;
+    _windowCenter = center;
+    WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
+  }
+
+  void _onPageChanged(int i) {
+    if (_rebasing || i >= _flat.length) return;
+    final (s, p) = _flat[i];
+    final slice = _pages[s]![p];
+    _moved(_Pos(s, slice.startOffset));
+  }
+
+  Future<void> _maybeRebase() async {
+    if (_rebasing || _pos.section == _windowCenter) return;
+    _rebasing = true;
+    await _buildWindow(_pos.section, keepPos: true);
+    _rebasing = false;
+    if (mounted) setState(() {});
+  }
+
+  void _turn(int dir) {
+    final c = _pager;
+    if (c == null || !c.hasClients) return;
+    final m = context.motion;
+    final target = (c.page ?? 0).round() + dir;
+    if (target < 0 || target >= _flat.length) {
+      if (target >= _flat.length && _pos.section >= widget.source.sectionCount - 1) _markFinished();
+      return;
+    }
+    c.animateToPage(target, duration: m.page, curve: m.standard);
+  }
+
+  void _markFinished() {
+    final repo = ref.read(libraryRepoProvider);
+    if (repo.book(widget.book.id)?.finishedAt == null) {
+      repo.setFinished(widget.book.id, true);
+      toast(context, 'Geschafft! „${widget.book.title}“ ist als gelesen markiert.');
+    }
+  }
+
+  // ----------------------------------------------------------- scroll mode
+
+  Future<void> _buildScroll(int center) async {
+    final heights = await _measure(center);
+    final section = _sections[center]!;
+    final block = section.blockAt(_pos.offset);
+    var offset = 0.0;
+    for (var i = 0; i < block && i < heights.length; i++) {
+      offset += heights[i];
+    }
+    if (block < heights.length && section.blocks.isNotEmpty) {
+      final b = section.blocks[block];
+      final frac = b.length == 0 ? 0 : (_pos.offset - b.offset) / b.length;
+      offset += heights[block] * frac.clamp(0, 1);
+    }
+    _scrollSections
+      ..clear()
+      ..add(center);
+    _scrollCenter = center;
+    if (center + 1 < widget.source.sectionCount) {
+      await _measure(center + 1);
+      _scrollSections.add(center + 1);
+    }
+    if (center > 0) {
+      await _measure(center - 1);
+      _scrollSections.insert(0, center - 1);
+    }
+    final old = _scroll;
+    _scroll = ScrollController(initialScrollOffset: offset)..addListener(_onScroll);
+    WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
+  }
+
+  double _total(int s) => (_heights[s] ?? const []).fold(0.0, (a, b) => a + b);
+
+  bool _loadingMore = false;
+
+  void _onScroll() {
+    final c = _scroll;
+    if (c == null || !c.hasClients) return;
+    var px = c.offset + _contentSize.height * 0.1;
+    // Find (section, block) at the top of the viewport.
+    var s = _scrollCenter;
+    if (px >= 0) {
+      while (px > _total(s) && _heights.containsKey(s + 1) && _scrollSections.contains(s + 1)) {
+        px -= _total(s);
+        s++;
+      }
+    } else {
+      while (px < 0 && _scrollSections.contains(s - 1)) {
+        s--;
+        px += _total(s);
+      }
+    }
+    final hs = _heights[s];
+    final section = _sections[s];
+    if (hs != null && section != null && section.blocks.isNotEmpty) {
+      var acc = 0.0;
+      var bi = 0;
+      while (bi < hs.length - 1 && acc + hs[bi] <= px) {
+        acc += hs[bi];
+        bi++;
+      }
+      final b = section.blocks[bi];
+      final frac = hs[bi] == 0 ? 0.0 : ((px - acc) / hs[bi]).clamp(0.0, 1.0);
+      _moved(_Pos(s, b.offset + (b.length * frac).round()));
+    }
+    // Extend the loaded range near the edges.
+    if (_loadingMore) return;
+    final pos = c.position;
+    final last = _scrollSections.last;
+    final first = _scrollSections.first;
+    if (pos.extentAfter < _viewport!.height * 1.5 && last + 1 < widget.source.sectionCount) {
+      _loadingMore = true;
+      _measure(last + 1).then((_) {
+        _loadingMore = false;
+        if (mounted) setState(() => _scrollSections.add(last + 1));
+      });
+    } else if (pos.extentBefore < _viewport!.height * 1.5 && first > 0) {
+      _loadingMore = true;
+      _measure(first - 1).then((_) {
+        _loadingMore = false;
+        if (mounted) setState(() => _scrollSections.insert(0, first - 1));
+      });
+    }
+  }
+
+  // ------------------------------------------------------------ navigation
+
+  Future<void> _jump(_Pos p) async {
+    _pos = p;
+    _saveProgress();
+    setState(() => _ready = false);
+    if (_mode == ReaderMode.paged) {
+      await _buildWindow(p.section, keepPos: true);
+    } else {
+      _heights.removeWhere((k, _) => (k - p.section).abs() > 1);
+      await _buildScroll(p.section);
+    }
+    if (mounted) setState(() => _ready = true);
+  }
+
+  Future<void> _seekPercent(double v) async {
+    final (s, o) = widget.source.positionAt(v);
+    await _jump(_Pos(s, o));
+  }
+
+  // -------------------------------------------------------------- numbers
+
+  /// Estimated page number in the whole book for the current layout.
+  int? get _pageNumber {
+    if (widget.pageLocators) return _pos.section + 1;
+    final pages = _pages[_pos.section];
+    final s = _sections[_pos.section];
+    if (pages == null || s == null || s.charCount == 0) return null;
+    final perChar = pages.length / s.charCount;
+    var before = 0;
+    for (var i = 0; i < _pos.section; i++) {
+      before += widget.source.sectionChars[i];
+    }
+    return (before * perChar).round() + pages.lastIndexWhere((p) => p.startOffset <= _pos.offset) + 1;
+  }
+
+  int? get _pageTotal {
+    if (widget.pageLocators) return widget.source.fixedPageCount;
+    final pages = _pages[_pos.section];
+    final s = _sections[_pos.section];
+    if (pages == null || s == null || s.charCount == 0) return null;
+    return math.max(1, (widget.source.totalChars * pages.length / s.charCount).round());
+  }
+
+  String get _sectionTitle {
+    final toc = widget.source.toc;
+    final e = toc.lastWhere(
+      (x) => x.section < _pos.section || (x.section == _pos.section && x.offset <= _pos.offset),
+      orElse: () => const TocEntry(title: '', section: 0),
+    );
+    return e.title.isEmpty ? widget.book.title : e.title;
+  }
+
+  // -------------------------------------------------------------- bookmarks
+
+  Bookmark? _bookmarkHere(List<Bookmark> marks) {
+    if (_mode == ReaderMode.paged && _pager != null && _pager!.hasClients) {
+      final i = (_pager!.page ?? 0).round().clamp(0, _flat.length - 1);
+      if (_flat.isEmpty) return null;
+      final (s, p) = _flat[i];
+      final slice = _pages[s]?[p];
+      if (slice == null) return null;
+      for (final m in marks) {
+        final l = m.locator;
+        final ms = widget.pageLocators ? (l.page ?? 0) - 1 : l.section;
+        final mo = widget.pageLocators ? 0 : (l.offset ?? 0);
+        if (ms == s && mo >= slice.startOffset && (mo < slice.endOffset || slice.endOffset == slice.startOffset)) {
+          return m;
+        }
+      }
+      return null;
+    }
+    for (final m in marks) {
+      final l = m.locator;
+      final ms = widget.pageLocators ? (l.page ?? 0) - 1 : l.section;
+      if (ms == _pos.section && ((l.offset ?? 0) - _pos.offset).abs() < 300) return m;
+    }
+    return null;
+  }
+
+  void _toggleBookmark(List<Bookmark> marks) {
+    final here = _bookmarkHere(marks);
+    final repo = ref.read(readingRepoProvider);
+    Haptics.medium();
+    if (here != null) {
+      repo.removeBookmark(here.id);
+    } else {
+      repo.addBookmark(
+        widget.book.id,
+        _locator,
+        percent: _percent,
+        page: _pageNumber,
+        label: '$_sectionTitle · S. ${_pageNumber ?? '?'}',
+      );
+    }
+  }
+
+  void _openToc() {
+    showReadrSheet(
+      context,
+      (_) => TocSheet(
+        bookId: widget.book.id,
+        toc: widget.source.toc,
+        currentSection: _pos.section,
+        onToc: (e) {
+          Navigator.pop(context);
+          _jump(_Pos(e.section, e.offset));
+        },
+        onBookmark: (b) {
+          Navigator.pop(context);
+          final l = b.locator;
+          _jump(widget.pageLocators ? _Pos((l.page ?? 1) - 1, 0) : _Pos(l.section ?? 0, l.offset ?? 0));
+        },
+      ),
+    );
+  }
+
+  void _setChrome(bool v) {
+    setState(() => _chrome = v);
+    SystemChrome.setEnabledSystemUIMode(v ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky);
+  }
+
+  // ----------------------------------------------------------------- build
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = ref.watch(settingsProvider);
+    final style = ReaderStyle.from(context, settings);
+    final marks = ref.watch(bookmarksProvider(widget.book.id)).value ?? const [];
+    _annotations = ref.watch(annotationsProvider(widget.book.id)).value ?? const [];
+    final t = context.tokens;
+    final c = t.colors;
+
+    return LayoutBuilder(
+      builder: (context, box) {
+        final viewport = box.biggest;
+        final padding = style.pagePadding(viewport, MediaQuery.paddingOf(context));
+        final key =
+            '${style.layoutKey}|${viewport.width.round()}x${viewport.height.round()}|${settings.readerMode.name}';
+        if (key != _layoutKey) {
+          _layoutKey = key;
+          _style = style;
+          _viewport = viewport;
+          _padding = padding;
+          _ready = false;
+          WidgetsBinding.instance.addPostFrameCallback((_) => _relayout());
+        } else {
+          // Colour-only changes don't need a new layout.
+          _style = style;
+        }
+
+        final Widget content;
+        if (!_ready) {
+          content = ColoredBox(
+            color: style.paper,
+            child: Center(child: CircularProgressIndicator(color: style.inkMuted)),
+          );
+        } else if (settings.readerMode == ReaderMode.paged) {
+          content = _pagedView(style, settings.pageTurn);
+        } else {
+          content = _scrollView(style);
+        }
+
+        final here = _bookmarkHere(marks) != null;
+        final total = _pageTotal;
+        final page = _pageNumber;
+        return CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.arrowRight): () => _turn(1),
+            const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _turn(-1),
+            const SingleActivator(LogicalKeyboardKey.pageDown): () => _turn(1),
+            const SingleActivator(LogicalKeyboardKey.pageUp): () => _turn(-1),
+            const SingleActivator(LogicalKeyboardKey.space): () => _turn(1),
+            const SingleActivator(LogicalKeyboardKey.escape): widget.onClose,
+          },
+          child: Focus(
+            autofocus: true,
+            child: ColoredBox(
+              color: style.paper,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: AnimatedSwitcher(duration: context.motion.medium, child: content),
+                  ),
+                  // Bookmark ribbon on the page corner.
+                  Positioned(
+                    top: 0,
+                    right: padding.right * 0.4 + 8,
+                    child: IgnorePointer(
+                      child: AnimatedSlide(
+                        duration: context.motion.medium,
+                        curve: context.motion.emphasized,
+                        offset: here ? Offset.zero : const Offset(0, -1.2),
+                        child: Icon(Icons.bookmark_rounded, size: 40, color: style.accent),
+                      ),
+                    ),
+                  ),
+                  ReaderChrome(
+                    visible: _chrome,
+                    title: widget.book.title,
+                    onBack: widget.onClose,
+                    actions: [
+                      ...widget.extraActions,
+                      IconBtn(
+                        icon: LucideIcons.listTree,
+                        label: 'Inhalt & Lesezeichen',
+                        color: c.onChrome,
+                        onTap: _openToc,
+                      ),
+                      IconBtn(
+                        icon: LucideIcons.aLargeSmall,
+                        label: 'Darstellung',
+                        color: c.onChrome,
+                        onTap: () => showReadrSheet(context, (_) => const ReaderSettingsSheet(), scrollable: true),
+                      ),
+                      IconBtn(
+                        icon: here ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
+                        label: here ? 'Lesezeichen entfernen' : 'Lesezeichen setzen',
+                        color: c.onChrome,
+                        active: here,
+                        activeColor: c.onChrome,
+                        onTap: () => _toggleBookmark(marks),
+                      ),
+                    ],
+                    bottom: ReaderScrubber(
+                      percent: _percent,
+                      label: [
+                        if (page != null) total != null ? 'Seite $page von $total' : 'Seite $page',
+                        Fmt.percent(_percent),
+                      ].join(' · '),
+                      preview: (v) => widget.pageLocators && total != null
+                          ? 'Seite ${(v * (total - 1)).round() + 1}'
+                          : Fmt.percent(v),
+                      onSeek: _seekPercent,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Highlights and the live selection of [s], split per block.
+  Map<int, List<(int, int, Color)>> _highlightsFor(int s) {
+    final section = _sections[s];
+    final style = _style;
+    if (section == null || style == null) return const {};
+    final ranges = <(int, int, Color)>[];
+    for (final a in _annotations) {
+      if (a.kind != AnnotationKind.highlight) continue;
+      final c = colorFromHex(a.color) ?? style.highlighters.first;
+      // Dark paper needs a lighter wash to keep light ink readable.
+      final fill = c.withValues(alpha: math.min(c.a, ReaderPalettes.isDark(style.paper) ? 0.3 : 0.45));
+      if (a.start != null && a.end != null) {
+        if (a.locator.section == s) ranges.add((a.start!, a.end!, fill));
+      } else if (widget.pageLocators && a.page == s + 1 && a.quote != null) {
+        // Marked on the original page: find the quote in the reflowed text.
+        final r = _quoteRanges.putIfAbsent(a.id, () => _findQuote(section, a.quote!));
+        if (r != null) ranges.add((r.$1, r.$2, fill));
+      }
+    }
+    final sel = _sel;
+    if (sel != null && sel.$1 == s) ranges.add((sel.$2, sel.$3, style.selection));
+    if (ranges.isEmpty) return const {};
+    final out = <int, List<(int, int, Color)>>{};
+    for (var bi = 0; bi < section.blocks.length; bi++) {
+      final b = section.blocks[bi];
+      for (final (st, en, c) in ranges) {
+        if (en > b.offset && st < b.offset + b.length) {
+          (out[bi] ??= []).add(((st - b.offset).clamp(0, b.length), (en - b.offset).clamp(0, b.length), c));
+        }
+      }
+    }
+    return out;
+  }
+
+  static (int, int)? _findQuote(DocSection section, String quote) {
+    final words = quote.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).map(RegExp.escape).toList();
+    if (words.isEmpty) return null;
+    final text = section.blocks.map((b) => b.text).join();
+    final m = RegExp(words.join(r'[\s\u00AD-]*')).firstMatch(text);
+    return m == null ? null : (m.start, m.end);
+  }
+
+  /// Left edge of a block's text inside the content box (see BlockFrame).
+  double _textLeft(DocBlock b, ReaderStyle style) =>
+      style.indentFor(b) + (b.kind == BlockKind.quote ? 3 + style.fontSize * 0.6 : 0);
+
+  /// Text position under [local] on the visible page, with its word.
+  ({int section, int offset, int wordStart, int wordEnd})? _hitText(Offset local) {
+    final c = _pager;
+    final style = _style;
+    if (c == null || !c.hasClients || _flat.isEmpty || style == null) return null;
+    final (s, p) = _flat[(c.page ?? 0).round().clamp(0, _flat.length - 1)];
+    final slice = _pages[s]?[p];
+    final section = _sections[s];
+    if (slice == null || section == null) return null;
+    final lx = local.dx - _padding.left;
+    final ly = local.dy - _padding.top;
+    for (final item in slice.items) {
+      final b = section.blocks[item.block];
+      if (!b.isText || ly < item.top || ly > item.top + item.height) continue;
+      final left = _textLeft(b, style);
+      final tp = TextPainter(
+        text: style.span(b, item.start, b.text.length),
+        textAlign: style.alignFor(b),
+        textDirection: TextDirection.ltr,
+        textScaler: TextScaler.noScaling,
+      )..layout(maxWidth: math.max(10, _contentSize.width - left));
+      final pos = tp.getPositionForOffset(Offset(lx - left, ly - item.top));
+      final word = tp.getWordBoundary(pos);
+      tp.dispose();
+      final base = b.offset + item.start;
+      return (section: s, offset: base + pos.offset, wordStart: base + word.start, wordEnd: base + word.end);
+    }
+    return null;
+  }
+
+  String _textBetween(int s, int start, int end) {
+    final section = _sections[s];
+    if (section == null) return '';
+    return [
+      for (final b in section.blocks)
+        if (b.isText && end > b.offset && start < b.offset + b.length)
+          b.text.substring((start - b.offset).clamp(0, b.length), (end - b.offset).clamp(0, b.length)),
+    ].join('\n').trim();
+  }
+
+  Annotation? _highlightAt(Offset local) {
+    final h = _hitText(local);
+    if (h == null) return null;
+    for (final a in _annotations.reversed) {
+      if (a.kind == AnnotationKind.highlight &&
+          a.locator.section == h.section &&
+          (a.start ?? -1) <= h.offset &&
+          (a.end ?? -1) > h.offset) {
+        return a;
+      }
+    }
+    return null;
+  }
+
+  void _selectStart(Offset local) {
+    final h = _hitText(local);
+    if (h == null || h.wordEnd <= h.wordStart) return;
+    Haptics.selection();
+    _selFrom = h.wordStart;
+    _selTo = h.wordEnd;
+    setState(() => _sel = (h.section, h.wordStart, h.wordEnd));
+  }
+
+  void _selectMove(Offset local) {
+    final sel = _sel;
+    final h = _hitText(local);
+    if (sel == null || h == null || h.section != sel.$1) return;
+    final next = h.wordStart < _selFrom
+        ? (sel.$1, h.wordStart, _selTo)
+        : (sel.$1, _selFrom, math.max(_selTo, h.wordEnd));
+    if (next != sel) setState(() => _sel = next);
+  }
+
+  Future<void> _selectEnd() async {
+    final sel = _sel;
+    if (sel == null) return;
+    final (s, start, end) = sel;
+    final quote = _textBetween(s, start, end);
+    final repo = ref.read(readingRepoProvider);
+    String create(Color color, {String? note}) => repo.addAnnotation(widget.book.id, {
+      'kind': AnnotationKind.highlight.name,
+      'color': colorToHex(color),
+      'locator': {'section': s, 'start': start, 'end': end, 'quote': quote, if (widget.pageLocators) 'page': s + 1},
+      if (widget.pageLocators) 'page': s + 1,
+      'note': ?note,
+    });
+    await showReadrSheet(context, scrollable: false, (sheet) {
+      final t = sheet.tokens;
+      final c = t.colors;
+      return Padding(
+        padding: EdgeInsets.fromLTRB(t.space.xl, 0, t.space.xl, t.space.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '„$quote“',
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: t.text.body.copyWith(color: c.onSurface, fontStyle: FontStyle.italic),
+            ),
+            SizedBox(height: t.space.lg),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (final col in DocumentInks.highlighters)
+                  Pressable(
+                    onTap: () {
+                      Haptics.light();
+                      create(col);
+                      Navigator.pop(sheet);
+                    },
+                    radius: BorderRadius.circular(99),
+                    semanticLabel: 'Markieren',
+                    child: SizedBox.square(
+                      dimension: t.space.hitTarget + 8,
+                      child: Center(
+                        child: Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: col.withValues(alpha: 1),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: c.outline),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            SizedBox(height: t.space.md),
+            SettingsGroup(
+              children: [
+                SettingsTile(
+                  icon: LucideIcons.copy,
+                  title: 'Kopieren',
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: quote));
+                    Navigator.pop(sheet);
+                    toast(context, 'Kopiert');
+                  },
+                ),
+                SettingsTile(
+                  icon: LucideIcons.stickyNote,
+                  title: 'Notiz hinzufügen',
+                  onTap: () async {
+                    Navigator.pop(sheet);
+                    final note = await editTextbox(context);
+                    if (note != null && note.trim().isNotEmpty) {
+                      create(DocumentInks.highlighters.first, note: note.trim());
+                    }
+                  },
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    });
+    if (mounted) setState(() => _sel = null);
+  }
+
+  Widget _pagedView(ReaderStyle style, PageTurn turn) {
+    final controller = _pager!;
+    final total = _pageTotal;
+    return NotificationListener<ScrollEndNotification>(
+      onNotification: (_) {
+        _maybeRebase();
+        return false;
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onLongPressStart: (d) => _selectStart(d.localPosition),
+        onLongPressMoveUpdate: (d) => _selectMove(d.localPosition),
+        onLongPressEnd: (_) => _selectEnd(),
+        onTapUp: (d) {
+          final hit = _highlightAt(d.localPosition);
+          if (hit != null) {
+            showHighlightActions(
+              context,
+              annotation: hit,
+              repo: ref.read(readingRepoProvider),
+              palette: DocumentInks.highlighters,
+            );
+            return;
+          }
+          final w = _viewport!.width;
+          if (d.localPosition.dx < w * 0.28) {
+            _turn(-1);
+          } else if (d.localPosition.dx > w * 0.72) {
+            _turn(1);
+          } else {
+            _setChrome(!_chrome);
+          }
+        },
+        child: PageView.builder(
+          key: _pagerKey,
+          controller: controller,
+          itemCount: _flat.length,
+          onPageChanged: _onPageChanged,
+          itemBuilder: (context, i) {
+            final (s, p) = _flat[i];
+            final pages = _pages[s];
+            final section = _sections[s];
+            if (pages == null || section == null || p >= pages.length) return ColoredBox(color: style.paper);
+            final slice = pages[p];
+            final perChar = section.charCount == 0 ? 0 : pages.length / section.charCount;
+            var before = 0;
+            for (var k = 0; k < s; k++) {
+              before += widget.source.sectionChars[k];
+            }
+            final pageNo = widget.pageLocators ? s + 1 : (before * perChar).round() + p + 1;
+            final page = RepaintBoundary(
+              child: ReflowPage(
+                slice: slice,
+                section: section,
+                style: style,
+                source: widget.source,
+                padding: _padding,
+                header: section.title ?? widget.book.title,
+                footer: total == null ? '$pageNo' : '$pageNo / $total',
+                highlights: _highlightsFor(s),
+                onPageMarker: widget.onShowOriginal,
+              ),
+            );
+            return _PageTurnTransform(
+              controller: controller,
+              index: i,
+              turn: turn,
+              dim: context.tokens.colors.scrim,
+              child: page,
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _scrollView(ReaderStyle style) {
+    final controller = _scroll!;
+    final width = _contentSize.width;
+    Widget sectionSliver(int s) {
+      final section = _sections[s];
+      final hs = _heights[s];
+      if (section == null || hs == null) return const SliverToBoxAdapter();
+      return SliverPadding(
+        key: s == _scrollCenter ? _centerKey : ValueKey('sec$s'),
+        padding: EdgeInsets.symmetric(horizontal: _padding.left),
+        sliver: SliverVariedExtentList(
+          itemExtentBuilder: (i, _) => i < hs.length ? hs[i] : null,
+          delegate: SliverChildBuilderDelegate(childCount: section.blocks.length, (context, i) {
+            final b = section.blocks[i];
+            final spacing = style.spacingBefore(b, i == 0 ? null : section.blocks[i - 1]);
+            final h = hs[i] - spacing;
+            final Widget child = switch (b.kind) {
+              BlockKind.image => Center(
+                child: SourceImage(
+                  source: widget.source,
+                  src: b.src!,
+                  size: Paginator(style, _contentSize, _imageSizes).imageDisplaySize(b, maxHeightFraction: 0.8),
+                  alt: b.alt,
+                ),
+              ),
+              BlockKind.divider || BlockKind.pageMarker => SizedBox(height: h),
+              _ => FragmentText(block: b, start: 0, height: h, style: style),
+            };
+            return Padding(
+              padding: EdgeInsets.only(top: spacing),
+              child: SizedBox(
+                width: width,
+                child: BlockFrame(
+                  block: b,
+                  style: style,
+                  firstFragment: true,
+                  onPageMarker: widget.onShowOriginal,
+                  child: child,
+                ),
+              ),
+            );
+          }),
+        ),
+      );
+    }
+
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: () => _setChrome(!_chrome),
+      child: Scrollbar(
+        controller: controller,
+        child: CustomScrollView(
+          controller: controller,
+          center: _centerKey,
+          slivers: [
+            for (final s in _scrollSections) sectionSliver(s),
+            SliverToBoxAdapter(child: SizedBox(height: _padding.bottom + 40)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Page-turn styles applied per page from the pager position.
+class _PageTurnTransform extends StatelessWidget {
+  const _PageTurnTransform({
+    required this.controller,
+    required this.index,
+    required this.turn,
+    required this.dim,
+    required this.child,
+  });
+
+  final PageController controller;
+  final int index;
+  final PageTurn turn;
+
+  /// Shade laid over the page that sinks away (theme scrim).
+  final Color dim;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (turn == PageTurn.slide || context.motion.reduced) return child;
+    return AnimatedBuilder(
+      animation: controller,
+      child: child,
+      builder: (context, child) {
+        final page = controller.hasClients && controller.position.haveDimensions
+            ? controller.page ?? index.toDouble()
+            : controller.initialPage.toDouble();
+        final delta = page - index; // >0: this page is leaving to the left
+        if (delta <= 0 || delta >= 1) {
+          if (turn == PageTurn.fade && delta < 0 && delta > -1) {
+            return Opacity(opacity: (1 + delta).clamp(0.0, 1.0), child: child);
+          }
+          return child!;
+        }
+        final w = MediaQuery.sizeOf(context).width;
+        // The leaving page stays put (cancelling the scroll) and sinks back
+        // while the next page slides over it.
+        final Widget moved = Transform.translate(
+          offset: Offset(w * delta, 0),
+          child: turn == PageTurn.depth
+              ? Transform.scale(
+                  scale: 1 - 0.06 * delta,
+                  child: Stack(
+                    children: [
+                      child!,
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: ColoredBox(color: dim.withValues(alpha: dim.a * 0.4 * delta)),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : Opacity(opacity: 1 - delta, child: child),
+        );
+        return moved;
+      },
+    );
+  }
+}

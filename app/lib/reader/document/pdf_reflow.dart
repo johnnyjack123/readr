@@ -1,0 +1,470 @@
+import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:pdfrx/pdfrx.dart';
+
+import 'doc_model.dart';
+
+/// One visual text line on a PDF page, in top-left page coordinates (points).
+class ReflowLine {
+  ReflowLine();
+
+  final _sb = StringBuffer();
+  double l = double.infinity;
+  double t = double.infinity;
+  double r = -double.infinity;
+  double b = -double.infinity;
+  final _heights = <double>[];
+  double _lastRight = -1;
+  double _lastCy = 0;
+  double _lastH = 0;
+  double _maxH = 0;
+  double _wSum = 0;
+  int _wN = 0;
+  bool _pendingSpace = false;
+
+  String get text => _sb.toString().trim();
+  bool get isEmpty => _sb.isEmpty;
+
+  /// Approximate font size: the 85th percentile of glyph heights, i.e. the
+  /// ascender/cap height. The median would follow the share of lower-case
+  /// letters and jump between lines of the same paragraph.
+  double get size {
+    if (_heights.isEmpty) return math.max(1, b - t);
+    final h = [..._heights]..sort();
+    return h[((h.length - 1) * 0.85).round()];
+  }
+
+  void _add(String ch, double x0, double y0, double x1, double y1) {
+    final h = y1 - y0;
+    if (!isEmpty) {
+      // Glyph boxes are tight, so letter gaps vary with side bearings; a word
+      // gap is judged against the line's average glyph width instead.
+      final avgW = _wN == 0 ? h * 0.5 : _wSum / _wN;
+      final wordGap = x0 - _lastRight > math.max(0.55 * avgW, 0.25 * math.max(_maxH, h));
+      if ((_pendingSpace || wordGap) && !_sb.toString().endsWith(' ')) _sb.write(' ');
+    }
+    _maxH = math.max(_maxH, h);
+    _wSum += x1 - x0;
+    _wN++;
+    _pendingSpace = false;
+    _sb.write(ch);
+    l = math.min(l, x0);
+    r = math.max(r, x1);
+    t = math.min(t, y0);
+    b = math.max(b, y1);
+    _heights.add(h);
+    _lastRight = x1;
+    _lastCy = (y0 + y1) / 2;
+    _lastH = h;
+  }
+
+  /// Builds a line directly from an OCR text-layer line.
+  factory ReflowLine.fromBox(String text, double l, double t, double r, double b) {
+    final line = ReflowLine();
+    line._sb.write(text);
+    line.l = l;
+    line.t = t;
+    line.r = r;
+    line.b = b;
+    line._heights.add((b - t) * 0.8);
+    return line;
+  }
+}
+
+/// Groups the characters PDFium reports into visual lines.
+///
+/// PDFium already emits line breaks, but some producers write rows across
+/// several columns in one go; a large horizontal jump therefore also starts
+/// a new line so columns can be separated later.
+List<ReflowLine> linesFromChars(String text, List<PdfRect> rects, double pageHeight) {
+  final lines = <ReflowLine>[];
+  ReflowLine? cur;
+  final n = math.min(text.length, rects.length);
+  void close() {
+    if (cur != null && cur!.text.isNotEmpty) lines.add(cur!);
+    cur = null;
+  }
+
+  for (var i = 0; i < n; i++) {
+    final ch = text[i];
+    if (ch == '\n' || ch == '\r') {
+      close();
+      continue;
+    }
+    final rect = rects[i];
+    final w = rect.right - rect.left;
+    final h = rect.top - rect.bottom;
+    if (ch.trim().isEmpty || h <= 0 || w < 0) {
+      cur?._pendingSpace = true;
+      continue;
+    }
+    final y0 = pageHeight - rect.top;
+    final y1 = pageHeight - rect.bottom;
+    final cy = (y0 + y1) / 2;
+    final c = cur;
+    if (c != null) {
+      final ref = math.max(h, c._lastH);
+      final sameLine = (cy - c._lastCy).abs() < ref * 0.6;
+      final gap = rect.left - c._lastRight;
+      if (!sameLine || gap > 1.6 * ref || gap < -ref * 2) close();
+    }
+    cur ??= ReflowLine();
+    // PDFium reports a hyphen at a line break as U+0002; soft hyphens as
+    // U+00AD. Both become '-' so de-hyphenation can join the word again.
+    cur!._add(ch == '\u00AD' || ch == '\u0002' ? '-' : ch, rect.left, y0, rect.right, y1);
+  }
+  close();
+  return lines;
+}
+
+double _median(Iterable<double> values) {
+  final v = values.toList()..sort();
+  return v.isEmpty ? 10 : v[v.length ~/ 2];
+}
+
+/// Widest vertical whitespace channel splitting [lines] into left/right.
+(double, double)? _verticalGap(List<ReflowLine> lines, double minGap) {
+  if (lines.length < 4) return null;
+  final xs = [...lines]..sort((a, b) => a.l.compareTo(b.l));
+  var coverEnd = xs.first.r;
+  (double, double)? best;
+  var leftCount = 1;
+  for (var i = 1; i < xs.length; i++) {
+    final gap = xs[i].l - coverEnd;
+    // Both sides need real content, otherwise it is just ragged text.
+    if (gap > minGap && leftCount >= 2 && xs.length - i >= 2) {
+      if (best == null || gap > best.$2 - best.$1) best = (coverEnd, xs[i].l);
+    }
+    coverEnd = math.max(coverEnd, xs[i].r);
+    leftCount++;
+  }
+  return best;
+}
+
+List<(double, double)> _horizontalGaps(List<ReflowLine> lines, double minGap) {
+  final ys = [...lines]..sort((a, b) => a.t.compareTo(b.t));
+  final gaps = <(double, double)>[];
+  var coverEnd = ys.first.b;
+  for (var i = 1; i < ys.length; i++) {
+    if (ys[i].t - coverEnd > minGap) gaps.add((coverEnd, ys[i].t));
+    coverEnd = math.max(coverEnd, ys[i].b);
+  }
+  return gaps;
+}
+
+/// Recursive XY-cut: splits a page into text regions in reading order.
+///
+/// Column gutters are cut first. When a region has no gutter (e.g. a headline
+/// spans all columns) it is cut horizontally, preferring the cut that exposes
+/// a column structure below or above it – otherwise coincident paragraph gaps
+/// would interleave the halves of different columns.
+List<List<ReflowLine>> xyCut(List<ReflowLine> lines, double pageWidth, double bodySize, {double? minGapY}) {
+  if (lines.length < 2) return [lines];
+  final gapY = minGapY ?? paragraphGap(lines, bodySize);
+  final minGapX = math.max(bodySize * 0.8, pageWidth * 0.012);
+  final v = _verticalGap(lines, minGapX);
+  if (v != null) {
+    final mid = (v.$1 + v.$2) / 2;
+    final left = lines.where((l) => l.r <= mid).toList();
+    final right = lines.where((l) => l.r > mid).toList();
+    if (left.isNotEmpty && right.isNotEmpty) {
+      return [...xyCut(left, pageWidth, bodySize, minGapY: gapY), ...xyCut(right, pageWidth, bodySize, minGapY: gapY)];
+    }
+  }
+  final gaps = _horizontalGaps(lines, gapY);
+  if (gaps.isEmpty) return [lines];
+  (double, double)? chosen;
+  var chosenSize = -1.0;
+  for (final g in gaps) {
+    final mid = (g.$1 + g.$2) / 2;
+    final top = lines.where((l) => l.b <= mid).toList();
+    final bottom = lines.where((l) => l.b > mid).toList();
+    final exposes = _verticalGap(top, minGapX) != null || _verticalGap(bottom, minGapX) != null;
+    if (exposes && g.$2 - g.$1 > chosenSize) {
+      chosen = g;
+      chosenSize = g.$2 - g.$1;
+    }
+  }
+  chosen ??= gaps.reduce((a, b) => (b.$2 - b.$1) > (a.$2 - a.$1) ? b : a);
+  final mid = (chosen.$1 + chosen.$2) / 2;
+  final top = lines.where((l) => l.b <= mid).toList();
+  final bottom = lines.where((l) => l.b > mid).toList();
+  if (top.isEmpty || bottom.isEmpty) return [lines];
+  return [...xyCut(top, pageWidth, bodySize, minGapY: gapY), ...xyCut(bottom, pageWidth, bodySize, minGapY: gapY)];
+}
+
+/// Smallest vertical gap that separates regions rather than lines: clearly
+/// larger than the ordinary gap between consecutive lines of one column.
+///
+/// Glyph boxes from PDFium are tight (x-height for lower case), so the gap
+/// is measured between neighbouring lines instead of derived from the font
+/// size – otherwise every interline gap would look like a region break.
+double paragraphGap(List<ReflowLine> lines, double bodySize) {
+  final ys = [...lines]..sort((a, b) => a.t.compareTo(b.t));
+  final gaps = <double>[];
+  for (var i = 0; i < ys.length; i++) {
+    final a = ys[i];
+    for (var j = i + 1; j < ys.length && j < i + 12; j++) {
+      final b = ys[j];
+      final overlapX = math.min(a.r, b.r) - math.max(a.l, b.l);
+      if (overlapX > 0 && b.t >= a.b - bodySize * 0.2) {
+        gaps.add(math.max(0, b.t - a.b));
+        break;
+      }
+    }
+  }
+  if (gaps.length < 3) return bodySize * 0.5;
+  // Gaps between glyph boxes vary by the ascenders and descenders present,
+  // so the margin scales with the line box height, not with the gap.
+  return _median(gaps) + 0.6 * _median(lines.map((l) => l.b - l.t));
+}
+
+const _keepHyphenBefore = {'und', 'oder', 'bis', 'sowie', 'als', 'wie', 'and', 'or', 'to'};
+final _lowerStart = RegExp(r'^[a-zäöüß]');
+final _sentenceEnd = RegExp(r'[.!?:;"“”»«)]$');
+
+/// Joins wrapped lines, undoing end-of-line hyphenation.
+String _joinLine(String acc, String next) {
+  if (acc.isEmpty) return next;
+  if (acc.endsWith('-') && acc.length > 1 && _lowerStart.hasMatch(next)) {
+    final before = acc[acc.length - 2];
+    final firstWord = next.split(' ').first.toLowerCase();
+    final isLetter = before.toLowerCase() != before.toUpperCase();
+    if (isLetter && !_keepHyphenBefore.contains(firstWord)) {
+      return acc.substring(0, acc.length - 1) + next;
+    }
+    return '$acc $next';
+  }
+  return '$acc $next';
+}
+
+/// Turns one region's lines into paragraph blocks.
+List<DocBlock> _paragraphs(List<ReflowLine> region, double bodySize) {
+  region.sort((a, b) {
+    final dy = a.t - b.t;
+    return dy.abs() > math.min(a.size, b.size) * 0.5 ? dy.sign.toInt() : a.l.compareTo(b.l);
+  });
+  final left = region.map((l) => l.l).reduce(math.min);
+  final right = region.map((l) => l.r).reduce(math.max);
+  final out = <DocBlock>[];
+  var text = '';
+  var size = 0.0;
+  ReflowLine? prev;
+
+  void emit() {
+    final t = text.trim();
+    if (t.isEmpty) return;
+    final ratio = size / bodySize;
+    if (ratio > 1.3 && t.length < 220) {
+      out.add(DocBlock(kind: BlockKind.heading, text: t, level: ratio > 1.8 ? 1 : (ratio > 1.45 ? 2 : 3)));
+    } else if (ratio < 0.84 && t.length < 400) {
+      out.add(DocBlock(kind: BlockKind.caption, text: t));
+    } else {
+      out.add(DocBlock(kind: BlockKind.paragraph, text: t));
+    }
+  }
+
+  // Ordinary gap between consecutive lines of this region; only clearly
+  // larger gaps separate paragraphs (glyph boxes are too tight to judge the
+  // gap against the font size).
+  final gaps = <double>[
+    for (var i = 1; i < region.length; i++)
+      if (region[i].t >= region[i - 1].b - bodySize * 0.2) math.max(0, region[i].t - region[i - 1].b),
+  ];
+  final lineGap = gaps.length >= 2 ? _median(gaps) : bodySize * 0.3;
+  final lineBox = _median(region.map((l) => l.b - l.t));
+
+  for (final line in region) {
+    final s = line.size;
+    var newPara = prev == null;
+    if (prev != null) {
+      final gap = line.t - prev.b;
+      final sizeJump = (s - prev.size).abs() > prev.size * 0.2;
+      final indented = line.l > left + s * 0.9 && prev.l <= left + s * 0.5;
+      final prevShort = prev.r < right - s * 3 && _sentenceEnd.hasMatch(prev.text);
+      newPara = gap > lineGap + 0.6 * lineBox || sizeJump || indented || prevShort;
+    }
+    if (newPara) {
+      emit();
+      text = line.text;
+      size = s;
+    } else {
+      text = _joinLine(text, line.text);
+    }
+    prev = line;
+  }
+  emit();
+  return out;
+}
+
+final _furniture = RegExp(r'^(\d{1,4}|[ivxlcdm]{1,6}|seite \d+.*|page \d+.*|\d+ ?/ ?\d+)$', caseSensitive: false);
+
+/// Reflows a PDF page (or OCR text-layer page) into blocks.
+List<DocBlock> reflowLines(List<ReflowLine> lines, double pageWidth, double pageHeight, int page) {
+  // Drop running headers/footers and page numbers in the outer 6 %.
+  final body = lines.where((l) {
+    final edge = l.b < pageHeight * 0.06 || l.t > pageHeight * 0.94;
+    return !(edge && (l.text.length < 40 || _furniture.hasMatch(l.text)));
+  }).toList();
+  final blocks = <DocBlock>[DocBlock(kind: BlockKind.pageMarker, page: page)];
+  if (body.isEmpty) return blocks;
+  // Body size = median size weighted by text length.
+  final weighted = <double>[];
+  for (final l in body) {
+    for (var i = 0; i < math.max(1, l.text.length ~/ 20); i++) {
+      weighted.add(l.size);
+    }
+  }
+  final bodySize = _median(weighted);
+  for (final region in xyCut(body, pageWidth, bodySize)) {
+    if (region.isNotEmpty) blocks.addAll(_paragraphs(region, bodySize));
+  }
+  return blocks;
+}
+
+/// True when the page's text is laid out in two or more columns.
+bool isMultiColumn(List<ReflowLine> lines, double pageWidth) {
+  if (lines.length < 12) return false;
+  final bodySize = _median(lines.map((l) => l.size));
+  final gapY = paragraphGap(lines, bodySize);
+  return xyCut(lines, pageWidth, bodySize, minGapY: gapY).where((r) => r.length >= 4).length >= 2 &&
+      _verticalGapAnywhere(lines, pageWidth, bodySize, gapY);
+}
+
+bool _verticalGapAnywhere(List<ReflowLine> lines, double pageWidth, double bodySize, double gapY) {
+  final minGapX = math.max(bodySize * 0.8, pageWidth * 0.012);
+  if (_verticalGap(lines, minGapX) != null) return true;
+  for (final g in _horizontalGaps(lines, gapY)) {
+    final mid = (g.$1 + g.$2) / 2;
+    if (_verticalGap(lines.where((l) => l.b > mid).toList(), minGapX) != null) return true;
+    if (_verticalGap(lines.where((l) => l.b <= mid).toList(), minGapX) != null) return true;
+  }
+  return false;
+}
+
+/// OCR text layer (docs/SYNC.md "OCR text layers").
+class TextLayer {
+  TextLayer(this.pages);
+
+  /// page number → lines as (text, x, y, w, h) normalised to 0..1.
+  final Map<int, List<(String, double, double, double, double)>> pages;
+
+  static TextLayer? parse(Uint8List? bytes) {
+    if (bytes == null) return null;
+    try {
+      final j = jsonDecode(utf8.decode(bytes)) as Map<String, Object?>;
+      final out = <int, List<(String, double, double, double, double)>>{};
+      for (final pg in (j['pages'] as List? ?? const [])) {
+        final m = (pg as Map).cast<String, Object?>();
+        if (m['ocr'] != true) continue;
+        final lines = <(String, double, double, double, double)>[];
+        for (final ln in (m['lines'] as List? ?? const [])) {
+          final lm = (ln as Map).cast<String, Object?>();
+          final box = (lm['b'] as List).cast<num>();
+          final words = (lm['w'] as List? ?? const [])
+              .map((w) => ((w as Map)['t'] as String?) ?? '')
+              .where((w) => w.isNotEmpty)
+              .join(' ');
+          if (words.isEmpty) continue;
+          lines.add((words, box[0].toDouble(), box[1].toDouble(), box[2].toDouble(), box[3].toDouble()));
+        }
+        out[(m['page'] as num).toInt()] = lines;
+      }
+      return TextLayer(out);
+    } on Object {
+      return null;
+    }
+  }
+}
+
+/// Reflow view of a PDF: one section per page, so locators map 1:1 to pages
+/// (`section == page - 1`) and switching between original and reflow keeps
+/// the reading position.
+class PdfReflowSource extends ReflowSource {
+  PdfReflowSource._(this.doc, this.textLayer, this.toc);
+
+  static Future<PdfReflowSource> open(PdfDocument doc, {TextLayer? textLayer}) async {
+    final toc = <TocEntry>[];
+    void walk(List<PdfOutlineNode> nodes, int depth) {
+      for (final n in nodes) {
+        final page = n.dest?.pageNumber;
+        if (page != null && n.title.trim().isNotEmpty) {
+          toc.add(TocEntry(title: n.title.trim(), section: page - 1, depth: depth));
+        }
+        walk(n.children, depth + 1);
+      }
+    }
+
+    try {
+      walk(await doc.loadOutline(), 0);
+    } on Object {
+      // Outline is optional.
+    }
+    return PdfReflowSource._(doc, textLayer, toc);
+  }
+
+  final PdfDocument doc;
+  final TextLayer? textLayer;
+  @override
+  final List<TocEntry> toc;
+  final _cache = <int, DocSection>{};
+  final _order = <int>[];
+
+  @override
+  int get sectionCount => doc.pages.length;
+
+  @override
+  late final List<int> sectionChars = List.filled(doc.pages.length, 2000);
+
+  @override
+  int? get fixedPageCount => doc.pages.length;
+
+  @override
+  Future<DocSection> section(int index) async {
+    final cached = _cache[index];
+    if (cached != null) return cached;
+    final lines = await pageLines(index + 1);
+    final page = doc.pages[index];
+    final blocks = reflowLines(lines, page.width, page.height, index + 1);
+    final s = DocSection(index: index, blocks: blocks);
+    _cache[index] = s;
+    _order.add(index);
+    if (_order.length > 6) _cache.remove(_order.removeAt(0));
+    return s;
+  }
+
+  /// Lines of a page from the PDF text layer, or from OCR when it has none.
+  Future<List<ReflowLine>> pageLines(int pageNumber) async {
+    final page = doc.pages[pageNumber - 1];
+    final raw = await page.loadText();
+    var lines = raw == null ? <ReflowLine>[] : linesFromChars(raw.fullText, raw.charRects, page.height);
+    final ocr = textLayer?.pages[pageNumber];
+    if (lines.length < 2 && ocr != null) {
+      lines = [
+        for (final (text, x, y, w, h) in ocr)
+          ReflowLine.fromBox(text, x * page.width, y * page.height, (x + w) * page.width, (y + h) * page.height),
+      ];
+    }
+    return lines;
+  }
+
+  @override
+  Future<Uint8List?> resource(String key) async => null;
+}
+
+/// Samples a few pages to decide whether reflow helps and is possible.
+Future<({bool hasText, bool multiColumn})> analysePdf(PdfDocument doc, {TextLayer? layer}) async {
+  final count = doc.pages.length;
+  final samples = {0, count ~/ 2, math.min(count - 1, 2)}.where((i) => i >= 0 && i < count);
+  var hasText = false;
+  var multi = false;
+  final source = await PdfReflowSource.open(doc, textLayer: layer);
+  for (final i in samples) {
+    final lines = await source.pageLines(i + 1);
+    if (lines.length >= 3) hasText = true;
+    if (isMultiColumn(lines, doc.pages[i].width)) multi = true;
+  }
+  return (hasText: hasText, multiColumn: multi);
+}

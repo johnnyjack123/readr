@@ -1,0 +1,354 @@
+/*
+ * Popup layout. States live on body[data-state]:
+ * loading → setup | idle → saving → success | duplicate | error, plus unsupported.
+ */
+
+:root {
+  --popup-width: 360px;
+  --chip-height: calc(var(--hit-target) - var(--space-2));
+  --chip-rows-visible: 3;
+  --check-length: 24;
+}
+
+body {
+  width: var(--popup-width);
+}
+
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-2) 0 var(--space-4);
+}
+
+main {
+  padding: var(--space-2) var(--space-4) var(--space-4);
+}
+
+.top-bar,
+main {
+  transition: opacity var(--motion-medium) var(--ease-enter);
+}
+
+body[data-state="loading"] .top-bar,
+body[data-state="loading"] main {
+  opacity: 0;
+}
+
+.view {
+  display: grid;
+  gap: var(--space-4);
+  animation: rise-in var(--motion-slow) var(--ease-enter) both;
+}
+
+body:not([data-state="setup"]) .view-setup,
+body[data-state="setup"] .view-save,
+body[data-state="loading"] .view {
+  display: none;
+}
+
+/* Setup */
+
+.view-setup {
+  justify-items: center;
+  padding: var(--space-4) var(--space-2) var(--space-2);
+  text-align: center;
+}
+
+.setup-art {
+  width: calc(var(--icon-xl) * 2);
+  height: calc(var(--icon-xl) * 2);
+  filter: var(--shadow-art);
+  animation: rise-in var(--motion-slow) var(--ease-emphasized) both;
+}
+
+.setup-title {
+  font-family: var(--font-display);
+  font-size: var(--text-headline);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-tight);
+}
+
+.setup-text {
+  color: var(--on-canvas-muted);
+}
+
+/* Page card */
+
+.page-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  color: var(--on-card);
+  box-shadow: var(--shadow-card);
+}
+
+.page-favicon {
+  display: grid;
+  place-items: center;
+  width: var(--icon-xl);
+  height: var(--icon-xl);
+  border-radius: var(--radius-md);
+  background: var(--card-inset);
+  overflow: hidden;
+}
+
+.page-favicon img {
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+  object-fit: contain;
+}
+
+.page-initial {
+  font-family: var(--font-display);
+  font-size: var(--text-headline);
+  line-height: var(--leading-none);
+}
+
+.page-favicon img:not([hidden]) + .page-initial {
+  display: none;
+}
+
+.page-meta {
+  min-width: 0;
+}
+
+.page-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: var(--text-title);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.page-host {
+  margin-top: var(--space-1);
+  overflow: hidden;
+  font-size: var(--text-caption);
+  color: var(--on-card-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Collections */
+
+.collections-header {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.collections-hint {
+  font-size: var(--text-caption);
+  color: var(--on-canvas-muted);
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  max-height: calc(var(--chip-height) * var(--chip-rows-visible) + var(--space-2) * (var(--chip-rows-visible) - 1));
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.chip-row > * {
+  animation: rise-in var(--motion-medium) var(--ease-enter) both;
+  animation-delay: calc(var(--i, 0) * var(--motion-stagger));
+}
+
+.chip-emoji {
+  line-height: var(--leading-none);
+}
+
+/* After saving, the chosen collections stay readable as a summary, not greyed out. */
+body[data-state="success"] .chip:disabled {
+  opacity: 1;
+}
+
+/* The save button is focused on open so Enter saves; the ring only appears once
+   the user starts navigating with the keyboard. */
+body.quiet-focus .save-button:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-button);
+}
+
+.skeleton-chip {
+  width: calc(var(--space-6) * var(--w, 2.5));
+}
+
+/* Actions: an expanding status above a button that changes role per state. */
+
+.actions {
+  display: grid;
+}
+
+/* 0fr → 1fr animates to the content's natural height without measuring it. */
+.reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--motion-medium-exit) var(--ease-exit);
+}
+
+.reveal-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+body[data-state="duplicate"] .reveal,
+body[data-state="error"] .reveal,
+body[data-state="unsupported"] .reveal {
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--motion-medium) var(--ease-enter);
+}
+
+.status {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--on-surface);
+  opacity: 0;
+  transform: translateY(var(--rise));
+  transition:
+    opacity var(--motion-fast-exit) var(--ease-exit),
+    transform var(--motion-fast-exit) var(--ease-exit);
+}
+
+body[data-state="duplicate"] .status,
+body[data-state="error"] .status,
+body[data-state="unsupported"] .status {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--motion-medium) var(--ease-enter) var(--motion-fast),
+    transform var(--motion-medium) var(--ease-enter) var(--motion-fast);
+}
+
+.status-icon {
+  display: none;
+  flex: none;
+  place-items: center;
+  width: calc(var(--icon-lg) - var(--space-1));
+  height: calc(var(--icon-lg) - var(--space-1));
+  border-radius: var(--radius-pill);
+}
+
+.status-icon svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+body[data-state="duplicate"] .status-icon-duplicate {
+  display: grid;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+body[data-state="error"] .status-icon-error,
+body[data-state="unsupported"] .status-icon-error {
+  display: grid;
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+.status-text {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.status-title {
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.status-detail {
+  font-size: var(--text-label);
+  color: var(--on-surface-muted);
+}
+
+.status-detail:empty {
+  display: none;
+}
+
+/* Save button */
+
+.save-label {
+  animation: rise-in var(--motion-medium) var(--ease-enter) both;
+}
+
+.save-check {
+  width: 0;
+  height: var(--icon-md);
+  margin-right: calc(var(--space-2) * -1);
+  transition:
+    width var(--motion-medium) var(--ease-enter),
+    margin var(--motion-medium) var(--ease-enter);
+}
+
+.save-check path {
+  stroke-dasharray: var(--check-length);
+  stroke-dashoffset: var(--check-length);
+}
+
+body[data-state="success"] .save-button {
+  background: var(--success);
+  color: var(--on-success);
+  opacity: 1;
+  animation: pop var(--motion-slow) var(--ease-emphasized);
+}
+
+body[data-state="success"] .save-check {
+  width: var(--icon-md);
+  margin-right: 0;
+}
+
+body[data-state="success"] .save-check path {
+  animation: draw var(--motion-slow) var(--ease-enter) var(--motion-fast) forwards;
+}
+
+body[data-state="unsupported"] .save-button {
+  display: none;
+}
+
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes pop {
+  40% {
+    transform: scale(var(--pop-scale));
+  }
+}
+
+/* Footer */
+
+.account {
+  padding: 0 var(--space-4) var(--space-3);
+  overflow: hidden;
+  font-size: var(--text-caption);
+  color: var(--on-canvas-muted);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body[data-state="loading"] .account,
+body[data-state="setup"] .account {
+  display: none;
+}

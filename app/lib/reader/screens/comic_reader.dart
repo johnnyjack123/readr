@@ -1,0 +1,268 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../app/providers.dart';
+import '../../core/design/tokens.dart';
+import '../../core/util/format.dart';
+import '../../core/widgets/widgets.dart';
+import '../../data/models/models.dart';
+import '../document/zip_access.dart';
+import '../widgets/reader_chrome.dart';
+import 'reading_session.dart';
+
+/// Image-based reader for CBZ comics with zoom, manga (right-to-left) mode
+/// and two-page spreads on wide screens.
+class ComicReader extends ConsumerStatefulWidget {
+  const ComicReader({
+    super.key,
+    required this.book,
+    required this.zip,
+    required this.pages,
+    required this.initialPage,
+    required this.onClose,
+  });
+
+  final Book book;
+  final ZipAccess zip;
+  final List<String> pages;
+  final int initialPage;
+  final VoidCallback onClose;
+
+  @override
+  ConsumerState<ComicReader> createState() => _ComicReaderState();
+}
+
+class _ComicReaderState extends ConsumerState<ComicReader> {
+  late int _page = widget.initialPage.clamp(1, widget.pages.length);
+  late final PageController _pc;
+  late final SessionTracker _session;
+  bool _chrome = false;
+  bool _rtl = false;
+  bool _spread = false;
+  Timer? _save;
+
+  int get _count => widget.pages.length;
+  double get _percent => _count <= 1 ? 1 : (_page - 1) / (_count - 1);
+
+  @override
+  void initState() {
+    super.initState();
+    final hash = widget.book.readableHash!;
+    _rtl = ref.read(servicesProvider).db.cacheGet(hash, 'comic.rtl') == '1';
+    _pc = PageController(initialPage: _page - 1);
+    _session = SessionTracker(ref.read(readingRepoProvider), widget.book.id, () => _percent);
+  }
+
+  @override
+  void dispose() {
+    _save?.cancel();
+    _saveProgress();
+    _session.end(_percent);
+    _pc.dispose();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    super.dispose();
+  }
+
+  void _saveProgress() => ref
+      .read(readingRepoProvider)
+      .saveProgress(
+        widget.book.id,
+        Locator(page: _page),
+        percent: _percent,
+        page: _page,
+        pageCount: _count,
+      );
+
+  int _indexToPage(int i) => _spread ? i * 2 + 1 : i + 1;
+  int _pageToIndex(int p) => _spread ? (p - 1) ~/ 2 : p - 1;
+
+  void _onIndex(int i) {
+    _page = _indexToPage(i).clamp(1, _count);
+    _session.pageTurned();
+    _save?.cancel();
+    _save = Timer(const Duration(seconds: 1), _saveProgress);
+    setState(() {});
+  }
+
+  void _turn(int dir) {
+    final m = context.motion;
+    _pc.animateToPage((_pc.page ?? 0).round() + dir, duration: m.page, curve: m.standard);
+  }
+
+  Widget _image(int pageNo, BoxFit fit) {
+    if (pageNo < 1 || pageNo > _count) return const SizedBox();
+    return _ComicImage(key: ValueKey(pageNo), zip: widget.zip, name: widget.pages[pageNo - 1], fit: fit);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final c = t.colors;
+    final size = MediaQuery.sizeOf(context);
+    final spread = size.width > size.height * 1.2 && size.width > 800;
+    if (spread != _spread) {
+      final keep = _page;
+      _spread = spread;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_pc.hasClients) _pc.jumpToPage(_pageToIndex(keep));
+      });
+    }
+    final itemCount = _spread ? (_count + 1) ~/ 2 : _count;
+    final marks = ref.watch(bookmarksProvider(widget.book.id)).value ?? const [];
+    final here = marks.where((m) => m.locator.page == _page).firstOrNull;
+
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () => _turn(_rtl ? -1 : 1),
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _turn(_rtl ? 1 : -1),
+        const SingleActivator(LogicalKeyboardKey.escape): widget.onClose,
+      },
+      child: Focus(
+        autofocus: true,
+        child: ColoredBox(
+          color: c.canvasBottom,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (d) {
+                    final x = d.localPosition.dx / size.width;
+                    if (x < 0.25) {
+                      _turn(_rtl ? 1 : -1);
+                    } else if (x > 0.75) {
+                      _turn(_rtl ? -1 : 1);
+                    } else {
+                      setState(() => _chrome = !_chrome);
+                      SystemChrome.setEnabledSystemUIMode(
+                        _chrome ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky,
+                      );
+                    }
+                  },
+                  child: PageView.builder(
+                    controller: _pc,
+                    reverse: _rtl,
+                    itemCount: itemCount,
+                    onPageChanged: _onIndex,
+                    itemBuilder: (context, i) {
+                      final first = _indexToPage(i);
+                      final child = _spread
+                          ? Row(
+                              textDirection: _rtl ? TextDirection.rtl : TextDirection.ltr,
+                              children: [
+                                Expanded(
+                                  child: Align(
+                                    alignment: _rtl ? Alignment.centerLeft : Alignment.centerRight,
+                                    child: _image(first, BoxFit.contain),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Align(
+                                    alignment: _rtl ? Alignment.centerRight : Alignment.centerLeft,
+                                    child: _image(first + 1, BoxFit.contain),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : _image(first, BoxFit.contain);
+                      return InteractiveViewer(maxScale: 4, child: Center(child: child));
+                    },
+                  ),
+                ),
+              ),
+              ReaderChrome(
+                visible: _chrome,
+                title: widget.book.title,
+                onBack: widget.onClose,
+                actions: [
+                  IconBtn(
+                    icon: _rtl ? LucideIcons.arrowLeftToLine : LucideIcons.arrowRightToLine,
+                    label: _rtl ? 'Leserichtung: rechts nach links' : 'Leserichtung: links nach rechts',
+                    color: c.onChrome,
+                    onTap: () {
+                      setState(() => _rtl = !_rtl);
+                      ref.read(servicesProvider).db.cacheSet(widget.book.readableHash!, 'comic.rtl', _rtl ? '1' : '0');
+                    },
+                  ),
+                  IconBtn(
+                    icon: here != null ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
+                    label: 'Lesezeichen',
+                    color: c.onChrome,
+                    active: here != null,
+                    activeColor: c.onChrome,
+                    onTap: () {
+                      final repo = ref.read(readingRepoProvider);
+                      if (here != null) {
+                        repo.removeBookmark(here.id);
+                      } else {
+                        repo.addBookmark(
+                          widget.book.id,
+                          Locator(page: _page),
+                          percent: _percent,
+                          page: _page,
+                          label: 'Seite $_page',
+                        );
+                      }
+                    },
+                  ),
+                ],
+                bottom: ReaderScrubber(
+                  percent: _percent,
+                  label: 'Seite $_page von $_count · ${Fmt.percent(_percent)}',
+                  preview: (v) => 'Seite ${(v * (_count - 1)).round() + 1}',
+                  onSeek: (v) => _pc.jumpToPage(_pageToIndex((v * (_count - 1)).round() + 1)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ComicImage extends StatefulWidget {
+  const _ComicImage({super.key, required this.zip, required this.name, required this.fit});
+
+  final ZipAccess zip;
+  final String name;
+  final BoxFit fit;
+
+  @override
+  State<_ComicImage> createState() => _ComicImageState();
+}
+
+class _ComicImageState extends State<_ComicImage> {
+  Uint8List? _bytes;
+
+  @override
+  void initState() {
+    super.initState();
+    // Decompress after the first frame so swiping stays smooth.
+    Future<void>.delayed(Duration.zero, () {
+      if (!mounted) return;
+      setState(() => _bytes = widget.zip.read(widget.name));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bytes = _bytes;
+    if (bytes == null) return const SizedBox.expand();
+    final size = MediaQuery.sizeOf(context);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return Image.memory(
+      bytes,
+      fit: widget.fit,
+      // Decode at roughly 2x screen height: sharp when zoomed, far below
+      // the full scan resolution in memory.
+      cacheHeight: (size.height * dpr * 2).round(),
+      gaplessPlayback: true,
+      filterQuality: FilterQuality.medium,
+    );
+  }
+}

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Warum Papier noch lebt | Testmagazin</title>
+  <meta property="og:site_name" content="Testmagazin">
+  <meta property="og:title" content="Warum Papier noch lebt">
+  <meta property="og:description" content="Eine kurze Geschichte des Lesens auf Papier und Bildschirm.">
+  <meta property="article:published_time" content="2024-03-04T08:15:00+01:00">
+  <meta name="author" content="Erika Mustermann">
+  <style>body { font-family: sans-serif; } .ad { display: block; }</style>
+  <script>window.tracking = true; document.write('<p>injected</p>');</script>
+</head>
+<body>
+  <nav class="menu"><a href="/">Start</a> <a href="/archiv">Archiv</a></nav>
+  <div class="ad">Anzeige: Kaufen Sie jetzt!</div>
+  <main>
+    <article>
+      <h1>Warum Papier noch lebt</h1>
+      <p class="byline">Von <a rel="author" href="/autoren/erika">Erika Mustermann</a></p>
+      <p>Seit Jahrzehnten wird das Ende des gedruckten Buches vorhergesagt, und doch stapeln sich in vielen Wohnungen weiterhin Romane, Sachbücher und Zeitschriften. Leserinnen und Leser schätzen das Gewicht in der Hand, den Geruch der Seiten und die Ruhe, die ein Buch ohne Benachrichtigungen bietet.</p>
+      <p onclick="alert('xss')">Gleichzeitig lesen immer mehr Menschen auf dem Telefon, dem Tablet oder dem E-Reader. Das ist bequem: Eine ganze Bibliothek passt in die Jackentasche, und Markierungen lassen sich durchsuchen. Die Frage ist also nicht <em>entweder</em> Papier <strong>oder</strong> Bildschirm, sondern wie beides zusammenpasst &amp; sich ergänzt – mit Sonderzeichen wie &lt;Klammern&gt; und „Anführungszeichen“.</p>
+      <figure>
+        <img src="{{PNG}}" alt="Ein Stapel Bücher" width="400" height="300">
+        <figcaption>Bücher bleiben beliebt.</figcaption>
+      </figure>
+      <p>Studien zeigen, dass das Textverständnis bei langen Sachtexten auf Papier leicht besser ist, während kurze Texte auf dem Bildschirm genauso gut verstanden werden. Entscheidend ist weniger das Medium als die Aufmerksamkeit, die wir dem Text schenken. Steuerzeichen wie dieses{{CTRL}} gehören nicht in XML.</p>
+      <img src="http://127.0.0.1:9/unreachable.jpg" alt="kaputt">
+      <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-src="http://127.0.0.1:9/lazy.jpg" alt="lazy">
+      <iframe src="https://www.youtube.com/embed/abc123" title="Interview zum Thema"></iframe>
+      <table>
+        <caption>Lesezeit pro Woche</caption>
+        <thead><tr><th>Medium</th><th colspan="2">Stunden</th></tr></thead>
+        <tbody><tr><td>Papier</td><td>3</td><td>4</td></tr></tbody>
+      </table>
+      <p>Am Ende gilt: Wer gerne liest, findet seinen Weg – ob mit Lesezeichen aus Pappe oder mit einer App, die den Fortschritt über alle Geräte hinweg synchronisiert. <a href="javascript:alert(1)">Gefährlicher Link</a> und ein <a href="/weiter">relativer Link</a>.</p>
+      <form><input name="newsletter"><button>Abonnieren</button></form>
+    </article>
+  </main>
+  <footer>© Testmagazin</footer>
+</body>
+</html>

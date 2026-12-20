@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title data-i18n="options_page_title"></title>
+    <link rel="icon" href="../icons/icon-32.png" />
+    <link rel="preload" href="../fonts/Shrikhand-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="../fonts/ArchivoNarrow-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../styles/tokens.css" />
+    <link rel="stylesheet" href="../styles/base.css" />
+    <link rel="stylesheet" href="options.css" />
+    <script type="module" src="options.js"></script>
+  </head>
+  <body>
+    <main class="page">
+      <header class="hero">
+        <img class="hero-icon" src="../icons/icon-128.png" alt="" />
+        <div>
+          <h1 class="hero-wordmark">readr</h1>
+          <p class="hero-subtitle" data-i18n="options_subtitle"></p>
+        </div>
+      </header>
+
+      <section class="panel" style="--i: 0" aria-labelledby="server-heading">
+        <h2 class="panel-title" id="server-heading" data-i18n="options_server_heading"></h2>
+        <p class="panel-text" data-i18n="options_server_text"></p>
+        <form class="server-form" id="server-form" novalidate>
+          <label class="field">
+            <span class="field-label" data-i18n="options_server_label"></span>
+            <input
+              class="input"
+              id="server-url"
+              type="url"
+              inputmode="url"
+              autocomplete="url"
+              spellcheck="false"
+              data-i18n-placeholder="options_server_placeholder"
+            />
+          </label>
+          <button class="btn btn-primary" id="server-test" type="submit">
+            <span data-i18n="options_server_test"></span>
+          </button>
+        </form>
+        <p class="connection" id="connection" data-status="idle" role="status" aria-live="polite">
+          <span class="connection-dot" aria-hidden="true"></span>
+          <span id="connection-text" data-i18n="options_status_idle"></span>
+        </p>
+      </section>
+
+      <section class="panel" style="--i: 1" aria-labelledby="account-heading">
+        <h2 class="panel-title" id="account-heading" data-i18n="options_account_heading"></h2>
+
+        <form class="login-form swap" id="login-form" novalidate>
+          <p class="panel-text" data-i18n="options_account_text"></p>
+          <label class="field">
+            <span class="field-label" data-i18n="options_username"></span>
+            <input class="input" id="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" />
+          </label>
+          <label class="field">
+            <span class="field-label" data-i18n="options_password"></span>
+            <input class="input" id="password" type="password" autocomplete="current-password" />
+          </label>
+          <p class="form-message" id="login-message" role="alert" hidden></p>
+          <button class="btn btn-primary" id="login-button" type="submit">
+            <span id="login-label" data-i18n="options_login"></span>
+          </button>
+        </form>
+
+        <div class="account-card swap" id="account-card" hidden>
+          <div class="avatar" id="avatar" aria-hidden="true"></div>
+          <div class="account-meta">
+            <p class="account-name" id="account-name"></p>
+            <p class="account-detail" id="account-detail"></p>
+            <p class="account-detail" id="account-device"></p>
+          </div>
+          <button class="btn btn-quiet" id="logout-button" type="button" data-i18n="options_logout"></button>
+        </div>
+      </section>
+
+      <section class="panel" style="--i: 2" aria-labelledby="shortcut-heading">
+        <h2 class="panel-title" id="shortcut-heading" data-i18n="options_shortcut_heading"></h2>
+        <div class="shortcut-row">
+          <span class="shortcut-keys" id="shortcut-keys"></span>
+          <button class="btn btn-quiet" id="shortcut-button" type="button" data-i18n="options_shortcut_change"></button>
+        </div>
+        <p class="panel-text" data-i18n="options_shortcut_text"></p>
+      </section>
+    </main>
+  </body>
+</html>

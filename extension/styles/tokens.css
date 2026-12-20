@@ -1,0 +1,202 @@
+/*
+ * readr design tokens for the browser extension.
+ *
+ * Role names mirror the app's ReadrColors (app/lib/core/design/tokens.dart) so a
+ * colour means the same thing everywhere. Components reference roles only; a new
+ * theme is one more block that reassigns them.
+ */
+
+@font-face {
+  font-family: "Shrikhand";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("../fonts/Shrikhand-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Shrikhand";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("../fonts/Shrikhand-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4,
+    U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* Archivo Narrow ships as one variable font per subset covering weights 400–700. */
+@font-face {
+  font-family: "Archivo Narrow";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("../fonts/ArchivoNarrow-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Archivo Narrow";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("../fonts/ArchivoNarrow-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4,
+    U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+  color-scheme: light dark;
+
+  /* Typography */
+  --font-display: "Shrikhand", Georgia, serif;
+  --font-ui: "Archivo Narrow", "Arial Narrow", "Roboto Condensed", system-ui, sans-serif;
+  --text-caption: 12px;
+  --text-label: 14px;
+  --text-body: 15px;
+  --text-title: 17px;
+  --text-headline: 22px;
+  --text-wordmark: 28px;
+  --text-display: 48px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --leading-none: 1;
+  --leading-tight: 1.15;
+  --leading-normal: 1.4;
+  --tracking-label: 0.01em;
+  --tracking-overline: 0.08em;
+
+  /* Shape */
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --hit-target: 44px;
+  --icon-sm: 16px;
+  --icon-md: 20px;
+  --icon-lg: 32px;
+  --icon-xl: 44px;
+  --border-width: 1px;
+  --focus-width: 2px;
+  --opacity-disabled: 0.55;
+  --opacity-placeholder: 0.7;
+  --opacity-pulse: 0.45;
+
+  /* Motion: exits run at ~70 % of the matching entrance, like ReadrMotion.exitOf. */
+  --motion-fast: 140ms;
+  --motion-medium: 260ms;
+  --motion-slow: 420ms;
+  --motion-fast-exit: 100ms;
+  --motion-medium-exit: 180ms;
+  --motion-slow-exit: 290ms;
+  --motion-stagger: 35ms;
+  --motion-shimmer: 1300ms;
+  --ease-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-emphasized: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --rise: 8px;
+  --press-scale: 0.97;
+  --pop-scale: 1.03;
+
+  /* Colour roles – theme "Blush" (light) */
+  --canvas-top: #edc9d3;
+  --canvas-bottom: #c7909e;
+  --on-canvas: #1e1a1c;
+  --on-canvas-muted: #4a3e43;
+  --surface: rgba(255, 255, 255, 0.5);
+  --on-surface: #1e1a1c;
+  --on-surface-muted: #4a3e43;
+  --sunken: rgba(255, 255, 255, 0.62);
+  --card: #213f2c;
+  --on-card: #f6e1e6;
+  --on-card-muted: rgba(246, 225, 230, 0.72);
+  --card-inset: rgba(246, 225, 230, 0.14);
+  --accent: #213f2c;
+  --on-accent: #f6e1e6;
+  --chip: rgba(255, 255, 255, 0.45);
+  --on-chip: #1e1a1c;
+  --chip-selected: #213f2c;
+  --on-chip-selected: #f6e1e6;
+  --outline: rgba(30, 26, 28, 0.16);
+  --focus: #213f2c;
+  --focus-halo: #f6e1e6;
+  --danger: #b3261e;
+  --on-danger: #ffffff;
+  --success: #213f2c;
+  --on-success: #f6e1e6;
+  --shadow: rgba(84, 32, 50, 0.28);
+  --shimmer: rgba(246, 225, 230, 0.32);
+  --skeleton: rgba(255, 255, 255, 0.35);
+
+  --shadow-card: 0 2px 6px color-mix(in srgb, var(--shadow) 55%, transparent),
+    0 12px 28px -6px var(--shadow);
+  --shadow-button: 0 6px 18px -6px var(--shadow);
+  --shadow-art: drop-shadow(0 10px 18px var(--shadow));
+}
+
+/* Theme "Nocturne" (dark) */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas-top: #0e1016;
+    --canvas-bottom: #171b26;
+    --on-canvas: #ede9e3;
+    --on-canvas-muted: #9aa0ae;
+    --surface: rgba(30, 36, 51, 0.72);
+    --on-surface: #ede9e3;
+    --on-surface-muted: #9aa0ae;
+    --sunken: #12151e;
+    --card: #1e2433;
+    --on-card: #ede9e3;
+    --on-card-muted: #9aa0ae;
+    --card-inset: rgba(237, 233, 227, 0.08);
+    --accent: #f2b880;
+    --on-accent: #1a1206;
+    --chip: rgba(237, 233, 227, 0.08);
+    --on-chip: #ede9e3;
+    --chip-selected: #f2b880;
+    --on-chip-selected: #1a1206;
+    --outline: rgba(237, 233, 227, 0.14);
+    --focus: #f2b880;
+    --focus-halo: #0e1016;
+    --danger: #f2b8b5;
+    --on-danger: #601410;
+    --success: #9bd3ae;
+    --on-success: #0f2417;
+    --shadow: rgba(0, 0, 0, 0.55);
+    --shimmer: rgba(26, 18, 6, 0.18);
+    --skeleton: rgba(237, 233, 227, 0.08);
+  }
+}
+
+/* Durations collapse instead of being special-cased in every component. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-medium: 1ms;
+    --motion-slow: 1ms;
+    --motion-fast-exit: 0ms;
+    --motion-medium-exit: 1ms;
+    --motion-slow-exit: 1ms;
+    --motion-stagger: 0ms;
+    --ease-emphasized: linear;
+    --rise: 0px;
+    --press-scale: 1;
+    --pop-scale: 1;
+  }
+}
