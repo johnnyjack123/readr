@@ -13,13 +13,20 @@ import 'services.dart';
 
 /// Server login of this device; device-local, never synced.
 class SyncAccount {
-  const SyncAccount({required this.server, required this.token, required this.username, this.sessionId});
+  const SyncAccount({
+    required this.server,
+    required this.token,
+    required this.username,
+    this.sessionId,
+    this.isAdmin = false,
+  });
 
   factory SyncAccount.fromJson(Map<String, Object?> j) => SyncAccount(
     server: j['server']! as String,
     token: j['token']! as String,
     username: j['username']! as String,
     sessionId: j['sessionId'] as String?,
+    isAdmin: j['isAdmin'] == true,
   );
 
   final String server;
@@ -27,7 +34,24 @@ class SyncAccount {
   final String username;
   final String? sessionId;
 
-  Map<String, Object?> toJson() => {'server': server, 'token': token, 'username': username, 'sessionId': sessionId};
+  /// Mirrors the server's flag; only decides whether user management is offered.
+  final bool isAdmin;
+
+  SyncAccount copyWith({bool? isAdmin}) => SyncAccount(
+    server: server,
+    token: token,
+    username: username,
+    sessionId: sessionId,
+    isAdmin: isAdmin ?? this.isAdmin,
+  );
+
+  Map<String, Object?> toJson() => {
+    'server': server,
+    'token': token,
+    'username': username,
+    'sessionId': sessionId,
+    'isAdmin': isAdmin,
+  };
 }
 
 enum SyncPhase { signedOut, idle, syncing, offline, error }
@@ -55,6 +79,7 @@ class SyncStatus {
 
   SyncStatus copyWith({
     SyncPhase? phase,
+    SyncAccount? account,
     int? lastSync,
     String? message,
     bool clearMessage = false,
@@ -63,7 +88,7 @@ class SyncStatus {
     Map<String, bool>? converters,
   }) => SyncStatus(
     phase: phase ?? this.phase,
-    account: account,
+    account: account ?? this.account,
     lastSync: lastSync ?? this.lastSync,
     message: clearMessage ? null : message ?? this.message,
     transfer: clearTransfer ? null : transfer ?? this.transfer,
@@ -78,6 +103,7 @@ final syncProvider = NotifierProvider<SyncEngine, SyncStatus>(SyncEngine.new);
 /// files that should be available offline.
 class SyncEngine extends Notifier<SyncStatus> {
   static const _accountKey = 'sync.account';
+  static const _lastLoginKey = 'sync.lastLogin';
   static const _cursorKey = 'sync.cursor';
   static const _uploadedKey = 'sync.uploaded';
   static const _pinsKey = 'sync.pins';
@@ -141,8 +167,15 @@ class SyncEngine extends Notifier<SyncStatus> {
         ? await api.register(username, password, _s.deviceName)
         : await api.login(username, password, _s.deviceName);
     api.close();
-    final account = SyncAccount(server: api.base, token: auth.token, username: username, sessionId: auth.sessionId);
+    final account = SyncAccount(
+      server: api.base,
+      token: auth.token,
+      username: username,
+      sessionId: auth.sessionId,
+      isAdmin: auth.user['isAdmin'] == true,
+    );
     _s.db.kvSet(_accountKey, jsonEncode(account.toJson()));
+    _s.db.kvSet(_lastLoginKey, jsonEncode({'server': api.base, 'username': username}));
     // A new account (or server) starts from scratch; local data is pushed
     // because every local record is still pending or gets re-sent below.
     _s.db.kvSet(_cursorKey, '0');
@@ -152,6 +185,43 @@ class SyncEngine extends Notifier<SyncStatus> {
     state = SyncStatus(phase: SyncPhase.idle, account: account);
     _arm();
     await syncNow();
+  }
+
+  /// Server and user name of the last sign-in, to prefill the form.
+  ({String server, String username})? get lastLogin {
+    final raw = _s.db.kvGet(_lastLoginKey);
+    if (raw == null) return null;
+    final j = (jsonDecode(raw) as Map).cast<String, Object?>();
+    return (server: j['server'] as String? ?? '', username: j['username'] as String? ?? '');
+  }
+
+  /// The server no longer accepts this device's token (expired, revoked or
+  /// account deleted): forget it locally. The library stays on the device.
+  void _expire(ApiException e) {
+    _disarm();
+    _api?.close();
+    _api = null;
+    _s.db.kvDelete(_accountKey);
+    state = SyncStatus(
+      phase: SyncPhase.signedOut,
+      message: switch (e.code) {
+        'session_expired' => 'Deine Anmeldung ist abgelaufen. Bitte melde dich neu an.',
+        'session_revoked' => 'Dieses Gerät wurde abgemeldet. Bitte melde dich neu an.',
+        _ => 'Diese Anmeldung ist nicht mehr gültig. Bitte melde dich neu an.',
+      },
+    );
+  }
+
+  /// Runs an account call; a rejected token signs this device out.
+  Future<T> withApi<T>(Future<T> Function(ReadrApi api) call) async {
+    final api = _api;
+    if (api == null) throw ApiException(401, 'signed_out', 'Nicht angemeldet.');
+    try {
+      return await call(api);
+    } on ApiException catch (e) {
+      if (e.unauthorized && e.code != 'invalid_credentials') _expire(e);
+      rethrow;
+    }
   }
 
   Future<void> signOut() async {
@@ -215,6 +285,14 @@ class SyncEngine extends Notifier<SyncStatus> {
       if (state.converters.isEmpty) {
         final h = await api.health();
         state = state.copyWith(converters: (h['converters'] as Map? ?? const {}).cast<String, bool>());
+        // Once per run: admin rights may have changed on another device.
+        final admin = (await api.me())['isAdmin'] == true;
+        final account = state.account;
+        if (account != null && account.isAdmin != admin) {
+          final updated = account.copyWith(isAdmin: admin);
+          _s.db.kvSet(_accountKey, jsonEncode(updated.toJson()));
+          state = state.copyWith(account: updated);
+        }
       }
       do {
         _again = false;
@@ -228,11 +306,15 @@ class SyncEngine extends Notifier<SyncStatus> {
       state = state.copyWith(phase: SyncPhase.idle, lastSync: now, clearTransfer: true);
     } on ApiException catch (e) {
       debugPrint('Sync failed: $e');
-      state = state.copyWith(
-        phase: e.offline ? SyncPhase.offline : SyncPhase.error,
-        message: e.unauthorized ? 'Diese Anmeldung ist nicht mehr gültig. Bitte melde dich neu an.' : e.message,
-        clearTransfer: true,
-      );
+      if (e.unauthorized) {
+        _expire(e);
+      } else {
+        state = state.copyWith(
+          phase: e.offline ? SyncPhase.offline : SyncPhase.error,
+          message: e.message,
+          clearTransfer: true,
+        );
+      }
     } on Object catch (e) {
       debugPrint('Sync failed: $e');
       state = state.copyWith(phase: SyncPhase.error, message: '$e', clearTransfer: true);

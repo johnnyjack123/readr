@@ -27,6 +27,28 @@ class AuthResult {
   final String? sessionId;
 }
 
+/// An account as the admin API reports it.
+class ServerUser {
+  ServerUser.fromJson(Map<String, Object?> j)
+    : id = j['id']! as String,
+      username = j['username']! as String,
+      displayName = j['displayName'] as String? ?? j['username']! as String,
+      isAdmin = j['isAdmin'] == true,
+      createdAt = (j['createdAt'] as num?)?.toInt(),
+      lastSeenAt = (j['lastSeenAt'] as num?)?.toInt(),
+      sessionCount = (j['sessionCount'] as num?)?.toInt() ?? 0,
+      storageBytes = (j['storageBytes'] as num?)?.toInt() ?? 0;
+
+  final String id;
+  final String username;
+  final String displayName;
+  final bool isAdmin;
+  final int? createdAt;
+  final int? lastSeenAt;
+  final int sessionCount;
+  final int storageBytes;
+}
+
 class SearchHit {
   SearchHit({required this.bookId, this.page, this.section, required this.snippet, required this.rank});
 
@@ -101,7 +123,49 @@ class ReadrApi {
   Future<Map<String, Object?>> _post(String path, Object body) =>
       _json(_http.post(_uri(path), headers: {..._auth, 'Content-Type': 'application/json'}, body: jsonEncode(body)));
 
+  Future<Map<String, Object?>> _patch(String path, Object body) =>
+      _json(_http.patch(_uri(path), headers: {..._auth, 'Content-Type': 'application/json'}, body: jsonEncode(body)));
+
   Future<Map<String, Object?>> health() => _json(_http.get(_uri('/health')));
+
+  Future<Map<String, Object?>> me() async =>
+      ((await _json(_http.get(_uri('/auth/me'), headers: _auth)))['user'] as Map? ?? const {}).cast();
+
+  /// Signs out every other device of this account on success.
+  Future<void> changePassword(String current, String next) =>
+      _post('/auth/password', {'currentPassword': current, 'newPassword': next});
+
+  Future<List<ServerUser>> adminUsers() async {
+    final r = await _json(_http.get(_uri('/admin/users'), headers: _auth));
+    return [for (final u in (r['users'] as List? ?? const [])) ServerUser.fromJson((u as Map).cast())];
+  }
+
+  Future<ServerUser> adminCreateUser({
+    required String username,
+    required String password,
+    String? displayName,
+    bool isAdmin = false,
+  }) async {
+    final r = await _post('/admin/users', {
+      'username': username,
+      'password': password,
+      'displayName': ?displayName,
+      'isAdmin': isAdmin,
+    });
+    return ServerUser.fromJson((r['user'] as Map).cast());
+  }
+
+  /// A new [password] signs the user out everywhere.
+  Future<ServerUser> adminUpdateUser(String id, {String? displayName, bool? isAdmin, String? password}) async {
+    final r = await _patch('/admin/users/$id', {
+      'displayName': ?displayName,
+      'isAdmin': ?isAdmin,
+      'password': ?password,
+    });
+    return ServerUser.fromJson((r['user'] as Map).cast());
+  }
+
+  Future<void> adminDeleteUser(String id) => _json(_http.delete(_uri('/admin/users/$id'), headers: _auth));
 
   Future<AuthResult> login(String username, String password, String deviceName) async {
     final r = await _post('/auth/login', {'username': username, 'password': password, 'deviceName': deviceName});

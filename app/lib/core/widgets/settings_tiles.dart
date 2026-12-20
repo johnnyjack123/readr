@@ -148,14 +148,16 @@ class SwitchTile extends StatelessWidget {
   final String? subtitle;
   final IconData? icon;
   final bool value;
-  final ValueChanged<bool> onChanged;
+
+  /// Null disables the switch (shown greyed out, ignores taps).
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) => SettingsTile(
     title: title,
     subtitle: subtitle,
     icon: icon,
-    onTap: () => onChanged(!value),
+    onTap: onChanged == null ? null : () => onChanged!(!value),
     trailing: Switch(value: value, onChanged: onChanged),
   );
 }

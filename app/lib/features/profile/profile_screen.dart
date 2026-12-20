@@ -11,6 +11,7 @@ import '../../core/util/format.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/sync/api.dart';
 import '../book/book_sheet.dart';
+import 'account_sheets.dart';
 import '../shell/app_shell.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -28,7 +29,10 @@ class ProfileScreen extends ConsumerWidget {
     final local = items.where((i) => i.isLocal).length;
 
     final (IconData icon, String status) = switch (sync.phase) {
-      SyncPhase.signedOut => (LucideIcons.cloudOff, 'Nur auf diesem Gerät'),
+      SyncPhase.signedOut => (
+        sync.message == null ? LucideIcons.cloudOff : LucideIcons.triangleAlert,
+        sync.message ?? 'Nur auf diesem Gerät',
+      ),
       SyncPhase.syncing => (LucideIcons.refreshCw, sync.transfer ?? 'Synchronisiere …'),
       SyncPhase.offline => (LucideIcons.wifiOff, 'Offline – Änderungen werden später übertragen'),
       SyncPhase.error => (LucideIcons.triangleAlert, sync.message ?? 'Fehler beim Synchronisieren'),
@@ -101,6 +105,20 @@ class ProfileScreen extends ConsumerWidget {
                           onTap: () => saveArticleDialog(context, ref),
                         ),
                         SettingsTile(
+                          icon: LucideIcons.keyRound,
+                          title: 'Passwort ändern',
+                          trailing: Icon(LucideIcons.chevronRight, color: c.onSurfaceMuted),
+                          onTap: () => showReadrSheet(context, (_) => const ChangePasswordSheet()),
+                        ),
+                        if (sync.account!.isAdmin)
+                          SettingsTile(
+                            icon: LucideIcons.usersRound,
+                            title: 'Benutzer verwalten',
+                            subtitle: 'Konten auf diesem Server',
+                            trailing: Icon(LucideIcons.chevronRight, color: c.onSurfaceMuted),
+                            onTap: () => showReadrSheet(context, (_) => const AdminUsersSheet()),
+                          ),
+                        SettingsTile(
                           icon: LucideIcons.logOut,
                           title: 'Abmelden',
                           danger: true,
@@ -167,7 +185,15 @@ Future<void> saveArticleDialog(BuildContext context, WidgetRef ref) async {
     if (!context.mounted) return;
     toast(context, r?['duplicate'] == true ? 'Diesen Artikel hast du schon gespeichert.' : 'Artikel gespeichert');
   } on ApiException catch (e) {
-    if (context.mounted) toast(context, e.message);
+    if (!context.mounted) return;
+    toast(context, switch (e.code) {
+      'blocked_address' =>
+        'Diese Adresse liegt in einem internen Netz und ist auf dem Server gesperrt. Speichere die Seite über die Browser-Erweiterung.',
+      'invalid_url' => 'Das ist keine gültige Webadresse.',
+      'fetch_failed' => 'Die Seite konnte nicht geladen werden.',
+      'extraction_failed' || 'unsupported_content' => 'Auf dieser Seite wurde kein lesbarer Artikel gefunden.',
+      _ => e.message,
+    });
   }
 }
 
@@ -182,6 +208,21 @@ class _SignInSheetState extends ConsumerState<SignInSheet> {
   final _server = TextEditingController();
   final _user = TextEditingController();
   final _pass = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    final last = ref.read(syncProvider.notifier).lastLogin;
+    if (last != null) {
+      _server.text = last.server;
+      _user.text = last.username;
+    } else if (kIsWeb && Uri.base.hasAuthority) {
+      // The server image also hosts the web app, so its own origin is the
+      // most likely server address.
+      _server.text = Uri.base.origin;
+    }
+  }
+
   bool _register = false;
   bool _busy = false;
   String? _error;
@@ -208,6 +249,7 @@ class _SignInSheetState extends ConsumerState<SignInSheet> {
           'invalid_credentials' => 'Benutzername oder Passwort stimmt nicht.',
           'registration_closed' => 'Auf diesem Server sind keine neuen Konten erlaubt.',
           'username_taken' => 'Dieser Benutzername ist vergeben.',
+          'rate_limited' => 'Zu viele Versuche. Bitte warte eine Minute.',
           'offline' || 'timeout' => 'Server nicht erreichbar. Stimmt die Adresse?',
           _ => e.message,
         },
