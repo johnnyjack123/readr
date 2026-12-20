@@ -27,7 +27,8 @@ small server that you host yourself.
   <img src="docs/screenshots/desktop-library.png" width="820" alt="Library on the desktop with side navigation">
 </p>
 
-The app UI is currently in German.
+The app is available in English and German; it follows the device language
+and can be switched under *Profile → Settings*.
 
 | Part | Folder | Stack |
 |---|---|---|
@@ -72,7 +73,11 @@ The app UI is currently in German.
 
 ### Design
 
-- Four themes (Blush, Nocturne, Papier, Lagune). New ones are easy to add.
+- Six themes: Blush, Nocturne, Paper, Lagoon and Liquid Glass (light and
+  dark). New ones are easy to add.
+- Liquid Glass bends whatever scrolls behind the navigation and reader bars,
+  with chromatic dispersion and a rim light. It runs on every platform,
+  including Windows and the web, because it does not depend on Impeller.
 - Swipe gestures.
 - Statistics with daily and yearly goals.
 - Details: [`docs/DESIGN.md`](docs/DESIGN.md).
@@ -84,11 +89,11 @@ on the [Releases page](../../releases/latest):
 
 | Platform | File |
 |---|---|
-| Windows on ARM (e.g. Snapdragon) | `readr-<version>-windows-arm64.zip` |
-| Windows x64 | `readr-<version>-windows-x64.zip` |
+| Windows on ARM (e.g. Snapdragon) | `readr-<version>-windows-arm64-setup.exe` |
+| Windows x64 | `readr-<version>-windows-x64-setup.exe` |
 | Android (most phones) | `readr-<version>-android-arm64-v8a.apk` |
 | Android (older 32-bit phones / emulators) | `…-android-armeabi-v7a.apk` / `…-android-x86_64.apk` |
-| macOS | `readr-<version>-macos.zip` |
+| macOS | `readr-<version>-macos.dmg` |
 | Linux x64 | `readr-<version>-linux-x64.tar.gz` |
 | Web (static files; the server image already serves them) | `readr-<version>-web.zip` |
 | Chrome extension | `readr-extension-<version>.zip` |
@@ -96,10 +101,13 @@ on the [Releases page](../../releases/latest):
 
 Notes:
 
-- Unzip the Windows build and start `readr.exe`. The builds are not code-signed,
-  so Windows SmartScreen asks once whether to run them.
-- The macOS build is not notarised. Open it the first time with right-click →
-  *Open*.
+- The Windows installer needs no admin rights. It installs readr for your user
+  (`%LOCALAPPDATA%\Programs\readr`), adds a Start menu entry and updates an
+  existing installation in place; your library stays where it is. The
+  installer is not code-signed, so SmartScreen asks once: *More info → Run
+  anyway*. Uninstall it under *Settings → Apps*.
+- macOS: open the disk image and drag readr into *Applications*. The app is
+  not notarised, so open it the first time with right-click → *Open*.
 - The Android APKs are signed with a debug key that CI keeps in its cache, so a
   new APK installs over the previous one. If an update ever refuses to install,
   uninstall readr first; your library syncs back from the server. Publishing
@@ -121,7 +129,7 @@ docker compose exec readr readr-admin user add alice --admin   # asks for a pass
 ```
 
 Then open `http://<your-server>:8080` in a browser, or enter that address in the
-app under *Profil → Mit Server verbinden*.
+app under *Profile → Connect to server*.
 
 To update, run `docker compose pull && docker compose up -d`. Your data stays
 in `./data`, so back up that folder.
@@ -174,9 +182,9 @@ LOG_LEVEL=info
 
 ### User management
 
-Admins manage accounts in the app under *Profil → Benutzer verwalten*. They can
-add users, reset passwords, grant admin rights and delete accounts. Every user
-can change their own password under *Profil → Passwort ändern*; this signs out
+Admins manage accounts in the app under *Profile → Manage users*. They can add
+users, reset passwords, grant admin rights and delete accounts. Every user can
+change their own password under *Profile → Change password*; this signs out
 their other devices.
 
 On the server itself, `readr-admin` works even when nobody can sign in:
@@ -220,6 +228,10 @@ check has passed. Pull requests run the checks and builds without publishing.
   - Run: `cd app && flutter pub get && flutter run -d chrome` (or `-d windows`).
   - Checks as in CI: `dart format --set-exit-if-changed lib test`,
     `flutter analyze`, `flutter test`.
+  - UI strings live in `app/lib/l10n/app_en.arb` (template) and
+    `app_de.arb`; run `flutter gen-l10n` after changing them.
+  - `READR_DATA_DIR=<folder>` makes a desktop build use its own library, so a
+    test build can run next to your installed copy.
 - **Server**
   - Run: `cd server && npm ci && npm run dev`.
   - Test: `npm test`.

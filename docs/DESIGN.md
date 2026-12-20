@@ -32,7 +32,7 @@ The rules that follow from it:
    - density
    - separation (shadow, hairline or fill)
    - motion
-4. **German first.** Layouts are tested with long German strings and compound words.
+4. **English and German.** English is the default; layouts are tested with the longer German strings and compound words.
 
 ## 2. Token architecture
 
@@ -43,10 +43,11 @@ The rules that follow from it:
 |---|---|---|
 | `colors` | `ReadrColors` | Semantic roles, always as a pair `x` / `onX`; see table below |
 | `text` | `ReadrType` | `hero`, `display`, `headline`, `title`, `body`, `bodyStrong`, `label`, `caption`, `overline`, `tab`, `tabActive`, `numeric` |
-| `shape` | `ReadrShape` | Radii: `control`, `chip`, `cover`, `card`, `sheet` (+ `…Radius` helpers) |
+| `shape` | `ReadrShape` | Radii: `control`, `chip`, `cover`, `card`, `sheet` (+ `…Radius` helpers); `concentric(outer, inset)` and `enclosing(inner, padding)` for nested corners |
 | `space` | `ReadrSpace` | 4-pt scale `xxs…xxxl` × theme density, `gutter`, `hitTarget` (44, never scaled down) |
 | `motion` | `ReadrMotion` | `fast`, `medium`, `slow`, `page` durations; `enter`, `exit`, `standard`, `emphasized` curves; `reduced` |
-| `depth` | `ReadrDepth` | `separation` strategy, `shadows(level)`, `decoration(level)`, `hairline`, `glassBlur` |
+| `depth` | `ReadrDepth` | `separation` strategy, `shadows(level)`, `decoration(level)`, `hairline`, `glassBlur`, optional `liquid` glass material |
+| `canvasGlows` | `List<CanvasGlow>` | Soft radial colour lights painted on the canvas (liquid glass themes refract them) |
 
 ### Colour roles
 
@@ -86,7 +87,7 @@ an edge:
 | `fill` | Separation by surface colour alone; floating levels (≥ 2) get a hairline |
 
 A component that only looks right with shadows is broken, so check it in the
-Papier theme (hairline).
+Paper theme (hairline).
 
 ## 3. Themes
 
@@ -94,8 +95,9 @@ Papier theme (hairline).
 |---|---|---|---|---|---|
 | **Blush** (default) | Shrikhand / Archivo Narrow | shadow | lively | 1.0 | Rosé & forest green; the original mockup |
 | **Nocturne** (dark) | Fraunces 800 / Manrope | fill | lively | 1.0 | Ink blue & apricot, for the night |
-| **Papier** | Instrument Serif / Inter | hairline | calm | 1.05 | Cream & terracotta, like a newspaper arts section |
-| **Lagune** | Syne / Space Grotesk | shadow | bouncy | 1.0 | Deep petrol, sand & coral |
+| **Paper** | Instrument Serif / Inter | hairline | calm | 1.05 | Cream & terracotta, like a newspaper arts section |
+| **Lagoon** | Syne / Space Grotesk | shadow | bouncy | 1.0 | Deep petrol, sand & coral |
+| **Liquid Glass** (light and dark) | Inter | hairline | lively | 1.0 | Refracting glass chrome over soft colour lights |
 
 **Font sizes and hierarchy are identical in every theme.**
 - `buildType()` fixes the scale.
@@ -103,7 +105,7 @@ Papier theme (hairline).
 - Reading fonts are chosen separately in the reader: Literata, Lora, Atkinson Hyperlegible, or the theme's fonts.
 - All fonts are bundled under the SIL OFL (`app/assets/fonts/OFL.txt`) and registered with the license page.
 
-**Auto dark.** Under *Einstellungen › Theme* the user picks a light theme and,
+**Auto dark.** Under *Settings › Theme* the user picks a light theme and,
 with "Automatisch dunkel", a dark theme. The app follows the system setting.
 
 ### Adding a theme
@@ -113,7 +115,7 @@ with "Automatisch dunkel", a dark theme. The app follows the system setting.
    - Every background role needs a matching `on…` role with ≥ 4.5:1 contrast (≥ 3:1 for large text).
    - Check `onSurfaceMuted` and `onCanvasMuted` specifically; muted text is where contrast usually fails.
 3. Add it to `readrThemes` in `themes/registry.dart`.
-4. Open *Einstellungen › Design-Galerie*. Switch to the new theme with the pill tabs at the top and check every section:
+4. Open *Settings › Design gallery*. Switch to the new theme with the pill tabs at the top and check every section:
    - colour pairs
    - type
    - buttons and states
@@ -126,7 +128,40 @@ with "Automatisch dunkel", a dark theme. The app follows the system setting.
 
 Theme changes animate: `AnimatedTheme` plus `ReadrTokens.lerp`.
 
-## 4. Motion
+### Liquid glass
+
+A theme with `depth.liquid` renders `Glass` as refracting glass:
+- `GlassStage` wraps a screen; `GlassBackdrop` marks what the glass shows (pages plus canvas). Glass outside a stage, or before the shader has loaded, falls back to the frosted blur.
+- Each pane snapshots its part of the backdrop (at half resolution) and draws it through `shaders/liquid_glass.frag`: rim refraction from the rounded-box distance field, chromatic aberration at the rim, frost, saturation, tint and a specular edge.
+- This avoids Impeller-only backdrop filters, so it runs on the Windows and Linux release engines (Skia) and on the web.
+- Panes repaint once after any frame that changed something and on scroll, then the app is idle again.
+- Use glass for floating chrome only (nav, reader bars). Content cards stay `surface`.
+
+## 4. Layout rules
+
+**Concentric corners.** A rounded shape inside another, inset by `p` on every
+side, uses `ReadrShape.concentric(outer, p)` so both corners share one centre.
+Going the other way, a container around a control uses
+`ReadrShape.enclosing(inner, p)`. Examples:
+- the side bar: panel radius = control radius + inset, items = panel − inset;
+- the feed card's cover stage: card radius − card padding.
+
+**Tab headers.** Every main tab starts with `PageHeader`: the same `display`
+title at the same position, optional icon actions whose *icons* align with the
+gutter, and an optional `bottom` (search field, `ChipBar`). Never hand-build a
+title row.
+
+**Stats grid.** `BentoGrid` packs tiles of three footprints (square 1×1,
+wide 2×1, tall 1×2) densely onto square cells: four columns from 560 px,
+two below. Tile content must fit cells from about 130 px to 260 px.
+
+**Scrolling.** Bouncing physics app-wide; the feed's pagers clamp.
+
+**Reader chrome.** The reader bar shows on open and hides on the first page
+turn. On desktop it is pinned (`ReaderChrome.pinnedFor`) and the reader keeps
+`ReaderChrome.reserve` free above the page.
+
+## 5. Motion
 
 - Use only `context.motion` durations and curves.
 - Exits use `motion.exitOf(duration)` (faster) and the `exit` curve.
@@ -138,21 +173,26 @@ Theme changes animate: `AnimatedTheme` plus `ReadrTokens.lerp`.
 - Page turns in the reader are a reader setting: slide, depth or fade.
 - The feed card "breathes": it expands from a compact title card to the full card as it reaches the centre. The height follows the scroll position directly, with no implicit animation fighting the finger.
 
-## 5. Components (`app/lib/core/widgets/`)
+## 6. Components (`app/lib/core/widgets/`)
 
 | Component | Purpose |
 |---|---|
 | `Pressable` | Base for everything tappable: scale-on-press, hover, focus ring, haptics, semantics |
 | `IconBtn` | Icon-only button; mandatory `label` (tooltip + screen reader), 44 px hit target, `active` state |
-| `PillTabs` | Category tabs of the feed (large active pill, scrollable) |
+| `PillTabs` | Large scrollable pill tabs (design gallery) |
 | `ChoicePills<T>` | Segmented choice (settings, reader settings) |
 | `SettingsGroup`, `SettingsTile`, `SwitchTile`, `SliderTile` | Settings; `wideTrailing` lets wide controls drop below the title on narrow screens |
-| `Glass` | Floating frosted container (`chrome` + backdrop blur) |
+| `Glass` | Floating chrome container: frosted blur, or liquid glass in themes with `depth.liquid` |
+| `ChromePanel` | Static chrome surface without blur (desktop side bar); glass in liquid themes |
+| `GlassStage`, `GlassBackdrop`, `LiquidGlass` | Liquid glass plumbing (see 3) |
+| `PageHeader` | Title row of every main tab, with actions and an optional bottom |
+| `ChipBar` | Horizontally scrolling single-choice chips (feed categories, library filters) |
+| `BentoGrid`, `BentoTile`, `TileSpan` | Dense grid of square, wide and tall tiles |
 | `ProgressRing`, `ProgressLine`, `Skeleton` | Progress and loading; layout never jumps when data arrives |
 | `EmptyState` | Icon, headline, text and optional action |
 | `toast()`, `showReadrSheet()` | Snack bar and bottom sheet (sheets open on the root navigator, above the nav bar) |
 | `FitWordsText` / `fitWordsStyle` | Shrinks a title until its longest word fits, because Flutter cannot hyphenate German compounds |
-| `CanvasBackground` | The theme's canvas gradient |
+| `CanvasBackground` | The theme's canvas gradient and glows |
 | `FocusRing` | Keyboard focus indicator from `focus` / `focusHalo` |
 
 Feature components are built from these:
@@ -162,10 +202,10 @@ Feature components are built from these:
 - `AnnotationToolbar`
 - feed cards
 
-## 6. Checklist for every visual change
+## 7. Checklist for every visual change
 
 - [ ] No literal colour, spacing, radius, duration or curve; a missing value becomes a new token in **every** theme.
-- [ ] Works with shadow, hairline and fill separation, so check Blush, Papier and Nocturne.
+- [ ] Works with shadow, hairline and fill separation, so check Blush, Paper and Nocturne.
 - [ ] Every state handled where it applies:
   - [ ] hover
   - [ ] pressed
@@ -178,4 +218,5 @@ Feature components are built from these:
 - [ ] Icon-only controls have a label; hit targets are ≥ 44 px.
 - [ ] Long German strings don't overflow or break inside words; test at 360 px width.
 - [ ] Reduced motion respected.
-- [ ] Shown in the Design-Galerie if it is a primitive.
+- [ ] Shown in the design gallery if it is a primitive.
+- [ ] Nested rounded shapes are concentric: inner radius = outer radius − inset.
