@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -93,10 +94,18 @@ abstract final class LiquidGlassShader {
 /// Repaints panes once after every frame that changed anything, so glass
 /// follows animations behind it (image fades, transitions) and the app goes
 /// idle again right after: the refresh frame itself triggers nothing.
+///
+/// A change can also land in a refresh frame after the panes took their
+/// snapshot (an image that finishes decoding, a backdrop that repaints
+/// after the panes), and nothing would show it until the next change. So
+/// once the screen has been still for a moment, the panes refresh one last
+/// time.
 abstract final class _GlassFrames {
   static final _panes = <RenderLiquidGlass>{};
   static bool _hooked = false;
   static bool _refreshing = false;
+  static bool _settling = false;
+  static Timer? _settle;
 
   static void add(RenderLiquidGlass pane) {
     _panes.add(pane);
@@ -106,17 +115,34 @@ abstract final class _GlassFrames {
     }
   }
 
-  static void remove(RenderLiquidGlass pane) => _panes.remove(pane);
+  static void remove(RenderLiquidGlass pane) {
+    _panes.remove(pane);
+    if (_panes.isEmpty) {
+      _settle?.cancel();
+      _settle = null;
+    }
+  }
 
   static void _afterFrame(Duration _) {
+    if (_panes.isEmpty) return;
     if (_refreshing) {
       _refreshing = false;
-      return;
+      if (_settling) {
+        _settling = false;
+        return;
+      }
+    } else {
+      // Marking during the persistent-callback phase does not schedule a
+      // frame on its own, so ask for one explicitly.
+      SchedulerBinding.instance.addPostFrameCallback((_) => refreshAll());
     }
-    if (_panes.isEmpty) return;
-    // Marking during the persistent-callback phase does not schedule a frame
-    // on its own, so ask for one explicitly.
-    SchedulerBinding.instance.addPostFrameCallback((_) => refreshAll());
+    _settle?.cancel();
+    _settle = Timer(const Duration(milliseconds: 120), () {
+      _settle = null;
+      _settling = true;
+      refreshAll();
+      if (!_refreshing) _settling = false;
+    });
   }
 
   static void refreshAll() {
