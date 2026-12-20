@@ -227,8 +227,10 @@ class _TabFeed extends ConsumerStatefulWidget {
 class _TabFeedState extends ConsumerState<_TabFeed> with AutomaticKeepAliveClientMixin {
   DateTime _lastWheel = DateTime(0);
 
+  // Only the visible category stays built; the vertical position survives
+  // through the controller and PageStorage, the decoded covers do not.
   @override
-  bool get wantKeepAlive => true;
+  bool get wantKeepAlive => false;
 
   void _wheel(PointerSignalEvent e) {
     if (e is! PointerScrollEvent) return;
@@ -266,6 +268,7 @@ class _TabFeedState extends ConsumerState<_TabFeed> with AutomaticKeepAliveClien
           builder: (context, box) {
             final maxCardWidth = box.maxWidth.clamp(0.0, 560.0) - 2 * t.space.gutter;
             return PageView.builder(
+              key: PageStorageKey('feed:${widget.tab.id}'),
               controller: widget.controller,
               physics: const ClampingScrollPhysics(),
               scrollDirection: Axis.vertical,

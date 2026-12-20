@@ -1,9 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pdfrx/pdfrx.dart';
 
 import 'app/providers.dart';
 import 'app/router.dart';
@@ -16,14 +17,15 @@ import 'l10n/l10n.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await pdfrxFlutterInitialize();
   final services = await AppServices.init();
 
-  // Covers are decoded at display size, so a modest cache holds a whole
-  // screenful of feed and library without growing with the library.
+  // Covers are decoded at a few fixed display sizes, so a modest cache holds
+  // a whole screenful of feed and library without growing with the library.
   PaintingBinding.instance.imageCache
-    ..maximumSize = 200
-    ..maximumSizeBytes = 64 << 20;
+    ..maximumSize = 150
+    ..maximumSizeBytes = 40 << 20;
+
+  if (!kIsWeb) _GpuCacheBudget().attach();
 
   LicenseRegistry.addLicense(() async* {
     final ofl = await rootBundle.loadString('assets/fonts/OFL.txt');
@@ -59,6 +61,38 @@ class ReadrApp extends ConsumerWidget {
       localeListResolutionCallback: L10n.resolve,
       scrollBehavior: const _ReadrScrollBehavior(),
     );
+  }
+}
+
+/// Skia keeps up to twelve window-sized screenfuls of idle GPU textures
+/// (blur passes, layers) by default. On machines whose GPU shares system
+/// memory that counts against RAM, and readr never reuses more than a few,
+/// so the budget is four screenfuls, updated when the window resizes. The
+/// engine ignores the call under Impeller.
+class _GpuCacheBudget with WidgetsBindingObserver {
+  Timer? _debounce;
+  int _applied = 0;
+
+  void attach() {
+    WidgetsBinding.instance.addObserver(this);
+    _apply();
+  }
+
+  @override
+  void didChangeMetrics() {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 400), _apply);
+  }
+
+  void _apply() {
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    if (views.isEmpty) return;
+    final size = views.first.physicalSize;
+    final bytes = (size.width * size.height * 4 * 4).round().clamp(24 << 20, 160 << 20);
+    // Small resizes are not worth a round trip to the raster thread.
+    if ((bytes - _applied).abs() < _applied / 5) return;
+    _applied = bytes;
+    unawaited(SystemChannels.skia.invokeMethod<void>('Skia.setResourceCacheMaxBytes', bytes).catchError((Object _) {}));
   }
 }
 

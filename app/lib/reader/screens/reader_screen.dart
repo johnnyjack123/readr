@@ -19,6 +19,7 @@ import '../../l10n/l10n.dart';
 import '../document/doc_model.dart';
 import '../document/epub.dart';
 import '../document/pdf_reflow.dart';
+import '../document/pdfium.dart';
 import '../document/text_sources.dart';
 import '../document/zip_access.dart';
 import 'comic_reader.dart';
@@ -127,6 +128,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     try {
       switch (format) {
         case BookFormat.pdf:
+          await ensurePdfium();
           _pdf = path != null
               ? await PdfDocument.openFile(path)
               : await PdfDocument.openData(await bytes(), sourceName: hash);

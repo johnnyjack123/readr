@@ -488,7 +488,9 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
         backgroundColor: Color.lerp(paper, ink, 0.07)!,
         margin: 10,
         pageDropShadow: dark ? null : BoxShadow(color: c.shadow, blurRadius: 10, offset: const Offset(0, 3)),
-        maxImageBytesCachedOnMemory: 48 * 1024 * 1024,
+        // About six rendered pages at desktop size; pdfrx re-renders the
+        // rest on demand.
+        maxImageBytesCachedOnMemory: 24 * 1024 * 1024,
         calculateInitialPageNumber: (_, _) => _page,
         onPageChanged: (n) {
           if (n != null) _pageChanged(n);

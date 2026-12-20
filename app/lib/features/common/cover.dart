@@ -96,7 +96,7 @@ class Cover extends ConsumerWidget {
           final dpr = MediaQuery.devicePixelRatioOf(context);
           final w = (c.maxWidth.isFinite ? c.maxWidth : (width ?? 300)) * dpr;
           return Image(
-            image: ResizeImage(BlobImage(hash, blobs), width: w.round(), policy: ResizeImagePolicy.fit),
+            image: ResizeImage(BlobImage(hash, blobs), width: _decodeWidth(w), policy: ResizeImagePolicy.fit),
             fit: BoxFit.cover,
             width: width,
             height: height,
@@ -123,6 +123,14 @@ class Cover extends ConsumerWidget {
     return heroTag == null ? child : Hero(tag: heroTag!, child: child);
   }
 }
+
+/// Decode widths in physical pixels. Covers that grow with a gesture (the
+/// feed card) would otherwise decode a new size every frame and fill the
+/// image cache with near-duplicates; a few fixed steps keep one or two
+/// decoded copies per cover.
+const _decodeSteps = [96, 160, 240, 360, 540, 810, 1200, 1600];
+
+int _decodeWidth(double physical) => _decodeSteps.firstWhere((s) => s >= physical, orElse: () => _decodeSteps.last);
 
 /// Typographic cover in theme colours, varied per title.
 class GeneratedCover extends StatelessWidget {

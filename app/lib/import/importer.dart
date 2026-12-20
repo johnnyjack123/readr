@@ -8,6 +8,7 @@ import '../app/services.dart';
 import '../data/models/models.dart';
 import '../reader/document/doc_model.dart';
 import '../reader/document/epub.dart';
+import '../reader/document/pdfium.dart';
 import '../reader/document/text_sources.dart';
 import '../reader/document/zip_access.dart';
 
@@ -206,6 +207,7 @@ class Importer {
   }
 
   Future<Uint8List?> _pdfMeta(String hash, String? path, Uint8List? bytes, Map<String, Object?> fields) async {
+    await ensurePdfium();
     final doc = path != null
         ? await PdfDocument.openFile(path)
         : await PdfDocument.openData(bytes ?? (await s.blobs.read(hash))!, sourceName: hash);
