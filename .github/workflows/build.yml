@@ -125,8 +125,9 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
       - run: flutter build windows --release --build-name "$env:VERSION" --build-number "$env:BUILD_NUMBER"
+      - run: windows/installer/build-installer.ps1 -Arch x64 -Version $env:VERSION -BuildDir build/windows/x64/runner/Release -OutDir dist
       - uses: actions/upload-artifact@v4
-        with: { name: readr-windows-x64, path: app/build/windows/x64/runner/Release, retention-days: 14 }
+        with: { name: readr-windows-x64, path: 'app/dist/*.exe', retention-days: 14 }
 
   windows-arm64:
     name: App · Windows ARM64
@@ -153,8 +154,9 @@ jobs:
           "C:\flutter-sdk\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - run: flutter --version
       - run: flutter build windows --release --build-name "$env:VERSION" --build-number "$env:BUILD_NUMBER"
+      - run: windows/installer/build-installer.ps1 -Arch arm64 -Version $env:VERSION -BuildDir build/windows/arm64/runner/Release -OutDir dist
       - uses: actions/upload-artifact@v4
-        with: { name: readr-windows-arm64, path: app/build/windows/arm64/runner/Release, retention-days: 14 }
+        with: { name: readr-windows-arm64, path: 'app/dist/*.exe', retention-days: 14 }
 
   linux:
     name: App · Linux x64
@@ -178,9 +180,14 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
       - run: flutter build macos --release --build-name "$VERSION" --build-number "$BUILD_NUMBER"
-      - run: ditto -c -k --keepParent build/macos/Build/Products/Release/readr.app "readr-$VERSION-macos.zip"
+      # Drag-to-Applications disk image.
+      - run: |
+          mkdir dmg
+          cp -R build/macos/Build/Products/Release/readr.app dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname readr -srcfolder dmg -ov -format UDZO "readr-$VERSION-macos.dmg"
       - uses: actions/upload-artifact@v4
-        with: { name: readr-macos, path: 'app/readr-*-macos.zip', retention-days: 14 }
+        with: { name: readr-macos, path: 'app/readr-*-macos.dmg', retention-days: 14 }
 
   # ---------------------------------------------------------------- server image
 
@@ -276,9 +283,9 @@ jobs:
       - name: Package
         run: |
           mkdir dist
-          for d in web windows-x64 windows-arm64; do (cd "artifacts/readr-$d" && zip -qr "$GITHUB_WORKSPACE/dist/readr-$VERSION-$d.zip" .); done
+          (cd artifacts/readr-web && zip -qr "$GITHUB_WORKSPACE/dist/readr-$VERSION-web.zip" .)
           tar -czf "dist/readr-$VERSION-linux-x64.tar.gz" -C artifacts/readr-linux-x64 .
-          cp artifacts/readr-android-*/*.apk artifacts/readr-macos/*.zip artifacts/readr-extension/*.zip dist/
+          cp artifacts/readr-windows-*/*.exe artifacts/readr-android-*/*.apk artifacts/readr-macos/*.dmg artifacts/readr-extension/*.zip dist/
           cp docker-compose.yml dist/
           ls -la dist
       - name: Create release
@@ -291,10 +298,10 @@ jobs:
 
           | Platform | File |
           |---|---|
-          | Windows on ARM (Snapdragon) | \`readr-$VERSION-windows-arm64.zip\` |
-          | Windows x64 | \`readr-$VERSION-windows-x64.zip\` |
+          | Windows on ARM (Snapdragon) | \`readr-$VERSION-windows-arm64-setup.exe\` |
+          | Windows x64 | \`readr-$VERSION-windows-x64-setup.exe\` |
           | Android (most phones) | \`readr-$VERSION-android-arm64-v8a.apk\` |
-          | macOS | \`readr-$VERSION-macos.zip\` |
+          | macOS | \`readr-$VERSION-macos.dmg\` |
           | Linux x64 | \`readr-$VERSION-linux-x64.tar.gz\` |
           | Web (static files, also served by the server image) | \`readr-$VERSION-web.zip\` |
           | Chrome extension (unzip, then "Load unpacked") | \`readr-extension-$VERSION.zip\` |
