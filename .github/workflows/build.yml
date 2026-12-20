@@ -1,0 +1,299 @@
+# Builds every part of readr and publishes a GitHub release plus a multi-arch
+# server image for each push to main. Pull requests only run the checks and
+# builds. Nothing is built locally (see docs/PROGRESS.md).
+#
+# Every build starts immediately and runs in parallel with the checks; only
+# publishing (image tags, release) waits until all checks have passed.
+name: Build & release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.44.2'
+  VERSION: 1.0.${{ github.run_number }}
+  BUILD_NUMBER: ${{ github.run_number }}
+  IMAGE: ghcr.io/${{ github.repository_owner }}/readr-server
+  PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+
+jobs:
+  # ---------------------------------------------------------------- checks
+
+  app-check:
+    name: App · analyze & test
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed lib test
+      - run: flutter analyze
+      - run: flutter test
+
+  server-check:
+    name: Server · lint, test & build
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: server } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: npm, cache-dependency-path: server/package-lock.json }
+      # Real OCR tools, so the end-to-end OCR test runs instead of skipping.
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  extension:
+    name: Extension
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - name: Check and stamp version
+        working-directory: extension
+        run: |
+          for f in $(git ls-files '*.js'); do node --check "$f"; done
+          node -e "const fs=require('fs'),f='manifest.json',m=JSON.parse(fs.readFileSync(f,'utf8'));m.version=process.env.VERSION;fs.writeFileSync(f,JSON.stringify(m,null,2)+'\n')"
+      - name: Package
+        run: cd extension && zip -qr "../readr-extension-$VERSION.zip" . -x 'tools/*'
+      - uses: actions/upload-artifact@v4
+        with: { name: readr-extension, path: 'readr-extension-*.zip', retention-days: 14 }
+
+  # ---------------------------------------------------------------- app builds
+
+  web:
+    name: App · Web
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
+      - run: flutter build web --release --build-name "$VERSION" --build-number "$BUILD_NUMBER"
+      - uses: actions/upload-artifact@v4
+        with: { name: readr-web, path: app/build/web, retention-days: 14 }
+
+  android:
+    name: App · Android ${{ matrix.abi }}
+    strategy:
+      matrix:
+        include:
+          - { abi: arm64-v8a, platform: android-arm64 }
+          - { abi: armeabi-v7a, platform: android-arm }
+          - { abi: x86_64, platform: android-x64 }
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21', cache: gradle }
+      # Keeps the debug signing key stable across runs, so a new APK installs
+      # over the previous one. Gradle creates it on a cache miss.
+      - uses: actions/cache@v4
+        with: { path: ~/.android/debug.keystore, key: android-debug-keystore-v1 }
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
+      - run: >-
+          flutter build apk --release --split-per-abi --target-platform ${{ matrix.platform }}
+          --build-name "$VERSION" --build-number "$BUILD_NUMBER"
+      - run: mv "build/app/outputs/flutter-apk/app-${{ matrix.abi }}-release.apk" "build/app/outputs/flutter-apk/readr-$VERSION-android-${{ matrix.abi }}.apk"
+      - uses: actions/upload-artifact@v4
+        with: { name: 'readr-android-${{ matrix.abi }}', path: 'app/build/app/outputs/flutter-apk/readr-*.apk', retention-days: 14 }
+
+  windows-x64:
+    name: App · Windows x64
+    runs-on: windows-latest
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
+      - run: flutter build windows --release --build-name "$env:VERSION" --build-number "$env:BUILD_NUMBER"
+      - uses: actions/upload-artifact@v4
+        with: { name: readr-windows-x64, path: app/build/windows/x64/runner/Release, retention-days: 14 }
+
+  windows-arm64:
+    name: App · Windows ARM64
+    runs-on: windows-11-arm
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      # flutter-action only ships x64 SDKs for Windows; a git checkout fetches
+      # the native ARM64 Dart SDK on first run.
+      - id: sdk-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            C:\flutter-sdk
+            ~\AppData\Local\Pub\Cache
+          key: flutter-${{ env.FLUTTER_VERSION }}-windows-arm64-${{ hashFiles('app/pubspec.lock') }}
+          restore-keys: flutter-${{ env.FLUTTER_VERSION }}-windows-arm64-
+      - name: Install Flutter
+        working-directory: C:\
+        run: |
+          if (-not (Test-Path C:\flutter-sdk\bin\flutter.bat)) {
+            git clone --depth 1 --branch "$env:FLUTTER_VERSION" https://github.com/flutter/flutter.git flutter-sdk
+          }
+          "C:\flutter-sdk\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - run: flutter --version
+      - run: flutter build windows --release --build-name "$env:VERSION" --build-number "$env:BUILD_NUMBER"
+      - uses: actions/upload-artifact@v4
+        with: { name: readr-windows-arm64, path: app/build/windows/arm64/runner/Release, retention-days: 14 }
+
+  linux:
+    name: App · Linux x64
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
+      - run: flutter build linux --release --build-name "$VERSION" --build-number "$BUILD_NUMBER"
+      - uses: actions/upload-artifact@v4
+        with: { name: readr-linux-x64, path: app/build/linux/x64/release/bundle, retention-days: 14 }
+
+  macos:
+    name: App · macOS
+    runs-on: macos-latest
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
+      - run: flutter build macos --release --build-name "$VERSION" --build-number "$BUILD_NUMBER"
+      - run: ditto -c -k --keepParent build/macos/Build/Products/Release/readr.app "readr-$VERSION-macos.zip"
+      - uses: actions/upload-artifact@v4
+        with: { name: readr-macos, path: 'app/readr-*-macos.zip', retention-days: 14 }
+
+  # ---------------------------------------------------------------- server image
+
+  # One native runner per architecture (no QEMU), pushed by digest and merged
+  # into one multi-arch tag below. The image also serves the web app.
+  docker:
+    name: Server image · ${{ matrix.arch }}
+    needs: web
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: readr-web, path: server/web-dist }
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: env.PUBLISH == 'true'
+        with: { registry: ghcr.io, username: '${{ github.actor }}', password: '${{ secrets.GITHUB_TOKEN }}' }
+      - id: meta
+        uses: docker/metadata-action@v5
+        with: { images: '${{ env.IMAGE }}' }
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: server
+          platforms: linux/${{ matrix.arch }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=${{ env.PUBLISH }}
+          cache-from: type=gha,scope=server-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=server-${{ matrix.arch }}
+      - name: Export digest
+        if: env.PUBLISH == 'true'
+        env: { DIGEST: '${{ steps.build.outputs.digest }}' }
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+      - uses: actions/upload-artifact@v4
+        if: env.PUBLISH == 'true'
+        with: { name: 'digest-${{ matrix.arch }}', path: '${{ runner.temp }}/digests/*', retention-days: 1 }
+
+  docker-manifest:
+    name: Server image · publish
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [docker, server-check]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'digest-*', merge-multiple: true, path: '${{ runner.temp }}/digests' }
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with: { registry: ghcr.io, username: '${{ github.actor }}', password: '${{ secrets.GITHUB_TOKEN }}' }
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest
+            type=raw,value=${{ env.VERSION }}
+            type=sha
+      - name: Create multi-arch tags
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          docker buildx imagetools create $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf "$IMAGE@sha256:%s " *)
+          docker buildx imagetools inspect "$IMAGE:$VERSION"
+
+  # ---------------------------------------------------------------- release
+
+  release:
+    name: Release
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [app-check, server-check, extension, web, android, windows-x64, windows-arm64, linux, macos, docker-manifest]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: artifacts }
+      - name: Package
+        run: |
+          mkdir dist
+          for d in web windows-x64 windows-arm64; do (cd "artifacts/readr-$d" && zip -qr "$GITHUB_WORKSPACE/dist/readr-$VERSION-$d.zip" .); done
+          tar -czf "dist/readr-$VERSION-linux-x64.tar.gz" -C artifacts/readr-linux-x64 .
+          cp artifacts/readr-android-*/*.apk artifacts/readr-macos/*.zip artifacts/readr-extension/*.zip dist/
+          cp docker-compose.yml dist/
+          ls -la dist
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<NOTES
+          **Server image:** \`$IMAGE:$VERSION\` (also \`:latest\`) for amd64 and arm64 (Raspberry Pi 4/5, 64-bit OS).
+          Download \`docker-compose.yml\` below, put a \`.env\` next to it (see the README) and run \`docker compose up -d\`.
+
+          | Platform | File |
+          |---|---|
+          | Windows on ARM (Snapdragon) | \`readr-$VERSION-windows-arm64.zip\` |
+          | Windows x64 | \`readr-$VERSION-windows-x64.zip\` |
+          | Android (most phones) | \`readr-$VERSION-android-arm64-v8a.apk\` |
+          | macOS | \`readr-$VERSION-macos.zip\` |
+          | Linux x64 | \`readr-$VERSION-linux-x64.tar.gz\` |
+          | Web (static files, also served by the server image) | \`readr-$VERSION-web.zip\` |
+          | Chrome extension (unzip, then "Load unpacked") | \`readr-extension-$VERSION.zip\` |
+          NOTES
+          gh release create "v$VERSION" dist/* --title "readr $VERSION" --notes-file notes.md --generate-notes --target "$GITHUB_SHA" --latest
