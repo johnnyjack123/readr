@@ -1,125 +1,121 @@
 # Progress
 
-_Last updated: 2026-12-20 · Server hardened, admin UI, one parallel build+release workflow with Windows ARM64 and GHCR image_
+_Last updated: 2026-12-20 · Design overhaul, Liquid Glass themes, English UI, Windows installers and RAM trimming shipped in v1.0.6_
 
 ## Where we are
 
 **App:**
-- Feed (reels-style cards), library, statistics, profile/sync, search and settings with 4 themes all work.
-- Readers:
-  - EPUB/articles/HTML/TXT/MD: paged and scroll modes.
-  - PDF: original view, plus auto-reflow for multi-column PDFs on phones.
-  - Comics.
-- Annotations:
-  - PDF marker that snaps to text lines.
-  - Pen, text box, eraser, undo/redo.
-  - Long-press highlighting in the paged reflow view.
-- Annotations sync through the server and show up in both views.
+- Tabs: Feed, Library, Stats, Profile. They share one `PageHeader` (title size, position and actions are the same on every tab).
+- The UI is in English and German. The language follows the system and can be changed in Settings.
+- Themes: Blush, Nocturne, Paper, Lagoon, **Liquid Glass** and **Liquid Glass Dark**. The glass bends and splits the light of what is behind it.
+- Readers: EPUB, articles, HTML, TXT and MD in paged or scroll mode; PDF as original or reflowed; comics.
+  - Every reader opens with a top bar: back, title, page and tools.
+  - On desktop (window ≥ 600 px) the bar stays pinned.
+  - On phones it hides on the first page turn.
+- Annotations sync and show in both PDF views.
+- Scrolling bounces everywhere except in the feed.
 
-**Server:**
-- Accounts, offline-first sync, file storage, articles (EPUB), conversion, OCR and FTS search.
-- Ships as a Docker image.
+**Server:** accounts, offline-first sync, files, articles, conversion, OCR (Tesseract runs here, not in the app) and full-text search. Ships as `ghcr.io/johnnyjack123/readr-server` and bundles the web app.
 
-**Extension:** saves pages to the server.
-
-**Builds** run only on GitHub Actions (`.github/workflows/build.yml`):
-- Every push to `main` creates a release `v1.0.<run number>` with all app builds (including native Windows ARM64), the extension zip and `docker-compose.yml`.
-- It also pushes the multi-arch image `ghcr.io/johnnyjack123/readr-server` (`latest`, version and sha tags).
-- All build jobs start at once; only the image tags and the release wait for the checks.
-
-**Accounts:** sessions expire after `SESSION_TTL_DAYS` without sync; admins manage users in the app (*Profil → Benutzer verwalten*) or with `readr-admin` in the container. Expired or revoked sessions sign the app out locally with a message.
+**Releases:** every push to `main` builds `v1.0.<run>`:
+- Windows **installers** (`-setup.exe` for x64 and ARM64; per user, with a Start menu shortcut);
+- a macOS `.dmg`;
+- Linux tar.gz, three APKs, the web zip, the extension zip and `docker-compose.yml`.
 
 ## Next step
 
-1. **Install the Android APK on a real device** (`readr-<version>-android-arm64-v8a.apk` from the latest release) and test:
-   - import
-   - sign-in and sync
-   - PDF reflow
-   - annotations with touch
-   - swipe gestures
-
-   Android has been built in CI but never run.
-2. **Load `extension/` in real Chrome** and save an article to a running server.
-3. **Deploy the image on the Raspberry Pi** with the root `docker-compose.yml` and check OCR and Calibre on arm64.
-4. Pick from "Known issues" below. Most valuable:
-   - an offline full-text index in the app
-   - highlighting in reflow scroll mode
+1. **Install the Android APK on a real device** (`readr-<version>-android-arm64-v8a.apk`). Check:
+   - Liquid Glass under Impeller (`app/shaders/liquid_glass.frag`, never run on Android);
+   - import, sync, PDF reflow, touch annotations, swipe gestures.
+2. **Measure RAM** of the installed v1.0.6 against v1.0.2:
+   - the same window size and an empty `READR_DATA_DIR`;
+   - then a library with ~50 covers.
+   The baseline is in "Verification state".
+3. Load `extension/` in real Chrome and save an article to a running server.
+4. Deploy the image on the Raspberry Pi and check OCR and Calibre on arm64.
 
 ## In flight / half-finished
 
-- `app/lib/reader/screens/reflow_reader.dart`: long-press highlighting is wired into `_pagedView` only.
-  - `_hitText` reads the current page from the `PageController`.
-  - Scroll mode (`_scrollView`) has no selection gesture yet. It needs a hit test against the sliver item offsets.
+- `app/lib/reader/screens/reflow_reader.dart`:
+  - Long-press highlighting works only in `_pagedView`.
+  - `_scrollView` needs a hit test against the sliver item offsets.
 
 ## Decisions made this session
 
-- **No local builds.** Builds run on GitHub Actions in the public repo, because parallel local web and Android builds exhausted the 16 GB dev machine and crashed it twice. Local `dart format` and `flutter analyze` are fine.
-- **Annotation colours** are `DocumentInks` in `tokens.dart`, not theme tokens, because they are stored with the annotation and must stay visible on white PDF pages in every theme.
-- **Highlights carry geometry for the view they were made in:**
-  - PDF: rect quadruples plus `quote`.
-  - Reflow: `section/start/end` plus `quote`.
-  - The other view finds them by regex-searching `quote` in that page's text.
-  - This avoids a fragile coordinate mapping between layouts. Spec: `docs/SYNC.md` §5.
-- **The PDF marker snaps to whole words between stroke start and end**, like a text selection. A marker stroke that is not on text stays a free `ink` stroke.
-- **`FitWordsText` shrinks titles instead of hyphenating**, because Flutter has no hyphenation.
-- **Justified text is disabled below 26 em per line.** On phones, justified text without hyphenation produced large gaps.
-- **One workflow, release on every push to `main`.** The user tests from releases; versions are `1.0.<run number>` so they always increase.
-- **The server image bundles the web app** (`STATIC_DIR=/app/web`), so the Pi serves both the API and the browser UI on one port. On web, the sign-in form prefills the page's own origin.
-- **The Android debug keystore is kept in the Actions cache** so APK updates install over each other. A real upload key is still open (see below).
-- **Dart formatter page width is 120** (`analysis_options.yaml`). CI enforces it with `dart format --set-exit-if-changed`.
+- **Liquid Glass without Impeller.**
+  - How it works: `GlassStage` takes a snapshot of the `GlassBackdrop` subtree (`OffsetLayer.toImageSync`) at 0.35 × DPR. The fragment shader `liquid_glass.frag` draws it with refraction, dispersion, frost and a rim light.
+  - Why: `BackdropFilter` shaders need Impeller, which Windows and the web do not have, so this approach works on every renderer.
+  - Costs: one snapshot per frame while a glass surface is visible.
+  - Frost and tint were raised after the glass over PDF text was hard to read.
+- **Concentric corners.** Nested radii come from `ReadrShape.concentric(outer, inset)` / `enclosing(inner, padding)`, so the side nav, its items and the Add button look like one family.
+- **Stats bento grid.** `BentoGrid` places square, tall and wide tiles on 4 columns (2 below 560 px) with dense first-fit packing, so there are no holes.
+- **Chips scroll as little as possible.** `ChipBar` scrolls the selected chip just into view instead of centring it, so the first chips stay visible.
+- **RAM trimming:**
+
+  | Change | Detail |
+  |---|---|
+  | pdfium | loaded lazily (`ensurePdfium`) |
+  | Image cache | 150 entries / 40 MB |
+  | Cover decoding | width buckets |
+  | Feed tabs | not kept alive; a `PageStorageKey` keeps the scroll position |
+  | pdfrx cache | 24 MB |
+  | Skia resource cache | 4 screenfuls, set through `Skia.setResourceCacheMaxBytes` (engine default 12×) |
+
+- **Installers:** Inno Setup, per user, no admin. AppId `{B7A60C3B-80D2-4CD1-A3E6-78D61DE4D99B}`. Unsigned, so SmartScreen asks once.
+- **`READR_DATA_DIR`** overrides the library location. Native tests use it so they never touch the user's real `%APPDATA%\app.readr`.
+- **No local builds.** Builds run on GitHub Actions only; local format, analyze, test and gen-l10n are fine.
+- Earlier decisions (annotation inks, highlight geometry per view, formatter width 120) still stand. See git history and `docs/DESIGN.md`.
 
 ## Open questions for the user
 
 - Licence for the public repo (none yet means "all rights reserved").
-- Delete the global caches (~/.gradle 7.5 GB, npm-cache 2 GB, Pub 1.1 GB)? Other projects may use them.
-- A real Android upload key (repository secret) for release signing. APKs currently use a cached debug key.
+- Android upload key: not wanted for now (no Play Store). APKs use a cached debug key.
 
 ## Known issues / debt
 
-- **[low]** There is no `server/.env.example` (writing `.env*` files is blocked by local permission rules). The README lists every variable with its default instead.
-- **[medium]** No offline full-text search in the app. Offline search only matches title, author and subjects; full text needs the server.
-- **[medium]** Reflow scroll mode: no highlighting (see "In flight"). Scroll mode itself was never verified visually.
-- **[low]** No hyphenation; justify is off on narrow screens.
-- **[low]** Not visually verified:
-  - PDF annotations under night paper (double colour inversion)
-  - the Lagune theme in readers
-  - the new `DocumentInks` palette in the toolbar
+- **[medium]** Liquid Glass is untested on Android/Impeller and on macOS/Linux.
+- **[medium]** No offline full-text search in the app (title/author/subjects only).
+- **[medium]** No highlighting in reflow scroll mode (see "In flight").
+- **[low]** No `server/.env.example` (writing `.env*` is blocked locally). The README lists every variable.
+- **[low]** No hyphenation, so justified text is off on narrow screens.
+- **[low]** Installers are unsigned.
 
 ## Verification state
 
-- **CI run 50651778780 (commit `5adc421`), all 15 jobs green in about 5 minutes:**
-  - App: format, analyze, test; builds for web, Android (3 ABIs), Windows x64, Windows ARM64, Linux x64, macOS.
-  - Server: lint, tests, tsc build; images for amd64 and arm64, merged and pushed.
-  - Release `v1.0.2` has all 10 assets.
-- **GHCR:** `ghcr.io/johnnyjack123/readr-server:latest` can be pulled anonymously; the index lists linux/amd64 and linux/arm64.
-- **Server locally:** `npm run lint` clean; `npm test` 91 tests, 90 pass, 1 skipped (OCR test needs Poppler/Tesseract, runs in CI).
-- **End to end with the `v1.0.2` web zip served by the new server (`STATIC_DIR`):**
-  - Checked: index, SPA fallback and API 404.
-  - Checked: `readr-admin user add/list/passwd`.
-  - Checked in the UI: sign-in with prefilled origin, and the admin entries in the profile.
-  - Checked in the UI: create user, toggle admin, delete user (confirmed via CLI).
-  - Checked: after `passwd` revoked the session, the app signed out locally with the German message.
-- **Windows ARM64 release build:** `readr.exe` is a native ARM64 PE (machine 0xAA64). It started, loaded `pdfium.dll` and `sqlite3.dll`, rendered the empty feed, and used 155 MB.
+- **Local, last run:** `dart format` 0 changed; `flutter analyze` no issues; `flutter test` 6 passed, 1 skipped.
+- **CI:** run for `5aefbf3` all green; release `v1.0.6` has all 10 assets. The run for `76b732a` was cancelled by the newer push.
+- **Headless Chrome against a scratch server with the CI web builds (v1.0.3–v1.0.6):**
+  - English UI.
+  - Desktop 1280×800: side nav, Feed/Library/Stats/Profile headers, bento stats, the settings theme picker, and the PDF reader with the pinned bar and all annotation tools.
+  - Liquid Glass: refraction is visible on the nav bars; text stays legible over the PDF.
+  - Mobile 360×770: the chip bar starts at "Continue reading"; the bottom bar fits at 310 px.
+  - The README screenshots come from these runs.
+- **Installer v1.0.3 (ARM64):** silent install exit 0, 68 files in `%LOCALAPPDATA%\Programs\readr`, Start menu `readr.lnk`, and an HKCU uninstall entry with version 1.0.3.
+- **RAM baseline (v1.0.2, empty library, 1266×683):** working set 192 MB, commit 169 MB, GPU shared 127 MB. For comparison, another Flutter app on the same machine: 72 / 182 / 110 MB. Not yet measured after the trimming.
 - **Not verified:**
-  - Android on a device.
-  - The Docker image running on a Pi (OCR and Calibre on arm64).
-  - The extension against the new server.
-  - Change-password UI (covered by server tests only).
-- **Earlier (headless Chrome, 412×880 and 1280×800):** feed, library, stats, settings, themes, EPUB reader, PDF reflow, all PDF annotation tools, reflow highlight, comic reader. README screenshots come from the CI web build with fictional demo data.
+  - Android on a device;
+  - the image on a Pi;
+  - the extension against the server;
+  - Windows x64 installer (only ARM64 was run).
 
 ---
 
 ## Log
 
+### 2026-12-20 (3)
+- Design overhaul:
+  - one `PageHeader` on all tabs; the Feed has a title and smaller chips, and its settings and search buttons are gone;
+  - concentric corners; bento statistics;
+  - bouncy scrolling;
+  - reader top bar with back, title, page and tools.
+- Liquid Glass and Liquid Glass Dark themes with a refraction shader.
+- English UI with German kept (gen-l10n); the extension has `_locales/en` and `de`.
+- Windows installers (x64, ARM64) and a macOS DMG instead of zips.
+- RAM: lazy pdfium, smaller image caches, cover decode buckets, a window-scaled Skia cache, and no keep-alive for feed tabs.
+- A machine crash corrupted `reflow_reader.dart` (NUL bytes). It was restored from git, with nothing lost.
+
 ### 2026-12-20 (2)
-- Server: session expiry, password change, admin API and `readr-admin` CLI, SSRF protection, web app served from the image.
-- App: change password, user management for admins, local sign-out on expired sessions, prefilled sign-in.
-- CI: single parallel "Build & release" workflow, Windows ARM64, per-ABI Android jobs, GHCR multi-arch image, release per push.
-- README in English with screenshots and the full `.env` reference; `docker-compose.yml` moved to the repo root and pulls the image.
+- Server: session expiry, admin API and CLI, SSRF protection, web app in the image. CI: one parallel build-and-release workflow, Windows ARM64, GHCR image.
 
 ### 2026-12-20
-- Built app, server and extension from an empty folder: design system with 4 themes, all readers, PDF reflow, sync engine, OCR, search and stats.
-- Annotations: PDF marker with text snapping, pen, text box, eraser, undo/redo; reflow long-press highlighting; highlights shown across views.
-- Fixes: PDF covers for server-synced PDFs, mid-word title breaks, settings layout and back buttons, the haptics setting, and reader toasts that lingered after closing.
-- App icons generated from the extension's SVG (`app/tool/generate_icons.mjs`); `docs/DESIGN.md` written.
-- Public repo `johnnyjack123/readr` with CI for app, server and extension. Local build caches deleted.
+- Built app, server and extension from scratch: themes, readers, PDF reflow, sync, OCR, search, stats, annotations; public repo with CI.
