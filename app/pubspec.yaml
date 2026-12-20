@@ -77,6 +77,8 @@ flutter:
   generate: true
   assets:
     - assets/fonts/OFL.txt
+  shaders:
+    - shaders/liquid_glass.frag
   fonts:
     - family: Shrikhand
       fonts:

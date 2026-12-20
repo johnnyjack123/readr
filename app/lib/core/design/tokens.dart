@@ -250,6 +250,17 @@ class ReadrShape {
   BorderRadius get cardRadius => BorderRadius.circular(card);
   BorderRadius get sheetRadius => BorderRadius.vertical(top: Radius.circular(sheet));
 
+  /// Radius for a shape inset by [inset] inside a shape with radius [outer].
+  ///
+  /// Both corners then share one centre, so the gap between them stays even
+  /// all the way round (concentric corners). Equal radii on a nested shape
+  /// look wrong: the inner corner appears too round.
+  static double concentric(double outer, double inset) => outer - inset < 2 ? 2 : outer - inset;
+
+  /// Radius for a container that wraps a shape of radius [inner] with
+  /// [padding] on each side; the inverse of [concentric].
+  static double enclosing(double inner, double padding) => inner + padding;
+
   static ReadrShape lerp(ReadrShape a, ReadrShape b, double t) {
     double d(double x, double y) => lerpDouble(x, y, t)!;
     return ReadrShape(
@@ -372,6 +383,87 @@ class ReadrMotion {
   );
 }
 
+/// Optical parameters of liquid glass chrome (see `liquid_glass.frag`).
+///
+/// Lengths are logical pixels. A theme with a [GlassMaterial] draws its
+/// floating chrome as refracting glass instead of a blurred fill.
+@immutable
+class GlassMaterial {
+  const GlassMaterial({
+    this.refraction = 14,
+    this.bevel = 18,
+    this.dispersion = 0.35,
+    this.frost = 2.5,
+    required this.tint,
+    this.saturation = 1.35,
+    this.highlight = 0.55,
+  });
+
+  /// Displacement of the background at the very rim.
+  final double refraction;
+
+  /// Width of the rounded rim that bends light; the centre stays flat.
+  final double bevel;
+
+  /// Chromatic spread as a fraction of the displacement (0 = none).
+  final double dispersion;
+
+  /// Blur radius of the frosting.
+  final double frost;
+
+  /// Colour mixed over the refracted background; its alpha is the amount.
+  final Color tint;
+
+  /// Vibrancy of the background seen through the glass (1 = unchanged).
+  final double saturation;
+
+  /// Strength of the specular rim light.
+  final double highlight;
+
+  static GlassMaterial? lerp(GlassMaterial? a, GlassMaterial? b, double t) {
+    if (a == null || b == null) return t < 0.5 ? a : b;
+    double d(double x, double y) => lerpDouble(x, y, t)!;
+    return GlassMaterial(
+      refraction: d(a.refraction, b.refraction),
+      bevel: d(a.bevel, b.bevel),
+      dispersion: d(a.dispersion, b.dispersion),
+      frost: d(a.frost, b.frost),
+      tint: Color.lerp(a.tint, b.tint, t)!,
+      saturation: d(a.saturation, b.saturation),
+      highlight: d(a.highlight, b.highlight),
+    );
+  }
+}
+
+/// A soft colour light in the screen background: a radial gradient centred
+/// at [center] (alignment coordinates) reaching [radius] × the shorter side.
+@immutable
+class CanvasGlow {
+  const CanvasGlow(this.color, this.center, this.radius);
+
+  final Color color;
+  final Alignment center;
+  final double radius;
+
+  static List<CanvasGlow> lerpAll(List<CanvasGlow> a, List<CanvasGlow> b, double t) {
+    if (a.length != b.length) {
+      // Fade the outgoing set out and the incoming one in.
+      return [
+        for (final g in a) CanvasGlow(g.color.withValues(alpha: g.color.a * (1 - t)), g.center, g.radius),
+        for (final g in b) CanvasGlow(g.color.withValues(alpha: g.color.a * t), g.center, g.radius),
+      ];
+    }
+    return [
+      for (var i = 0; i < a.length; i++)
+        CanvasGlow(
+          Color.lerp(a[i].color, b[i].color, t)!,
+          Alignment.lerp(a[i].center, b[i].center, t)!,
+          lerpDouble(a[i].radius, b[i].radius, t)!,
+        ),
+    ];
+  }
+}
+
 /// Elevation expressed through the theme's [Separation] strategy.
 @immutable
 class ReadrDepth {
@@ -380,6 +472,7 @@ class ReadrDepth {
     required this.shadowColor,
     required this.hairline,
     required this.glassBlur,
+    this.liquid,
   });
 
   final Separation separation;
@@ -390,6 +483,9 @@ class ReadrDepth {
 
   /// Backdrop blur sigma for floating chrome; 0 disables blur.
   final double glassBlur;
+
+  /// When set, floating chrome is liquid glass instead of a blurred fill.
+  final GlassMaterial? liquid;
 
   /// Shadows for a given level (0 = flat, 1 = card, 2 = floating, 3 = modal).
   List<BoxShadow> shadows(int level) {
@@ -427,6 +523,7 @@ class ReadrDepth {
     shadowColor: Color.lerp(a.shadowColor, b.shadowColor, t)!,
     hairline: Color.lerp(a.hairline, b.hairline, t)!,
     glassBlur: lerpDouble(a.glassBlur, b.glassBlur, t)!,
+    liquid: GlassMaterial.lerp(a.liquid, b.liquid, t),
   );
 }
 
@@ -442,6 +539,7 @@ class ReadrTokens extends ThemeExtension<ReadrTokens> {
     required this.space,
     required this.motion,
     required this.depth,
+    this.canvasGlows = const [],
   });
 
   final String id;
@@ -452,6 +550,10 @@ class ReadrTokens extends ThemeExtension<ReadrTokens> {
   final ReadrSpace space;
   final ReadrMotion motion;
   final ReadrDepth depth;
+
+  /// Colour lights painted over the canvas gradient (a wallpaper for glass
+  /// themes); empty for a plain gradient.
+  final List<CanvasGlow> canvasGlows;
 
   /// Canvas gradient shared by all screens.
   LinearGradient get canvasGradient => LinearGradient(
@@ -477,6 +579,7 @@ class ReadrTokens extends ThemeExtension<ReadrTokens> {
     space: space ?? this.space,
     motion: motion ?? this.motion,
     depth: depth ?? this.depth,
+    canvasGlows: canvasGlows,
   );
 
   @override
@@ -492,6 +595,7 @@ class ReadrTokens extends ThemeExtension<ReadrTokens> {
       // Motion is not interpolated: half a curve is not a curve.
       motion: t < 0.5 ? motion : other.motion,
       depth: ReadrDepth.lerp(depth, other.depth, t),
+      canvasGlows: CanvasGlow.lerpAll(canvasGlows, other.canvasGlows, t),
     );
   }
 }

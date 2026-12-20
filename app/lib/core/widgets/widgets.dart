@@ -4,6 +4,7 @@ export 'fit_text.dart';
 export 'focus_ring.dart';
 export 'glass.dart';
 export 'icon_btn.dart';
+export 'liquid_glass.dart';
 export 'pill_tabs.dart';
 export 'pressable.dart';
 export 'settings_tiles.dart';
