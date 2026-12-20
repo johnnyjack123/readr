@@ -635,12 +635,14 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                 Positioned(
                   top: inset,
                   right: 24,
-                  child: IgnorePointer(
-                    child: AnimatedSlide(
-                      duration: context.motion.medium,
-                      curve: context.motion.emphasized,
-                      offset: here ? Offset.zero : const Offset(0, -1.2),
-                      child: Icon(Icons.bookmark_rounded, size: 40, color: c.accent),
+                  child: ClipRect(
+                    child: IgnorePointer(
+                      child: AnimatedSlide(
+                        duration: context.motion.medium,
+                        curve: context.motion.emphasized,
+                        offset: here ? Offset.zero : const Offset(0, -1.2),
+                        child: Icon(Icons.bookmark_rounded, size: 40, color: c.accent),
+                      ),
                     ),
                   ),
                 ),

@@ -558,12 +558,14 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
                   Positioned(
                     top: pinned ? ReaderChrome.reserve(context) : 0,
                     right: padding.right * 0.4 + 8,
-                    child: IgnorePointer(
-                      child: AnimatedSlide(
-                        duration: context.motion.medium,
-                        curve: context.motion.emphasized,
-                        offset: here ? Offset.zero : const Offset(0, -1.2),
-                        child: Icon(Icons.bookmark_rounded, size: 40, color: style.accent),
+                    child: ClipRect(
+                      child: IgnorePointer(
+                        child: AnimatedSlide(
+                          duration: context.motion.medium,
+                          curve: context.motion.emphasized,
+                          offset: here ? Offset.zero : const Offset(0, -1.2),
+                          child: Icon(Icons.bookmark_rounded, size: 40, color: style.accent),
+                        ),
                       ),
                     ),
                   ),

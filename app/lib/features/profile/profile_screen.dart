@@ -61,7 +61,8 @@ class ProfileScreen extends ConsumerWidget {
           SizedBox(height: t.space.lg),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: t.space.gutter),
-            child: Center(
+            child: Align(
+              alignment: AlignmentDirectional.topStart,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 680),
                 child: Column(

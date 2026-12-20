@@ -128,13 +128,13 @@ class StatsScreen extends ConsumerWidget {
     final today = _Tile(
       child: LayoutBuilder(
         builder: (context, box) {
-          final ring = math.min(box.maxHeight, box.maxWidth * 0.45);
+          final ring = math.min(box.maxHeight * 0.9, box.maxWidth * 0.42);
           return Row(
             children: [
               ProgressRing(
                 value: goal == 0 ? 0 : stats.todaySeconds / goal,
                 size: ring,
-                stroke: ring / 10,
+                stroke: ring / 12,
                 child: Padding(
                   padding: EdgeInsets.all(ring * 0.2),
                   child: FittedBox(
@@ -247,33 +247,9 @@ class StatsScreen extends ConsumerWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          SizedBox(height: t.space.md),
-          ProgressLine(value: finished.length / math.max(1, settings.yearlyGoalBooks), height: 8),
           SizedBox(height: pad),
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, box) {
-                if (finished.isEmpty) {
-                  return Align(
-                    alignment: Alignment.bottomLeft,
-                    child: Icon(LucideIcons.trophy, size: 40, color: c.onSurfaceMuted.withValues(alpha: 0.4)),
-                  );
-                }
-                final h = math.min(box.maxHeight, 120.0);
-                return Align(
-                  alignment: Alignment.bottomLeft,
-                  child: SizedBox(
-                    height: h,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: finished.length,
-                      separatorBuilder: (_, _) => SizedBox(width: t.space.sm),
-                      itemBuilder: (context, i) => Cover(book: finished[i].book, width: h * 2 / 3, height: h),
-                    ),
-                  ),
-                );
-              },
-            ),
+            child: _GoalShelf(finished: [for (final i in finished) i.book], goal: settings.yearlyGoalBooks),
           ),
         ],
       ),
@@ -362,6 +338,62 @@ class StatsScreen extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// One slot per title of the yearly goal, filled with the covers of the
+/// titles finished so far, so progress reads at a glance and the tall tile
+/// is never empty.
+class _GoalShelf extends StatelessWidget {
+  const _GoalShelf({required this.finished, required this.goal});
+
+  final List<Book> finished;
+  final int goal;
+
+  /// Slots are book-shaped (2:3) and never wider than this.
+  static const _maxSlot = 56.0;
+
+  /// Width of the largest slots that let [count] of them fit the box.
+  static double _slotWidth(int count, double width, double height, double gap) {
+    for (var cols = 1; cols <= count; cols++) {
+      final w = (width - gap * (cols - 1)) / cols;
+      final rows = (count / cols).ceil();
+      if (rows * w * 1.5 + (rows - 1) * gap <= height) return math.min(w, _maxSlot);
+    }
+    return math.max(4, (width - gap * (count - 1)) / count);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final c = t.colors;
+    final count = math.max(goal, finished.length);
+    if (count == 0) return const SizedBox.shrink();
+    final gap = t.space.xs + t.space.xxs;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final w = _slotWidth(count, box.maxWidth, box.maxHeight, gap);
+        final r = BorderRadius.circular(math.min(t.shape.cover, w / 6));
+        return Align(
+          alignment: AlignmentDirectional.bottomStart,
+          child: Wrap(
+            spacing: gap,
+            runSpacing: gap,
+            clipBehavior: Clip.hardEdge,
+            children: [
+              for (var i = 0; i < count; i++)
+                i < finished.length
+                    ? Cover(book: finished[i], width: w, height: w * 1.5, radius: r)
+                    : Container(
+                        width: w,
+                        height: w * 1.5,
+                        decoration: BoxDecoration(color: c.onSurface.withValues(alpha: 0.07), borderRadius: r),
+                      ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
