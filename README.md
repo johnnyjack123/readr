@@ -92,8 +92,7 @@ on the [Releases page](../../releases/latest):
 |---|---|
 | Windows on ARM (e.g. Snapdragon) | `readr-<version>-windows-arm64-setup.exe` |
 | Windows x64 | `readr-<version>-windows-x64-setup.exe` |
-| Android (most phones) | `readr-<version>-android-arm64-v8a.apk` |
-| Android (older 32-bit phones / emulators) | `…-android-armeabi-v7a.apk` / `…-android-x86_64.apk` |
+| Android (64-bit ARM, all current phones) | `readr-<version>-android-arm64-v8a.apk` |
 | macOS | `readr-<version>-macos.dmg` |
 | Linux x64 | `readr-<version>-linux-x64.tar.gz` |
 | Web (static files; the server image already serves them) | `readr-<version>-web.zip` |
@@ -109,7 +108,7 @@ Notes:
   anyway*. Uninstall it under *Settings → Apps*.
 - macOS: open the disk image and drag readr into *Applications*. The app is
   not notarised, so open it the first time with right-click → *Open*.
-- The Android APKs are signed with a debug key that CI keeps in its cache, so a
+- The Android APK is signed with a debug key that CI keeps in its cache, so a
   new APK installs over the previous one. If an update ever refuses to install,
   uninstall readr first; your library syncs back from the server. Publishing
   to the Play Store would need a real upload key.

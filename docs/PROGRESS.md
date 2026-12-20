@@ -20,7 +20,7 @@ _Last updated: 2026-12-20 · Design overhaul, Liquid Glass themes, English UI, W
 **Releases:** every push to `main` builds `v1.0.<run>`:
 - Windows **installers** (`-setup.exe` for x64 and ARM64; per user, with a Start menu shortcut);
 - a macOS `.dmg`;
-- Linux tar.gz, three APKs, the web zip, the extension zip and `docker-compose.yml`.
+- Linux tar.gz, one Android APK (arm64-v8a), the web zip, the extension zip and `docker-compose.yml`.
 
 ## Next step
 
