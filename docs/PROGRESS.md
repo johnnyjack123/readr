@@ -87,16 +87,25 @@ _Last updated: 2026-12-20 · Server hardened, admin UI, one parallel build+relea
 
 ## Verification state
 
-- **CI run on 2026-12-20, all green:**
-  - App: `dart format`, `flutter analyze`, `flutter test`, and builds for web, Android (split APKs), Windows x64, Linux x64 and macOS.
-  - Server: lint, 64/64 tests including the real Tesseract/Poppler OCR test, tsc build, Docker image build.
-  - Extension: manifest and JS syntax check, packaged.
-- **`flutter test`:** only `test/pdf_reflow_test.dart`. It runs only when `READR_TEST_PDF` is set; it passed locally against the seeded two-column PDF.
-- **Headless Chrome screenshots at 412×880 and 1280×800:**
-  - Covered: feed, library, stats, settings (Blush, Papier), gallery (Nocturne), EPUB reader, PDF reflow, PDF original with all annotation tools, reflow long-press highlight, comic reader.
-  - Sign-in and sync against a local server were also checked.
-  - Annotations were confirmed on the server via its records API.
-- **Native Windows build:** launched once on ARM64 before the switch to CI. The empty feed rendered and PDFium and SQLite loaded.
+- **CI run 50651778780 (commit `5adc421`), all 15 jobs green in about 5 minutes:**
+  - App: format, analyze, test; builds for web, Android (3 ABIs), Windows x64, Windows ARM64, Linux x64, macOS.
+  - Server: lint, tests, tsc build; images for amd64 and arm64, merged and pushed.
+  - Release `v1.0.2` has all 10 assets.
+- **GHCR:** `ghcr.io/johnnyjack123/readr-server:latest` can be pulled anonymously; the index lists linux/amd64 and linux/arm64.
+- **Server locally:** `npm run lint` clean; `npm test` 91 tests, 90 pass, 1 skipped (OCR test needs Poppler/Tesseract, runs in CI).
+- **End to end with the `v1.0.2` web zip served by the new server (`STATIC_DIR`):**
+  - Checked: index, SPA fallback and API 404.
+  - Checked: `readr-admin user add/list/passwd`.
+  - Checked in the UI: sign-in with prefilled origin, and the admin entries in the profile.
+  - Checked in the UI: create user, toggle admin, delete user (confirmed via CLI).
+  - Checked: after `passwd` revoked the session, the app signed out locally with the German message.
+- **Windows ARM64 release build:** `readr.exe` is a native ARM64 PE (machine 0xAA64). It started, loaded `pdfium.dll` and `sqlite3.dll`, rendered the empty feed, and used 155 MB.
+- **Not verified:**
+  - Android on a device.
+  - The Docker image running on a Pi (OCR and Calibre on arm64).
+  - The extension against the new server.
+  - Change-password UI (covered by server tests only).
+- **Earlier (headless Chrome, 412×880 and 1280×800):** feed, library, stats, settings, themes, EPUB reader, PDF reflow, all PDF annotation tools, reflow highlight, comic reader. README screenshots come from the CI web build with fictional demo data.
 
 ---
 
