@@ -13,22 +13,51 @@ import '../../l10n/l10n.dart';
 import '../document/doc_model.dart';
 import '../engine/reader_style.dart';
 
-/// Top and bottom bars that slide in over the page.
+/// Top and bottom bars over the page.
+///
+/// The top bar carries the way back, what is open (title and position) and
+/// the tools. On desktop it is [pinned]: always shown, with the reader
+/// keeping [reserve] free above the page, and a click only toggles the
+/// bottom bar. On touch devices both bars slide away together.
 class ReaderChrome extends StatelessWidget {
   const ReaderChrome({
     super.key,
     required this.visible,
     required this.title,
+    this.subtitle,
     required this.onBack,
     required this.actions,
     required this.bottom,
+    this.pinned = false,
   });
 
   final bool visible;
   final String title;
+
+  /// Position in the document, e.g. "Page 12 of 240".
+  final String? subtitle;
   final VoidCallback onBack;
   final List<Widget> actions;
   final Widget bottom;
+  final bool pinned;
+
+  /// Pointer-first layouts keep the top bar: there is no tap-to-reveal
+  /// convention with a mouse, and the window has room for it.
+  static bool pinnedFor(BuildContext context) {
+    final desktop = switch (Theme.of(context).platform) {
+      TargetPlatform.windows || TargetPlatform.macOS || TargetPlatform.linux => true,
+      _ => false,
+    };
+    return desktop && MediaQuery.sizeOf(context).width >= 600;
+  }
+
+  /// Space a pinned top bar takes from the top of the reader.
+  static double reserve(BuildContext context) {
+    final t = context.tokens;
+    return MediaQuery.paddingOf(context).top + t.space.sm + _barHeight(t) + t.space.sm;
+  }
+
+  static double _barHeight(ReadrTokens t) => t.space.hitTarget + 2 * t.space.xs;
 
   @override
   Widget build(BuildContext context) {
@@ -36,57 +65,80 @@ class ReaderChrome extends StatelessWidget {
     final c = t.colors;
     final m = context.motion;
     final pad = MediaQuery.paddingOf(context);
-    final d = visible ? m.medium : m.exitOf(m.medium);
-    final curve = visible ? m.enter : m.exit;
+    final top = pinned || visible;
+    Duration d(bool shown) => shown ? m.medium : m.exitOf(m.medium);
+    Curve curve(bool shown) => shown ? m.enter : m.exit;
     return Stack(
       children: [
         AnimatedPositioned(
-          duration: d,
-          curve: curve,
+          duration: d(top),
+          curve: curve(top),
           left: t.space.md,
           right: t.space.md,
-          top: visible ? pad.top + t.space.sm : -120,
+          top: top ? pad.top + t.space.sm : -120,
           child: AnimatedOpacity(
-            duration: d,
-            opacity: visible ? 1 : 0,
+            duration: d(top),
+            opacity: top ? 1 : 0,
             child: Glass(
               radius: t.shape.chipRadius,
               padding: EdgeInsets.all(t.space.xs),
-              child: Row(
-                children: [
-                  IconBtn(
-                    icon: LucideIcons.chevronLeft,
-                    label: context.l10n.commonBack,
-                    color: c.onChrome,
-                    onTap: onBack,
-                  ),
-                  Expanded(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: t.text.label.copyWith(color: c.onChrome),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: t.space.hitTarget),
+                child: Row(
+                  children: [
+                    IconBtn(
+                      icon: LucideIcons.chevronLeft,
+                      label: context.l10n.commonBack,
+                      color: c.onChrome,
+                      onTap: onBack,
                     ),
-                  ),
-                  ...actions,
-                ],
+                    SizedBox(width: t.space.xs),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: t.text.label.copyWith(color: c.onChrome, fontWeight: FontWeight.w600),
+                          ),
+                          if (subtitle != null)
+                            Text(
+                              subtitle!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: t.text.caption.copyWith(color: c.onChromeMuted),
+                            ),
+                        ],
+                      ),
+                    ),
+                    ...actions,
+                  ],
+                ),
               ),
             ),
           ),
         ),
         AnimatedPositioned(
-          duration: d,
-          curve: curve,
+          duration: d(visible),
+          curve: curve(visible),
           left: t.space.md,
           right: t.space.md,
           bottom: visible ? pad.bottom + t.space.md : -160,
           child: AnimatedOpacity(
-            duration: d,
+            duration: d(visible),
             opacity: visible ? 1 : 0,
-            child: Glass(
-              radius: t.shape.cardRadius,
-              padding: EdgeInsets.fromLTRB(t.space.lg, t.space.sm, t.space.lg, t.space.sm),
-              child: bottom,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: Glass(
+                  radius: t.shape.cardRadius,
+                  padding: EdgeInsets.fromLTRB(t.space.lg, t.space.sm, t.space.lg, t.space.sm),
+                  child: bottom,
+                ),
+              ),
             ),
           ),
         ),

@@ -41,7 +41,10 @@ class _ComicReaderState extends ConsumerState<ComicReader> {
   late int _page = widget.initialPage.clamp(1, widget.pages.length);
   late final PageController _pc;
   late final SessionTracker _session;
-  bool _chrome = false;
+  // Shown on open so the way back and the tools are visible; the first page
+  // turn tucks it away.
+  bool _chrome = true;
+  bool _autoHide = true;
   bool _rtl = false;
   bool _spread = false;
   Timer? _save;
@@ -81,8 +84,17 @@ class _ComicReaderState extends ConsumerState<ComicReader> {
   int _indexToPage(int i) => _spread ? i * 2 + 1 : i + 1;
   int _pageToIndex(int p) => _spread ? (p - 1) ~/ 2 : p - 1;
 
+  void _setChrome(bool v) {
+    setState(() => _chrome = v);
+    SystemChrome.setEnabledSystemUIMode(v ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky);
+  }
+
   void _onIndex(int i) {
     _page = _indexToPage(i).clamp(1, _count);
+    if (_autoHide) {
+      _autoHide = false;
+      if (_chrome) _setChrome(false);
+    }
     _session.pageTurned();
     _save?.cancel();
     _save = Timer(const Duration(seconds: 1), _saveProgress);
@@ -116,6 +128,8 @@ class _ComicReaderState extends ConsumerState<ComicReader> {
     final itemCount = _spread ? (_count + 1) ~/ 2 : _count;
     final marks = ref.watch(bookmarksProvider(widget.book.id)).value ?? const [];
     final here = marks.where((m) => m.locator.page == _page).firstOrNull;
+    final pinned = ReaderChrome.pinnedFor(context);
+    final inset = pinned ? ReaderChrome.reserve(context) : 0.0;
 
     return CallbackShortcuts(
       bindings: {
@@ -125,60 +139,66 @@ class _ComicReaderState extends ConsumerState<ComicReader> {
       },
       child: Focus(
         autofocus: true,
-        child: ColoredBox(
-          color: c.canvasBottom,
+        child: GlassStage(
           child: Stack(
             children: [
               Positioned.fill(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTapUp: (d) {
-                    final x = d.localPosition.dx / size.width;
-                    if (x < 0.25) {
-                      _turn(_rtl ? 1 : -1);
-                    } else if (x > 0.75) {
-                      _turn(_rtl ? -1 : 1);
-                    } else {
-                      setState(() => _chrome = !_chrome);
-                      SystemChrome.setEnabledSystemUIMode(
-                        _chrome ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky,
-                      );
-                    }
-                  },
-                  child: PageView.builder(
-                    controller: _pc,
-                    reverse: _rtl,
-                    itemCount: itemCount,
-                    onPageChanged: _onIndex,
-                    itemBuilder: (context, i) {
-                      final first = _indexToPage(i);
-                      final child = _spread
-                          ? Row(
-                              textDirection: _rtl ? TextDirection.rtl : TextDirection.ltr,
-                              children: [
-                                Expanded(
-                                  child: Align(
-                                    alignment: _rtl ? Alignment.centerLeft : Alignment.centerRight,
-                                    child: _image(first, BoxFit.contain),
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Align(
-                                    alignment: _rtl ? Alignment.centerRight : Alignment.centerLeft,
-                                    child: _image(first + 1, BoxFit.contain),
-                                  ),
-                                ),
-                              ],
-                            )
-                          : _image(first, BoxFit.contain);
-                      return InteractiveViewer(maxScale: 4, child: Center(child: child));
-                    },
+                child: GlassBackdrop(
+                  child: ColoredBox(
+                    color: c.canvasBottom,
+                    child: Padding(
+                      padding: EdgeInsets.only(top: inset),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapUp: (d) {
+                          final x = d.localPosition.dx / size.width;
+                          if (x < 0.25) {
+                            _turn(_rtl ? 1 : -1);
+                          } else if (x > 0.75) {
+                            _turn(_rtl ? -1 : 1);
+                          } else {
+                            _setChrome(!_chrome);
+                          }
+                        },
+                        child: PageView.builder(
+                          controller: _pc,
+                          reverse: _rtl,
+                          itemCount: itemCount,
+                          onPageChanged: _onIndex,
+                          itemBuilder: (context, i) {
+                            final first = _indexToPage(i);
+                            final child = _spread
+                                ? Row(
+                                    textDirection: _rtl ? TextDirection.rtl : TextDirection.ltr,
+                                    children: [
+                                      Expanded(
+                                        child: Align(
+                                          alignment: _rtl ? Alignment.centerLeft : Alignment.centerRight,
+                                          child: _image(first, BoxFit.contain),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: Align(
+                                          alignment: _rtl ? Alignment.centerRight : Alignment.centerLeft,
+                                          child: _image(first + 1, BoxFit.contain),
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                : _image(first, BoxFit.contain);
+                            return InteractiveViewer(maxScale: 4, child: Center(child: child));
+                          },
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
               ReaderChrome(
                 visible: _chrome,
+                pinned: pinned,
                 title: widget.book.title,
+                subtitle: l.commonPageOf(_page, _count),
                 onBack: widget.onClose,
                 actions: [
                   IconBtn(

@@ -59,7 +59,10 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
   bool _reflow = false;
   bool _decided = false;
   PdfReflowSource? _reflowSource;
-  bool _chrome = false;
+  // Shown on open so the way back and the tools are visible; the first page
+  // turn tucks it away.
+  bool _chrome = true;
+  bool _autoHide = true;
   SessionTracker? _session;
   Timer? _save;
 
@@ -137,6 +140,10 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
   void _pageChanged(int page) {
     if (page == _page) return;
     _page = page;
+    if (_autoHide) {
+      _autoHide = false;
+      if (_chrome) _setChrome(false);
+    }
     _session?.pageTurned();
     _save?.cancel();
     _save = Timer(const Duration(milliseconds: 1000), _saveProgress);
@@ -495,6 +502,8 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
       ),
     );
     if (dark) viewer = ColorFiltered(colorFilter: _smartInvert, child: viewer);
+    final pinned = ReaderChrome.pinnedFor(context);
+    final inset = pinned ? ReaderChrome.reserve(context) : 0.0;
 
     return CallbackShortcuts(
       bindings: {
@@ -504,122 +513,137 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
       },
       child: Focus(
         autofocus: true,
-        child: ColoredBox(
-          color: paper,
-          child: Stack(
-            children: [
-              Positioned.fill(child: viewer),
-              // While a tool is active, single-pointer input draws instead of
-              // scrolling; the wheel still turns pages.
-              if (tool != null)
+        child: GlassStage(
+          child: ColoredBox(
+            color: paper,
+            child: Stack(
+              children: [
                 Positioned.fill(
-                  child: Listener(
-                    behavior: HitTestBehavior.opaque,
-                    onPointerDown: _pointerDown,
-                    onPointerMove: _pointerMove,
-                    onPointerUp: _pointerUp,
-                    onPointerCancel: (_) {
-                      _activePointer = null;
-                      _live.value = null;
-                    },
-                    onPointerSignal: (e) {
-                      if (e is PointerScrollEvent) {
-                        _ctrl.goToPage(pageNumber: (_page + (e.scrollDelta.dy > 0 ? 1 : -1)).clamp(1, _count));
-                      }
-                    },
-                    child: MouseRegion(
-                      cursor: tool == InkTool.textbox ? SystemMouseCursors.text : SystemMouseCursors.precise,
+                  child: GlassBackdrop(
+                    child: ColoredBox(
+                      color: Color.lerp(paper, ink, 0.07)!,
+                      child: Padding(
+                        padding: EdgeInsets.only(top: inset),
+                        child: viewer,
+                      ),
                     ),
                   ),
                 ),
-              ReaderChrome(
-                visible: _chrome,
-                title: widget.book.title,
-                onBack: widget.onClose,
-                actions: [
-                  IconBtn(
-                    icon: LucideIcons.penLine,
-                    label: l.readerAnnotate,
-                    color: c.onChrome,
-                    onTap: () => _setTool(InkTool.marker),
+                // While a tool is active, single-pointer input draws instead of
+                // scrolling; the wheel still turns pages.
+                if (tool != null)
+                  Positioned.fill(
+                    top: inset,
+                    child: Listener(
+                      behavior: HitTestBehavior.opaque,
+                      onPointerDown: _pointerDown,
+                      onPointerMove: _pointerMove,
+                      onPointerUp: _pointerUp,
+                      onPointerCancel: (_) {
+                        _activePointer = null;
+                        _live.value = null;
+                      },
+                      onPointerSignal: (e) {
+                        if (e is PointerScrollEvent) {
+                          _ctrl.goToPage(pageNumber: (_page + (e.scrollDelta.dy > 0 ? 1 : -1)).clamp(1, _count));
+                        }
+                      },
+                      child: MouseRegion(
+                        cursor: tool == InkTool.textbox ? SystemMouseCursors.text : SystemMouseCursors.precise,
+                      ),
+                    ),
                   ),
-                  IconBtn(
-                    icon: LucideIcons.wrapText,
-                    label: l.readerReflow,
-                    color: c.onChrome,
-                    onTap: () async {
-                      final hasText = (await analysePdf(widget.document, layer: widget.textLayer)).hasText;
-                      if (!context.mounted) return;
-                      if (!hasText) {
-                        toast(context, l.readerNoTextLayer);
-                        return;
-                      }
-                      _saveProgress();
-                      await _enterReflow();
-                    },
+                ReaderChrome(
+                  visible: _chrome,
+                  pinned: pinned,
+                  title: widget.book.title,
+                  subtitle: l.commonPageOf(_page, _count),
+                  onBack: widget.onClose,
+                  actions: [
+                    IconBtn(
+                      icon: LucideIcons.penLine,
+                      label: l.readerAnnotate,
+                      color: c.onChrome,
+                      onTap: () => _setTool(InkTool.marker),
+                    ),
+                    IconBtn(
+                      icon: LucideIcons.wrapText,
+                      label: l.readerReflow,
+                      color: c.onChrome,
+                      onTap: () async {
+                        final hasText = (await analysePdf(widget.document, layer: widget.textLayer)).hasText;
+                        if (!context.mounted) return;
+                        if (!hasText) {
+                          toast(context, l.readerNoTextLayer);
+                          return;
+                        }
+                        _saveProgress();
+                        await _enterReflow();
+                      },
+                    ),
+                    IconBtn(icon: LucideIcons.listTree, label: l.readerContents, color: c.onChrome, onTap: _openToc),
+                    IconBtn(
+                      icon: LucideIcons.sunMoon,
+                      label: l.readerPaper,
+                      color: c.onChrome,
+                      onTap: () => showReadrSheet(context, (_) => const ReaderSettingsSheet(reflowable: false)),
+                    ),
+                    IconBtn(
+                      icon: here ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
+                      label: here ? l.readerBookmarkRemove : l.readerBookmarkAdd,
+                      color: c.onChrome,
+                      active: here,
+                      activeColor: c.onChrome,
+                      onTap: () => _toggleBookmark(marks),
+                    ),
+                  ],
+                  bottom: ReaderScrubber(
+                    percent: _percent,
+                    label: '${l.commonPageOf(_page, _count)} · ${Fmt.percent(_percent)}',
+                    preview: (v) => l.commonPage((v * (_count - 1)).round() + 1),
+                    onSeek: (v) => _ctrl.goToPage(pageNumber: (v * (_count - 1)).round() + 1),
                   ),
-                  IconBtn(icon: LucideIcons.listTree, label: l.readerContents, color: c.onChrome, onTap: _openToc),
-                  IconBtn(
-                    icon: LucideIcons.sunMoon,
-                    label: l.readerPaper,
-                    color: c.onChrome,
-                    onTap: () => showReadrSheet(context, (_) => const ReaderSettingsSheet(reflowable: false)),
-                  ),
-                  IconBtn(
-                    icon: here ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
-                    label: here ? l.readerBookmarkRemove : l.readerBookmarkAdd,
-                    color: c.onChrome,
-                    active: here,
-                    activeColor: c.onChrome,
-                    onTap: () => _toggleBookmark(marks),
-                  ),
-                ],
-                bottom: ReaderScrubber(
-                  percent: _percent,
-                  label: '${l.commonPageOf(_page, _count)} · ${Fmt.percent(_percent)}',
-                  preview: (v) => l.commonPage((v * (_count - 1)).round() + 1),
-                  onSeek: (v) => _ctrl.goToPage(pageNumber: (v * (_count - 1)).round() + 1),
                 ),
-              ),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: MediaQuery.paddingOf(context).bottom + t.space.md,
-                child: IgnorePointer(
-                  ignoring: tool == null,
-                  child: AnimatedSlide(
-                    duration: tool != null ? context.motion.medium : context.motion.exitOf(context.motion.medium),
-                    curve: tool != null ? context.motion.emphasized : context.motion.exit,
-                    offset: tool != null ? Offset.zero : const Offset(0, 1.6),
-                    child: Center(
-                      child: FittedBox(
-                        child: AnnotationToolbar(
-                          tool: tool ?? InkTool.marker,
-                          color: _colorFor(tool ?? InkTool.marker),
-                          onTool: _setTool,
-                          onColor: (col) => setState(() => _toolColors[tool ?? InkTool.marker] = col),
-                          onUndo: _history.canUndo ? () => setState(_history.undo) : null,
-                          onRedo: _history.canRedo ? () => setState(_history.redo) : null,
-                          onDone: () => _setTool(null),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: MediaQuery.paddingOf(context).bottom + t.space.md,
+                  child: IgnorePointer(
+                    ignoring: tool == null,
+                    child: AnimatedSlide(
+                      duration: tool != null ? context.motion.medium : context.motion.exitOf(context.motion.medium),
+                      curve: tool != null ? context.motion.emphasized : context.motion.exit,
+                      offset: tool != null ? Offset.zero : const Offset(0, 1.6),
+                      child: Center(
+                        child: FittedBox(
+                          child: AnnotationToolbar(
+                            tool: tool ?? InkTool.marker,
+                            color: _colorFor(tool ?? InkTool.marker),
+                            onTool: _setTool,
+                            onColor: (col) => setState(() => _toolColors[tool ?? InkTool.marker] = col),
+                            onUndo: _history.canUndo ? () => setState(_history.undo) : null,
+                            onRedo: _history.canRedo ? () => setState(_history.redo) : null,
+                            onDone: () => _setTool(null),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              Positioned(
-                top: 0,
-                right: 24,
-                child: IgnorePointer(
-                  child: AnimatedSlide(
-                    duration: context.motion.medium,
-                    curve: context.motion.emphasized,
-                    offset: here ? Offset.zero : const Offset(0, -1.2),
-                    child: Icon(Icons.bookmark_rounded, size: 40, color: c.accent),
+                Positioned(
+                  top: inset,
+                  right: 24,
+                  child: IgnorePointer(
+                    child: AnimatedSlide(
+                      duration: context.motion.medium,
+                      curve: context.motion.emphasized,
+                      offset: here ? Offset.zero : const Offset(0, -1.2),
+                      child: Icon(Icons.bookmark_rounded, size: 40, color: c.accent),
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

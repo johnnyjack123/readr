@@ -63,7 +63,11 @@ class _Pos {
 
 class _ReflowReaderState extends ConsumerState<ReflowReader> {
   late final SessionTracker _session;
-  bool _chrome = false;
+
+  // Shown on open so the way back and the tools are visible; the reader's
+  // first own page turn or scroll tucks it away.
+  bool _chrome = true;
+  bool _autoHide = true;
 
   // Shared layout state.
   ReaderStyle? _style;
@@ -246,9 +250,16 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     if (mounted) setState(() {});
   }
 
+  void _userMoved() {
+    if (!_autoHide) return;
+    _autoHide = false;
+    if (_chrome) _setChrome(false);
+  }
+
   void _turn(int dir) {
     final c = _pager;
     if (c == null || !c.hasClients) return;
+    _userMoved();
     final m = context.motion;
     final target = (c.page ?? 0).round() + dir;
     if (target < 0 || target >= _flat.length) {
@@ -483,7 +494,9 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     return LayoutBuilder(
       builder: (context, box) {
         final viewport = box.biggest;
-        final padding = style.pagePadding(viewport, MediaQuery.paddingOf(context));
+        final pinned = ReaderChrome.pinnedFor(context);
+        var padding = style.pagePadding(viewport, MediaQuery.paddingOf(context));
+        if (pinned) padding = padding.copyWith(top: math.max(padding.top, ReaderChrome.reserve(context) + t.space.lg));
         final key =
             '${style.layoutKey}|${viewport.width.round()}x${viewport.height.round()}|${settings.readerMode.name}';
         if (key != _layoutKey) {
@@ -524,16 +537,26 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
           },
           child: Focus(
             autofocus: true,
-            child: ColoredBox(
-              color: style.paper,
+            child: GlassStage(
               child: Stack(
                 children: [
                   Positioned.fill(
-                    child: AnimatedSwitcher(duration: context.motion.medium, child: content),
+                    child: GlassBackdrop(
+                      child: ColoredBox(
+                        color: style.paper,
+                        child: NotificationListener<ScrollStartNotification>(
+                          onNotification: (n) {
+                            if (n.dragDetails != null) _userMoved();
+                            return false;
+                          },
+                          child: AnimatedSwitcher(duration: context.motion.medium, child: content),
+                        ),
+                      ),
+                    ),
                   ),
                   // Bookmark ribbon on the page corner.
                   Positioned(
-                    top: 0,
+                    top: pinned ? ReaderChrome.reserve(context) : 0,
                     right: padding.right * 0.4 + 8,
                     child: IgnorePointer(
                       child: AnimatedSlide(
@@ -546,7 +569,12 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
                   ),
                   ReaderChrome(
                     visible: _chrome,
+                    pinned: pinned,
                     title: widget.book.title,
+                    subtitle: [
+                      if (_sectionTitle != widget.book.title) _sectionTitle,
+                      if (page != null) total != null ? l.commonPageOf(page, total) : l.commonPage(page),
+                    ].join(' · '),
                     onBack: widget.onClose,
                     actions: [
                       ...widget.extraActions,
