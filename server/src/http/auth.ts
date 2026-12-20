@@ -23,7 +23,8 @@ declare module 'fastify' {
  *
  * Runs before body parsing, so unauthenticated uploads are rejected without reading
  * their bodies. Tokens of revoked sessions are rejected even though their signature is
- * still valid.
+ * still valid. A session idle for longer than the session TTL is revoked on its next
+ * request and answered with 401 `session_expired`; later requests get `session_revoked`.
  *
  * @param tokens - Token verifier.
  * @param users - User and session store.
@@ -43,6 +44,10 @@ export function createAuthHook(tokens: TokenService, users: UserStore) {
     const session = users.findSession(claims.sessionId);
     if (!session || session.userId !== claims.userId || session.revokedAt !== null) {
       throw new ApiError(401, 'session_revoked', 'This device has been signed out');
+    }
+    if (users.isExpired(session)) {
+      users.revokeSession(session.userId, session.id);
+      throw new ApiError(401, 'session_expired', 'This device was signed out after a long time without use');
     }
     const user = users.findById(claims.userId);
     if (!user) {

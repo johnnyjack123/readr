@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Multi-arch: docker buildx build --platform linux/amd64,linux/arm64 -t readr-server .
+# CI puts a Flutter web build into web-dist/ first; without it the image serves only the API.
 
 ARG NODE_VERSION=24
 
@@ -19,6 +20,7 @@ ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     DATA_DIR=/data \
     OCR_LANGS=deu+eng \
+    STATIC_DIR=/app/web \
     QT_QPA_PLATFORM=offscreen
 
 RUN apt-get update \
@@ -32,7 +34,12 @@ WORKDIR /app
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
-RUN mkdir -p /data && chown node:node /data
+COPY web-dist/ ./web/
+# `docker compose exec readr readr-admin user add alice --admin` manages accounts offline.
+RUN printf '#!/bin/sh\nexec node /app/dist/cli.js "$@"\n' > /usr/local/bin/readr-admin \
+ && chmod 755 /usr/local/bin/readr-admin \
+ && rm -f ./web/.gitkeep \
+ && mkdir -p /data && chown node:node /data
 
 USER node
 VOLUME ["/data"]

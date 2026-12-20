@@ -1,6 +1,6 @@
 {
   "name": "readr-server",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Self-hosted sync, file and web-clipping server for the readr reading app.",
   "private": true,
   "type": "module",
@@ -14,7 +14,8 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/index.js",
     "test": "tsx --test --test-concurrency=1 \"test/**/*.test.ts\"",
-    "lint": "tsc -p tsconfig.json --noEmit"
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "admin": "node dist/cli.js"
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",

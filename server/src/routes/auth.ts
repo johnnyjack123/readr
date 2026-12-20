@@ -1,16 +1,15 @@
 import type { FastifyInstance } from 'fastify';
+import { DISPLAY_NAME_SCHEMA, PASSWORD_MAX_LENGTH, PASSWORD_SCHEMA, USERNAME_SCHEMA } from '../auth/accountRules.js';
 import { hashPassword, verifyAgainstDummy, verifyPassword } from '../auth/passwords.js';
 import type { User } from '../auth/userStore.js';
 import { requireAuth } from '../http/auth.js';
 import { ApiError } from '../http/errors.js';
 import type { RouteOptions } from '../services.js';
 
-// Login and registration are the only endpoints worth brute-forcing.
+// Login, registration and password changes are the only endpoints worth brute-forcing.
 const AUTH_RATE_LIMIT = { rateLimit: { max: 10, timeWindow: '1 minute' } };
 const DEFAULT_DEVICE_NAME = 'Unbekanntes Gerät';
 
-const USERNAME = { type: 'string', pattern: '^[a-zA-Z0-9._-]{3,32}$' } as const;
-const PASSWORD = { type: 'string', minLength: 8, maxLength: 1024 } as const;
 const DEVICE_NAME = { type: 'string', minLength: 1, maxLength: 100 } as const;
 
 interface RegisterBody {
@@ -50,9 +49,9 @@ export async function publicAuthRoutes(app: FastifyInstance, { services }: Route
           type: 'object',
           required: ['username', 'password'],
           properties: {
-            username: USERNAME,
-            password: PASSWORD,
-            displayName: { type: 'string', maxLength: 64 },
+            username: USERNAME_SCHEMA,
+            password: PASSWORD_SCHEMA,
+            displayName: DISPLAY_NAME_SCHEMA,
             deviceName: DEVICE_NAME,
           },
         },
@@ -83,7 +82,7 @@ export async function publicAuthRoutes(app: FastifyInstance, { services }: Route
         body: {
           type: 'object',
           required: ['username', 'password'],
-          properties: { username: { type: 'string', maxLength: 64 }, password: { type: 'string', maxLength: 1024 }, deviceName: DEVICE_NAME },
+          properties: { username: { type: 'string', maxLength: 64 }, password: { type: 'string', maxLength: PASSWORD_MAX_LENGTH }, deviceName: DEVICE_NAME },
         },
       },
     },
@@ -103,7 +102,7 @@ export async function publicAuthRoutes(app: FastifyInstance, { services }: Route
 }
 
 /**
- * Authenticated auth endpoints: current user and device sessions.
+ * Authenticated auth endpoints: current user, password change and device sessions.
  *
  * @param app - Fastify instance with the auth hook installed.
  * @param options - Shared services.
@@ -112,6 +111,32 @@ export async function privateAuthRoutes(app: FastifyInstance, { services }: Rout
   const { users } = services;
 
   app.get('/auth/me', async (request) => ({ user: requireAuth(request).user }));
+
+  app.post<{ Body: { currentPassword: string; newPassword: string } }>(
+    '/auth/password',
+    {
+      config: AUTH_RATE_LIMIT,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['currentPassword', 'newPassword'],
+          properties: { currentPassword: { type: 'string', maxLength: PASSWORD_MAX_LENGTH }, newPassword: PASSWORD_SCHEMA },
+        },
+      },
+    },
+    async (request) => {
+      const { user, session } = requireAuth(request);
+      const stored = users.passwordHashOf(user.id);
+      if (!stored || !(await verifyPassword(request.body.currentPassword, stored))) {
+        throw new ApiError(401, 'invalid_credentials', 'The current password is wrong');
+      }
+      const passwordHash = await hashPassword(request.body.newPassword);
+      // Whoever knew the old password may still hold a session; only this device stays.
+      users.setPassword(user.id, passwordHash, session.id);
+      request.log.info({ userId: user.id }, 'Password changed');
+      return { ok: true };
+    },
+  );
 
   app.get('/auth/sessions', async (request) => {
     const { user, session } = requireAuth(request);

@@ -5,7 +5,9 @@ import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { ArticleService } from './articles/articleService.js';
+import type { FetchPolicy, HostResolver } from './articles/fetch.js';
 import { TokenService } from './auth/tokens.js';
+import { UserAdmin } from './auth/userAdmin.js';
 import { UserStore } from './auth/userStore.js';
 import { SERVER_VERSION, type Config } from './config.js';
 import { ConvertService } from './convert/convertService.js';
@@ -16,6 +18,7 @@ import { toErrorResponse } from './http/errors.js';
 import { OcrService } from './ocr/ocrService.js';
 import { contentRoutes } from './routes/content.js';
 import { fileRoutes } from './routes/files.js';
+import { adminRoutes } from './routes/admin.js';
 import { privateAuthRoutes, publicAuthRoutes } from './routes/auth.js';
 import { syncRoutes } from './routes/sync.js';
 import { SearchService } from './search/searchService.js';
@@ -38,6 +41,8 @@ export interface BuildOptions {
   pdfText?: PdfTextExtractor | null;
   /** Overrides the OCR engine (tests inject fakes). `null` disables it. */
   ocrEngine?: OcrEngine | null;
+  /** Overrides DNS resolution for server-side fetches (tests stub it). */
+  resolveHost?: HostResolver;
 }
 
 /** A built server plus direct access to its services (for tests and the entry point). */
@@ -80,20 +85,25 @@ export async function buildApp(options: BuildOptions): Promise<ReadrApp> {
   const records = new RecordStore(db, hlc);
   const files = new FileStore(db, config.dataDir);
   await files.init();
-  const users = new UserStore(db);
+  const users = new UserStore(db, config.sessionTtlDays);
+  const fetchPolicy: FetchPolicy = {
+    allowPrivate: config.fetchAllowPrivate,
+    ...(options.resolveHost ? { resolve: options.resolveHost } : {}),
+  };
   const ocr = new OcrService({ db, files, records, pdfText, engine: ocrEngine, langs: config.ocrLangs, log: app.log });
   const search = new SearchService({ db, files, records, pdfText, log: app.log });
   const services: Services = {
     config,
     db,
     users,
+    admin: new UserAdmin(db, users, files),
     tokens: new TokenService(config.jwtSecret),
     records,
     sync: new SyncService(db, records),
     files,
     tools,
     convert: new ConvertService(db, files, tools, app.log),
-    articles: new ArticleService(files, records, config.maxUploadBytes, app.log),
+    articles: new ArticleService(files, records, config.maxUploadBytes, app.log, fetchPolicy),
     ocr,
     search,
   };
@@ -121,7 +131,7 @@ export async function buildApp(options: BuildOptions): Promise<ReadrApp> {
 
   await app.register(cors, {
     origin: '*',
-    methods: ['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: CORS_HEADERS,
     exposedHeaders: EXPOSED_HEADERS,
     maxAge: 86_400,
@@ -164,21 +174,25 @@ export async function buildApp(options: BuildOptions): Promise<ReadrApp> {
         await protectedApi.register(syncRoutes, { services });
         await protectedApi.register(fileRoutes, { services });
         await protectedApi.register(contentRoutes, { services });
+        await protectedApi.register(adminRoutes, { services });
       });
     },
     { prefix: '/api' },
   );
 
-  const staticDir = config.staticDir;
-  if (staticDir && existsSync(join(staticDir, 'index.html'))) {
-    await app.register(fastifyStatic, { root: staticDir, prefix: '/', wildcard: true });
+  // An image built without a web app has an empty STATIC_DIR; the API must still start.
+  const staticRoot = config.staticDir && existsSync(join(config.staticDir, 'index.html')) ? config.staticDir : null;
+  if (staticRoot) {
+    await app.register(fastifyStatic, { root: staticRoot, prefix: '/', wildcard: true });
+  } else if (config.staticDir) {
+    app.log.info({ staticDir: config.staticDir }, 'STATIC_DIR contains no index.html; the web app is not served');
   }
 
   app.setNotFoundHandler((request, reply) => {
-    const isApi = request.url === '/api' || request.url.startsWith('/api/');
-    if (!isApi && staticDir && (request.method === 'GET' || request.method === 'HEAD') && existsSync(join(staticDir, 'index.html'))) {
+    const isApi = request.url === '/api' || request.url.startsWith('/api/') || request.url.startsWith('/api?');
+    if (!isApi && staticRoot && (request.method === 'GET' || request.method === 'HEAD')) {
       // SPA fallback: client-side routes of the Flutter web build resolve to index.html.
-      return reply.header('cache-control', 'no-cache').sendFile('index.html');
+      return reply.header('cache-control', 'no-cache').sendFile('index.html', { cacheControl: false });
     }
     return reply.code(404).send({ error: 'not_found', message: `Route ${request.method} ${request.url.split('?')[0]} not found` });
   });

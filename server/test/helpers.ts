@@ -28,10 +28,10 @@ export interface TestServer {
  * @returns The running test server.
  */
 export async function createTestServer(
-  overrides: Partial<Config> & Pick<BuildOptions, 'tools' | 'pdfText' | 'ocrEngine'> = {},
+  overrides: Partial<Config> & Pick<BuildOptions, 'tools' | 'pdfText' | 'ocrEngine' | 'resolveHost'> = {},
 ): Promise<TestServer> {
   const dataDir = await mkdtemp(join(tmpdir(), 'readr-test-'));
-  const { tools, pdfText, ocrEngine, ...configOverrides } = overrides;
+  const { tools, pdfText, ocrEngine, resolveHost, ...configOverrides } = overrides;
   const config: Config = {
     port: 0,
     host: '127.0.0.1',
@@ -43,6 +43,8 @@ export async function createTestServer(
     logLevel: 'silent',
     trustProxy: false,
     ocrLangs: 'deu+eng',
+    sessionTtlDays: 180,
+    fetchAllowPrivate: false,
     ...configOverrides,
   };
   const { app, services } = await buildApp({
@@ -51,6 +53,7 @@ export async function createTestServer(
     tools: tools ?? NO_TOOLS,
     pdfText: pdfText ?? null,
     ocrEngine: ocrEngine ?? null,
+    ...(resolveHost ? { resolveHost } : {}),
   });
   await app.ready();
   return {

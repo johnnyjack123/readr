@@ -1,5 +1,5 @@
 import sharp from 'sharp';
-import { fetchLimited, IMAGE_LIMITS } from './fetch.js';
+import { fetchLimited, IMAGE_LIMITS, STRICT_FETCH_POLICY, type FetchPolicy } from './fetch.js';
 
 /** A downscaled, re-encoded image ready for the EPUB. */
 export interface ProcessedImage {
@@ -91,9 +91,10 @@ export async function makeCover(input: Buffer): Promise<Buffer | null> {
  *
  * @param src - Absolute http(s) URL or `data:image/...` URI.
  * @param referer - Article URL; some CDNs refuse hotlinking without it.
+ * @param policy - Address rules; images on blocked addresses are skipped like failed ones.
  * @returns The bytes, or `null` on any failure (failed images are skipped, never fatal).
  */
-export async function loadImage(src: string, referer: string): Promise<Buffer | null> {
+export async function loadImage(src: string, referer: string, policy: FetchPolicy = STRICT_FETCH_POLICY): Promise<Buffer | null> {
   try {
     if (src.startsWith('data:')) {
       const match = /^data:image\/[\w.+-]+(;[\w=.-]+)*?(;base64)?,(.*)$/s.exec(src);
@@ -104,10 +105,15 @@ export async function loadImage(src: string, referer: string): Promise<Buffer | 
       const data = match[2] ? Buffer.from(payload, 'base64') : Buffer.from(decodeURIComponent(payload), 'utf8');
       return data.length > 0 && data.length <= IMAGE_LIMITS.maxBytes ? data : null;
     }
-    const fetched = await fetchLimited(src, IMAGE_LIMITS, {
-      Accept: 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5',
-      Referer: referer,
-    });
+    const fetched = await fetchLimited(
+      src,
+      IMAGE_LIMITS,
+      {
+        Accept: 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5',
+        Referer: referer,
+      },
+      policy,
+    );
     return fetched.data.length > 0 ? fetched.data : null;
   } catch {
     return null;

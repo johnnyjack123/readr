@@ -9,3 +9,6 @@ coverage/
 *.db
 *.db-shm
 *.db-wal
+# Flutter web build placed here by CI before docker build
+web-dist/*
+!web-dist/.gitkeep

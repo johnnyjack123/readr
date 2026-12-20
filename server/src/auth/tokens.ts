@@ -13,8 +13,10 @@ export interface TokenClaims {
 /**
  * Signs and verifies HS256 session tokens.
  *
- * Tokens deliberately carry no expiry: an offline-first device may stay away for months,
- * and every token is tied to a revocable session row instead.
+ * Tokens deliberately carry no `exp` claim: every token is tied to a session row, which is
+ * the source of truth. A session ends when it is revoked (by the user, a password change or
+ * an admin) or after `SESSION_TTL_DAYS` without any request (sliding expiry, checked by the
+ * auth hook), so an offline-first device that syncs now and then stays signed in.
  */
 export class TokenService {
   private readonly key: Uint8Array;

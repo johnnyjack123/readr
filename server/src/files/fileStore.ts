@@ -11,6 +11,7 @@ import { ApiError } from '../http/errors.js';
 export const SHA256_PATTERN = '^[0-9a-f]{64}$';
 
 const SHA256_REGEX = new RegExp(SHA256_PATTERN);
+const USER_ID_REGEX = /^[A-Za-z0-9-]+$/;
 
 /** Metadata of a stored file. */
 export interface StoredFile {
@@ -256,6 +257,30 @@ export class FileStore {
   }
 
   /**
+   * Deletes every blob of a user from disk. Blobs are stored per user, so no other account
+   * can reference them; the `files` rows are removed by the database cascade.
+   *
+   * @param userId - Owner whose `users/<id>` directory is removed.
+   * @throws {Error} If the id could escape the users directory.
+   */
+  async removeUser(userId: string): Promise<void> {
+    if (!USER_ID_REGEX.test(userId)) {
+      throw new Error(`Refusing to remove files of malformed user id ${userId}`);
+    }
+    await rm(this.userDir(userId), { recursive: true, force: true, maxRetries: 3 });
+  }
+
+  /**
+   * Absolute path of a user's storage directory.
+   *
+   * @param userId - Owner.
+   * @returns The directory path; it may not exist yet.
+   */
+  userDir(userId: string): string {
+    return join(this.dataDir, 'users', userId);
+  }
+
+  /**
    * Lists files in the temp directory (used by tests to assert cleanup).
    *
    * @returns File names.
@@ -284,12 +309,21 @@ export class FileStore {
       return { file: existing, existed: true };
     }
     const createdAt = Date.now();
-    this.db
-      .prepare(
-        `INSERT INTO files (user_id, hash, size, mime, name, created_at) VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT(user_id, hash) DO UPDATE SET size = excluded.size`,
-      )
-      .run(userId, hash, size, meta.mime, meta.name, createdAt);
+    try {
+      this.db
+        .prepare(
+          `INSERT INTO files (user_id, hash, size, mime, name, created_at) VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(user_id, hash) DO UPDATE SET size = excluded.size`,
+        )
+        .run(userId, hash, size, meta.mime, meta.name, createdAt);
+    } catch (error) {
+      // The user was deleted while a background job produced this file; do not leave
+      // an orphan blob behind.
+      if (!onDisk) {
+        await unlink(target).catch(() => undefined);
+      }
+      throw error;
+    }
     const file: StoredFile = { hash, size, mime: meta.mime, name: meta.name, createdAt };
     for (const listener of this.listeners) {
       listener(userId, file);

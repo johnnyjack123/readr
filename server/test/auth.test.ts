@@ -136,7 +136,7 @@ test('health reports converters and CORS allows any origin', async () => {
     const res = await server.app.inject({ method: 'GET', url: '/api/health', headers: { origin: 'chrome-extension://abc' } });
     assert.deepEqual(res.json(), {
       name: 'readr',
-      version: '1.0.0',
+      version: '1.1.0',
       registrationOpen: true,
       converters: { ebook: false, rar: false, ocr: false },
     });

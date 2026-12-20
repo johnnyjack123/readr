@@ -7,7 +7,7 @@ import type { RecordStore } from '../sync/recordStore.js';
 import { Limiter, mapLimit } from '../util/limiter.js';
 import { buildEpub, type EpubImage } from './epub.js';
 import { extractArticle } from './extract.js';
-import { fetchDocument } from './fetch.js';
+import { fetchDocument, type FetchPolicy } from './fetch.js';
 import { loadImage, makeCover, processImage } from './images.js';
 import { findAll, mapElements, serializeXhtml, textContent } from './sanitize.js';
 
@@ -94,12 +94,14 @@ export class ArticleService {
    * @param records - Record storage for the book.
    * @param maxUploadBytes - Upload limit, also applied to PDFs fetched by URL.
    * @param log - Logger.
+   * @param fetchPolicy - Address rules for fetching pages and images (SSRF protection).
    */
   constructor(
     private readonly files: FileStore,
     private readonly records: RecordStore,
     private readonly maxUploadBytes: number,
     private readonly log: FastifyBaseLogger,
+    private readonly fetchPolicy: FetchPolicy,
   ) {}
 
   /**
@@ -108,8 +110,8 @@ export class ArticleService {
    * @param userId - Owner.
    * @param request - URL, optional live HTML and options.
    * @returns The book record and whether it was a duplicate.
-   * @throws {ApiError} 400 `invalid_url`, 422 `fetch_failed` / `unsupported_content` /
-   *   `extraction_failed`, 413 `too_large`.
+   * @throws {ApiError} 400 `invalid_url`, 422 `fetch_failed` / `blocked_address` /
+   *   `unsupported_content` / `extraction_failed`, 413 `too_large`.
    */
   async save(userId: string, request: SaveArticleRequest): Promise<SaveArticleResult> {
     const sourceUrl = normaliseSourceUrl(request.url);
@@ -132,7 +134,7 @@ export class ArticleService {
       let html = request.html;
       let baseUrl = request.url;
       if (html === undefined) {
-        const fetched = await fetchDocument(request.url, Math.min(this.maxUploadBytes, MAX_PDF_BY_URL));
+        const fetched = await fetchDocument(request.url, Math.min(this.maxUploadBytes, MAX_PDF_BY_URL), this.fetchPolicy);
         if (fetched.kind === 'pdf') {
           return { record: await this.savePdf(userId, fetched.data, fetched.finalUrl, sourceUrl, request.title, collections), duplicate: false };
         }
@@ -159,7 +161,7 @@ export class ArticleService {
     const sources = [...new Set(findAll(article.content, 'img').map((img) => img.attrs.src ?? ''))].filter(Boolean).slice(0, MAX_IMAGES);
     const images = new Map<string, EpubImage>();
     await mapLimit(sources, 4, async (src, index) => {
-      const data = await loadImage(src, baseUrl);
+      const data = await loadImage(src, baseUrl, this.fetchPolicy);
       const processed = data ? await processImage(data) : null;
       if (processed) {
         images.set(src, {
@@ -181,7 +183,7 @@ export class ArticleService {
     // image that survived processing (already ≤ 1600 px, so no second download).
     let coverSource: Buffer | null = null;
     if (article.leadImageUrl) {
-      coverSource = images.get(article.leadImageUrl)?.data ?? (await loadImage(article.leadImageUrl, baseUrl));
+      coverSource = images.get(article.leadImageUrl)?.data ?? (await loadImage(article.leadImageUrl, baseUrl, this.fetchPolicy));
     }
     const firstImage = sources.map((src) => images.get(src)).find((image) => image !== undefined);
     let coverJpeg = coverSource ? await makeCover(coverSource) : null;

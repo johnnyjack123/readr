@@ -3,7 +3,10 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 /** Version reported by `/api/health`; bump together with the protocol in docs/SYNC.md. */
-export const SERVER_VERSION = '1.0.0';
+export const SERVER_VERSION = '1.1.0';
+
+/** Default for `SESSION_TTL_DAYS`: half a year without any request signs a device out. */
+export const DEFAULT_SESSION_TTL_DAYS = 180;
 
 /** Fully resolved runtime configuration of the server. */
 export interface Config {
@@ -27,6 +30,10 @@ export interface Config {
   trustProxy: boolean;
   /** Tesseract language list, e.g. `deu+eng`. */
   ocrLangs: string;
+  /** Days of inactivity after which a device session expires (sliding window). */
+  sessionTtlDays: number;
+  /** Let server-side fetches (articles by URL, images) reach private and reserved addresses. */
+  fetchAllowPrivate: boolean;
 }
 
 /**
@@ -40,7 +47,7 @@ export interface Config {
  * @throws {Error} If a numeric variable is not a valid number.
  */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const dataDir = resolve(env.DATA_DIR ?? './data');
+  const dataDir = resolveDataDir(env);
   mkdirSync(dataDir, { recursive: true });
 
   return {
@@ -54,7 +61,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     logLevel: env.LOG_LEVEL ?? 'info',
     trustProxy: parseBoolean(env.TRUST_PROXY),
     ocrLangs: sanitizeOcrLangs(env.OCR_LANGS) ?? 'deu+eng',
+    sessionTtlDays: parseInteger(env.SESSION_TTL_DAYS, DEFAULT_SESSION_TTL_DAYS, 'SESSION_TTL_DAYS'),
+    fetchAllowPrivate: parseBoolean(env.FETCH_ALLOW_PRIVATE),
   };
+}
+
+/**
+ * Resolves `DATA_DIR` to an absolute path without touching the file system.
+ *
+ * @param env - Environment to read, defaults to `process.env`.
+ * @returns The absolute data directory (`./data` when unset).
+ */
+export function resolveDataDir(env: NodeJS.ProcessEnv = process.env): string {
+  return resolve(env.DATA_DIR ?? './data');
 }
 
 /**

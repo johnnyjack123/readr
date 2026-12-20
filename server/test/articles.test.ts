@@ -162,14 +162,15 @@ test('the same URL is detected as duplicate unless forced', async () => {
   assert.notEqual(forced.json().record.id, id);
 });
 
-test('pages without readable text and unreachable URLs fail cleanly', async () => {
+test('pages without readable text, private URLs and invalid URLs fail cleanly', async () => {
   const empty = await postArticle({ url: 'https://magazin.example/empty', html: '<html><body><script>1</script></body></html>' });
   assert.equal(empty.statusCode, 422);
   assert.equal(empty.json().error, 'extraction_failed');
 
-  const unreachable = await postArticle({ url: 'http://127.0.0.1:9/nothing' });
-  assert.equal(unreachable.statusCode, 422);
-  assert.equal(unreachable.json().error, 'fetch_failed');
+  // Unreachable public URLs (fetch_failed) are covered in ssrf.test.ts.
+  const loopback = await postArticle({ url: 'http://127.0.0.1:9/nothing' });
+  assert.equal(loopback.statusCode, 422);
+  assert.equal(loopback.json().error, 'blocked_address');
 
   const invalid = await postArticle({ url: 'ftp://example.com/x' });
   assert.equal(invalid.statusCode, 400);

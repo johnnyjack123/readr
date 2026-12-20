@@ -2,7 +2,7 @@
 
 Der readr-Server ist der kleine, selbst gehostete Hintergrund für die readr-App:
 
-- **Konten & Geräte** – Anmeldung mit Benutzername und Passwort, jedes Gerät bekommt eine eigene, widerrufbare Sitzung.
+- **Konten & Geräte** – Anmeldung mit Benutzername und Passwort, jedes Gerät bekommt eine eigene, widerrufbare Sitzung. Admins verwalten Konten in der App oder per Kommandozeile.
 - **Sync** – Bibliothek, Sammlungen, Lesezeichen, Markierungen, Notizen und Lesefortschritt werden zwischen allen Geräten abgeglichen. Die App arbeitet *offline first*; der Server ist nur Vermittler. Gleichzeitige Änderungen werden feldweise zusammengeführt, echte Konflikte (z. B. derselbe Titel auf zwei Geräten umbenannt) werden als „2 Versionen“ an die App gemeldet.
 - **Dateien** – PDFs, EPUBs, Comics usw. werden inhaltsadressiert (SHA-256) gespeichert und können in der App offline verfügbar gemacht werden.
 - **Webartikel** (wie Wallabag) – Die Chrome-Erweiterung schickt eine Seite, der Server extrahiert den Lesetext (Mozilla Readability), lädt Bilder herunter, verkleinert sie und verpackt alles als EPUB.
@@ -14,30 +14,35 @@ Das genaue Protokoll steht in [`docs/SYNC.md`](../docs/SYNC.md), Server-spezifis
 
 ## Schnellstart mit Docker (empfohlen)
 
+Die `docker-compose.yml` liegt im **Hauptordner des Repos** und zieht das fertige Image `ghcr.io/johnnyjack123/readr-server:latest` (amd64 und arm64, also auch für den Raspberry Pi). Gebaut wird nichts – im Hauptordner (bzw. in dem Ordner, in den du `docker-compose.yml` kopiert hast):
+
 ```bash
-cd server
 mkdir -p data
 sudo chown 1000:1000 data          # der Container läuft als Benutzer 1000
-docker compose up -d --build
+docker compose up -d
 ```
 
-Danach ist der Server unter `http://<host>:8080` erreichbar. Prüfen:
+Danach ist der Server unter `http://<host>:8080` erreichbar, die Web-App direkt unter `http://<host>:8080/`. Prüfen:
 
 ```bash
 curl http://localhost:8080/api/health
 ```
 
-Das Image enthält unar, Poppler, Tesseract (Deutsch + Englisch) und Calibre. Ohne Calibre (spart ca. 400 MB, dafür keine MOBI/AZW3-Konvertierung):
+Aktualisieren: `docker compose pull && docker compose up -d`.
+
+Das Image enthält die Web-App, unar, Poppler, Tesseract (Deutsch + Englisch) und Calibre.
+
+### Image selbst bauen
+
+Lokal bauen geht weiterhin (vom Hauptordner aus; ohne Web-App, außer `server/web-dist/` enthält einen `flutter build web`):
 
 ```bash
-docker compose build --build-arg WITH_CALIBRE=false
+docker build -t readr-server server
+docker build --build-arg WITH_CALIBRE=false -t readr-server server   # ohne Calibre: ca. 400 MB kleiner, keine MOBI/AZW3-Konvertierung
+docker buildx build --platform linux/amd64,linux/arm64 -t readr-server server   # mehrere Architekturen
 ```
 
-Für mehrere Architekturen (z. B. Raspberry Pi und VPS):
-
-```bash
-docker buildx build --platform linux/amd64,linux/arm64 -t readr-server .
-```
+Damit `docker compose` das eigene Image nimmt, in der `docker-compose.yml` `image:` auf `readr-server` ändern.
 
 ## Schnellstart ohne Docker
 
@@ -56,7 +61,7 @@ Optionale Werkzeuge im `PATH` werden beim Start erkannt und in `/api/health` gem
 
 ## Konfiguration
 
-Alle Einstellungen kommen aus Umgebungsvariablen. `docker compose` liest zusätzlich eine `.env`-Datei im Ordner `server/`, falls vorhanden.
+Alle Einstellungen kommen aus Umgebungsvariablen. `docker compose` liest sie aus einer `.env`-Datei neben der `docker-compose.yml`, falls vorhanden.
 
 | Variable | Standard | Bedeutung |
 |---|---|---|
@@ -66,16 +71,43 @@ Alle Einstellungen kommen aus Umgebungsvariablen. `docker compose` liest zusätz
 | `JWT_SECRET` | – | Signaturschlüssel für Anmelde-Tokens. Leer lassen: wird einmalig zufällig erzeugt und in `DATA_DIR/jwt-secret` gespeichert. Ändern meldet alle Geräte ab. |
 | `ALLOW_REGISTRATION` | `false` | Weitere Personen dürfen sich selbst registrieren |
 | `MAX_UPLOAD_MB` | `500` | Maximale Größe einer hochgeladenen Datei |
-| `STATIC_DIR` | – | Ordner mit einem Flutter-Web-Build (`flutter build web`), wird unter `/` ausgeliefert |
+| `STATIC_DIR` | – (Docker: `/app/web`) | Ordner mit einem Flutter-Web-Build (`flutter build web`), wird unter `/` ausgeliefert. Ohne `index.html` darin bleibt er aus. |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` oder `silent` |
 | `OCR_LANGS` | `deu+eng` | Tesseract-Sprachen für die OCR |
 | `TRUST_PROXY` | `false` | Hinter einem Reverse Proxy auf `true` setzen, damit Rate-Limits die echte Client-IP sehen |
+| `SESSION_TTL_DAYS` | `180` | Ein Gerät, das so viele Tage keine Anfrage gestellt hat, wird abgemeldet. Jede Synchronisierung verlängert die Frist. |
+| `FETCH_ALLOW_PRIVATE` | `false` | Beim Speichern von Artikeln darf der Server auch private Adressen abrufen (Heimnetz, Intranet, `localhost`). Standardmäßig blockiert, damit niemand über den Server interne Dienste abfragt. |
+
+Nur für die `docker-compose.yml` (nicht für den Server selbst): `READR_VERSION` (Image-Tag, Standard `latest`), `READR_PORT` (Port auf dem Host, Standard `8080`), `READR_UID`/`READR_GID` (Benutzer im Container, Standard `1000`).
 
 ## Erstes Konto = Admin
 
-Solange noch kein Konto existiert, ist die Registrierung immer offen. Das **erste Konto wird Admin**, danach ist die Registrierung geschlossen. Für weitere Personen kurzzeitig `ALLOW_REGISTRATION=true` setzen, Konten anlegen lassen und wieder auf `false` stellen.
+Solange noch kein Konto existiert, ist die Registrierung immer offen. Das **erste Konto wird Admin**, danach ist die Registrierung geschlossen. Weitere Konten legt ein Admin in der App oder per Kommandozeile an (siehe unten) – `ALLOW_REGISTRATION=true` ist nur nötig, wenn sich Leute selbst registrieren sollen.
 
-Angemeldete Geräte lassen sich in der App einzeln abmelden (`DELETE /api/auth/sessions/:id`).
+Angemeldete Geräte lassen sich in der App einzeln abmelden. Wer sein Passwort ändert, bleibt auf dem aktuellen Gerät angemeldet; alle anderen Geräte werden abgemeldet.
+
+## Benutzer verwalten
+
+Admins verwalten Konten in der App oder direkt auf dem Server mit `readr-admin`. Das Werkzeug arbeitet ohne Anmeldung direkt auf der Datenbank – damit kommst du auch wieder hinein, wenn niemand mehr das Admin-Passwort kennt. Es darf laufen, während der Server läuft.
+
+```bash
+docker compose exec readr readr-admin user list
+docker compose exec readr readr-admin user add alice --admin --display-name "Alice"
+docker compose exec readr readr-admin user passwd alice       # meldet alle Geräte von alice ab
+docker compose exec readr readr-admin user admin alice off    # Admin-Rechte entziehen (on = vergeben)
+docker compose exec readr readr-admin user delete alice       # löscht das Konto mit allen Büchern, Notizen und Dateien
+```
+
+- Das Passwort wird zweimal verdeckt abgefragt. Für Skripte: `--password-stdin` liest die erste Zeile der Standardeingabe, dann mit `exec -T`:
+  `echo 'neues passwort' | docker compose exec -T readr readr-admin user passwd alice --password-stdin`
+- `user delete` fragt zur Sicherheit nach dem Benutzernamen; `--yes` überspringt das.
+- Der letzte Admin kann weder gelöscht noch herabgestuft werden.
+- Rückgabewerte: `0` = erfolgreich, `1` = Fehler (z. B. unbekannter Benutzer, Name vergeben, letzter Admin), `2` = falscher Aufruf.
+- Ohne Docker: `npm run admin -- user list` (nach `npm run build`) im Ordner `server/`, mit demselben `DATA_DIR` wie der Server.
+
+## Sicherheit beim Abrufen von Webseiten
+
+Speichert die Erweiterung nur eine URL, lädt der Server die Seite selbst herunter, außerdem die Bilder jedes Artikels. Dabei blockiert er Adressen im eigenen Netz (z. B. `192.168.…`, `10.…`, `localhost`, Router-Oberflächen, Cloud-Metadaten) – auch nach Weiterleitungen und gegen DNS-Tricks. Eine solche URL wird mit dem Fehler `blocked_address` abgelehnt, solche Bilder fehlen im Artikel einfach. Wer bewusst Seiten aus dem Heimnetz oder Intranet speichern will, setzt `FETCH_ALLOW_PRIVATE=true`.
 
 ## HTTPS und Reverse Proxy
 
@@ -91,7 +123,7 @@ Dabei `TRUST_PROXY=true` setzen. Uploads können groß sein – bei nginx `clien
 
 ## Backup
 
-Alles Wichtige liegt in `DATA_DIR`:
+Alles Wichtige liegt in `DATA_DIR` (bei Docker: der Ordner `data/` neben der `docker-compose.yml`):
 
 - `readr.db` (+ `readr.db-wal`) – Konten, Sync-Daten, Suchindex
 - `users/` – alle Dateien

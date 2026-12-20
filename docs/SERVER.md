@@ -42,8 +42,36 @@ The server writes with node `00server`:
 - `language` is `null` when unknown (the EPUB itself says `und`).
 - EPUB layout: `OEBPS/article.xhtml` is the only spine item (section 0); it starts with an
   `<h1 class="title">` and a `<p class="meta">` line, then `<div class="content">`.
-- Errors: 400 `invalid_url`, 422 `fetch_failed` / `unsupported_content` /
+- Errors: 400 `invalid_url`, 422 `fetch_failed` / `blocked_address` / `unsupported_content` /
   `extraction_failed`, 413 `too_large`.
+
+## Server-side fetching (SSRF protection)
+
+Saving an article with only a URL makes the server fetch that URL; every article (also with
+`html`) makes it download the images. Both go through one guarded client:
+
+- Only `http:` and `https:`. The host is resolved first; the request is refused if **any**
+  resolved address is loopback (`127/8`, `::1`), private (`10/8`, `172.16/12`, `192.168/16`),
+  carrier-grade NAT (`100.64/10`), link-local (`169.254/16` incl. cloud metadata,
+  `fe80::/10`), unique-local (`fc00::/7`), unspecified (`0/8`, `::`), multicast (`224/4`,
+  `ff00::/8`), reserved/broadcast (`240/4`), `192.0.0/24`, benchmarking (`198.18/15`) or a
+  documentation range (`192.0.2/24`, `198.51.100/24`, `203.0.113/24`, `2001:db8::/32`,
+  `3fff::/20`). IPv6 outside global unicast `2000::/3` and the IETF block `2001::/23`
+  (Teredo etc.) are refused too. IPv4-mapped (`::ffff:a.b.c.d`), NAT64 (`64:ff9b::/96`) and
+  6to4 (`2002::/16`) addresses are judged by the IPv4 address they embed.
+- Literal IP hosts are checked the same way, in every notation the URL parser accepts
+  (`http://2130706433/`, `http://0x7f.1/`, `http://[::ffff:7f00:1]/` …).
+- The TCP connection is pinned to the addresses that passed the check (custom `lookup` on
+  `node:http`/`node:https`, one fresh agent per request), so DNS rebinding between check
+  and connect cannot change the target.
+- Redirects are followed manually, at most 5; every hop is checked again. Too many
+  redirects or a redirect to another scheme → `fetch_failed`.
+- Limits are unchanged: page 60 s / 10 MB (PDF by URL: `MAX_UPLOAD_MB`, max 200 MB), image
+  15 s / 8 MB. The timeout covers all hops; the size limit counts decompressed bytes
+  (`gzip`, `deflate`, `br` are decoded).
+- A blocked page answers **422 `blocked_address`**. A blocked image is skipped silently like
+  any failed image; the article itself is saved.
+- `FETCH_ALLOW_PRIVATE=true` switches the check off (intranet wikis, LAN-only setups).
 
 ## Files
 
@@ -90,22 +118,134 @@ The server writes with node `00server`:
 
 ## Auth
 
-- Tokens (HS256) have no expiry; they are bound to a session row and stop working when the
-  session is revoked. `lastSeenAt` is updated at most once a minute.
+- Tokens (HS256) carry no `exp` claim; they are bound to a session row, which is the source
+  of truth. `lastSeenAt` is updated at most once a minute.
+- **Sliding session expiry:** a session whose `lastSeenAt` is older than `SESSION_TTL_DAYS`
+  (default 180) is revoked on its next request, which gets **401 `session_expired`**. From
+  then on the token gets 401 `session_revoked`, like every revoked session. Expired sessions
+  no longer appear in `GET /api/auth/sessions`. Any authenticated request (e.g. a sync)
+  keeps a session alive.
 - `POST /api/auth/register` also accepts an optional `deviceName` and returns `sessionId`.
-- Login and register are rate limited to 10 requests per minute per IP.
-- Error codes: 401 `unauthorized` / `session_revoked` / `invalid_credentials`,
-  403 `registration_closed`, 409 `username_taken`, 400 `invalid_request`.
+- `POST /api/auth/password` `{ currentPassword, newPassword }` → `{ ok: true }`.
+  - Wrong `currentPassword` → 401 `invalid_credentials`.
+  - `newPassword` follows the registration policy (8–1024 characters) → else 400
+    `invalid_request`.
+  - Revokes all **other** sessions of the user; the calling session stays valid.
+- Login, register and password change are rate limited to 10 requests per minute per IP
+  → 429 `rate_limited`.
+- `user` in every response is `{ id, username, displayName, isAdmin, createdAt }`.
+- Error codes: 401 `unauthorized` / `session_revoked` / `session_expired` /
+  `invalid_credentials`, 403 `registration_closed`, 409 `username_taken`,
+  400 `invalid_request`, 429 `rate_limited`.
+
+## Admin user management
+
+Every route needs an authenticated user with `isAdmin: true`; other users get
+**403 `forbidden`**, requests without a valid token 401 as usual. The same rules apply to
+the CLI below.
+
+- `GET /api/admin/users` →
+  `{ users: [{ id, username, displayName, isAdmin, createdAt, lastSeenAt, sessionCount, storageBytes }] }`,
+  sorted by username (case-insensitive).
+  - `lastSeenAt`: latest `lastSeenAt` of the user's active sessions, `null` without any.
+  - `sessionCount`: active sessions (not revoked, not expired).
+  - `storageBytes`: sum of the user's stored files (uploads, articles, covers, conversions,
+    OCR text layers).
+- `POST /api/admin/users` `{ username, password, displayName?, isAdmin? }` → **201**
+  `{ user }`. Works regardless of `ALLOW_REGISTRATION`. Same validation as registration
+  (400 `invalid_request`), 409 `username_taken`. `displayName` defaults to the username,
+  `isAdmin` to false.
+- `PATCH /api/admin/users/:id` with any of `{ displayName?, isAdmin?, password? }` →
+  `{ user }`.
+  - A blank `displayName` resets it to the username.
+  - Setting `password` revokes **all** sessions of that user (also the caller's, if they
+    change their own password this way; use `POST /api/auth/password` for that).
+  - Removing admin rights from the last admin → 409 `last_admin`. Demoting yourself is
+    allowed while another admin exists.
+  - Unknown id → 404 `not_found`.
+- `DELETE /api/admin/users/:id` → `{ ok: true }`.
+  - Deletes the user and all of their data: records, sessions, file rows, conversion and
+    OCR jobs, search index rows, and the blobs in `DATA_DIR/users/<id>/` (blobs are
+    stored per user, so no other account references them).
+  - Deleting yourself → 409 `cannot_delete_self`; the last admin → 409 `last_admin`;
+    unknown id → 404 `not_found`.
+- Error codes: 401, 403 `forbidden`, 404 `not_found`, 409 `username_taken` /
+  `last_admin` / `cannot_delete_self`, 400 `invalid_request`.
+
+### Admin CLI
+
+`dist/cli.js` works directly on the database in `DATA_DIR`, without HTTP, so it also helps
+when nobody can sign in. It is safe to run while the server is running (SQLite WAL).
+
+```
+readr-admin user list
+readr-admin user add <username> [--admin] [--display-name <name>] [--password-stdin]
+readr-admin user passwd <username> [--password-stdin]
+readr-admin user delete <username> [--yes]
+readr-admin user admin <username> on|off
+```
+
+- Docker: `docker compose exec readr readr-admin user add alice --admin`
+  (`readr-admin` is a wrapper on `PATH` for `node /app/dist/cli.js`).
+  Without Docker: `npm run admin -- user list` or `node dist/cli.js user list`.
+- Passwords: with `--password-stdin` the first line of stdin
+  (`echo 'secret pw' | docker compose exec -T readr readr-admin user passwd alice --password-stdin`);
+  otherwise prompted twice without echo, which needs a terminal.
+- `user delete` asks to type the username when stdin is a terminal; `--yes` skips that.
+- `user passwd` signs out all devices of the user. The first account created while no admin
+  exists always becomes admin.
+- Exit codes: `0` success, `1` failure (unknown user, name taken, last admin, invalid
+  password, no database), `2` usage error. Messages go to stderr.
+- The CLI refuses to run when `DATA_DIR/readr.db` does not exist, so a wrong `DATA_DIR`
+  never creates a second, empty database.
 
 ## CORS
 
-Any origin, the headers from §7, exposed `Content-Range`, `Content-Length`,
-`Content-Disposition`, `ETag`, `Accept-Ranges`. Preflights asking for Private Network
+Any origin, methods `GET HEAD POST PUT PATCH DELETE`, the headers from §7, exposed
+`Content-Range`, `Content-Length`, `Content-Disposition`, `ETag`, `Accept-Ranges`. Preflights asking for Private Network
 Access get `Access-Control-Allow-Private-Network: true`, so the extension can reach a server
 on the LAN.
 
+## Web app
+
+When `STATIC_DIR/index.html` exists at start-up, the directory is served under `/`:
+
+- API routes (`/api/…`) always win; unknown API paths answer 404 JSON.
+- Other `GET`/`HEAD` paths that match no file get `index.html` with
+  `Cache-Control: no-cache` (client-side routing of the Flutter web build).
+- Without `index.html` (e.g. an image built without the web app) static serving stays off
+  and the server starts normally.
+- The Docker image copies `server/web-dist/` (filled by CI with `flutter build web`) to
+  `/app/web` and sets `STATIC_DIR=/app/web`.
+
+## Configuration
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT` | `8080` | TCP port |
+| `HOST` | `0.0.0.0` | Interface to bind |
+| `DATA_DIR` | `./data` (Docker: `/data`) | Database, files, generated JWT secret |
+| `JWT_SECRET` | generated | Token signing key; empty → random, stored in `DATA_DIR/jwt-secret`. Changing it signs out all devices. |
+| `ALLOW_REGISTRATION` | `false` | Let anyone register (the first account can always register) |
+| `MAX_UPLOAD_MB` | `500` | Upload limit per file |
+| `STATIC_DIR` | – (Docker: `/app/web`) | Flutter web build served under `/` |
+| `LOG_LEVEL` | `info` | `fatal` … `trace`, `silent` |
+| `OCR_LANGS` | `deu+eng` | Tesseract languages |
+| `TRUST_PROXY` | `false` | Trust `X-Forwarded-*` (behind a reverse proxy) |
+| `SESSION_TTL_DAYS` | `180` | Days without any request after which a device is signed out (positive integer) |
+| `FETCH_ALLOW_PRIVATE` | `false` | Let article/image fetches reach private and reserved addresses |
+
 ## Known limitations
 
-- **No admin user management:** there is no API to list, disable or delete users. The first account is created while `ALLOW_REGISTRATION` is true or no user exists.
-- **Session tokens do not expire:** a device stays signed in until its session is revoked (*Profil › Geräte* in the app).
-- **Server-side fetch (SSRF):** `POST /api/articles` with only a URL makes the server fetch that URL, and its images, without blocking private address ranges. A signed-in user can therefore make the server request internal hosts. Restrict registration to trusted users, or put the server in a network segment without sensitive internal services.
+- **No self-service account deletion or password reset:** a user who forgot their
+  password needs an admin (`PATCH /api/admin/users/:id` or `readr-admin user passwd`).
+  Accounts can only be deleted, not disabled.
+- **Brute-force protection is per IP only:** 10 login/register/password requests per minute
+  per IP, held in memory (resets on restart). There is no per-account lockout and no second
+  factor. Behind a reverse proxy, set `TRUST_PROXY=true` or all clients share one limit.
+- **Password policy is length only** (8–1024 characters).
+- **Server-side fetches may still reach any port of a public host.** Only the address is
+  checked. With `FETCH_ALLOW_PRIVATE=true` there is no SSRF protection at all.
+- **Session expiry is checked on use:** an idle session's row stays unrevoked until its
+  token is used again (that request revokes it). It is hidden from session lists and admin
+  counts as soon as it is past the TTL.

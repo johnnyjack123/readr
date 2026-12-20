@@ -147,7 +147,7 @@ CORS: allow any origin, headers `Authorization, Content-Type, X-Content-Type, X-
 
 ### Health
 
-`GET /api/health` → `{ "name": "readr", "version": "1.0.0", "registrationOpen": bool,
+`GET /api/health` → `{ "name": "readr", "version": "1.1.0", "registrationOpen": bool,
 "converters": { "ebook": bool, "rar": bool, "ocr": bool } }`
 
 ### Auth
@@ -158,8 +158,14 @@ CORS: allow any origin, headers `Authorization, Content-Type, X-Content-Type, X-
 - `GET /api/auth/me` → `{ user }`
 - `GET /api/auth/sessions` → `{ sessions: [{ id, deviceName, createdAt, lastSeenAt, current }] }`
 - `DELETE /api/auth/sessions/:id` → revoke a device.
+- `POST /api/auth/password` `{ currentPassword, newPassword }` → `{ ok: true }`; signs out
+  all other devices of the user (wrong current password → 401 `invalid_credentials`).
 - `user` = `{ id, username, displayName, isAdmin, createdAt }`.
 - Passwords: min 8 chars. Usernames: 3–32 chars `[a-zA-Z0-9._-]`.
+- 401 `session_revoked` / `session_expired` (idle longer than the server's
+  `SESSION_TTL_DAYS`): the device is signed out and must log in again.
+- Admins only (else 403 `forbidden`): `GET` / `POST /api/admin/users`,
+  `PATCH` / `DELETE /api/admin/users/:id`. Details in [SERVER.md](SERVER.md).
 
 ### Sync
 

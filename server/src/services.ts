@@ -1,5 +1,6 @@
 import type { ArticleService } from './articles/articleService.js';
 import type { TokenService } from './auth/tokens.js';
+import type { UserAdmin } from './auth/userAdmin.js';
 import type { UserStore } from './auth/userStore.js';
 import type { Config } from './config.js';
 import type { ConvertService } from './convert/convertService.js';
@@ -19,6 +20,8 @@ export interface Services {
   db: Db;
   /** Users and sessions. */
   users: UserStore;
+  /** Account management for admins (API and CLI). */
+  admin: UserAdmin;
   /** Token signing and verification. */
   tokens: TokenService;
   /** Sync records. */
