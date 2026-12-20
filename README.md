@@ -9,18 +9,19 @@ small server that you host yourself.
 <p align="center">
   <img src="docs/screenshots/feed.png" width="200" alt="Feed with a book card">
   <img src="docs/screenshots/library.png" width="200" alt="Library grid">
-  <img src="docs/screenshots/reader.png" width="200" alt="E-book reader">
+  <img src="docs/screenshots/reader.png" width="200" alt="E-book reader with its top bar and scrubber">
   <img src="docs/screenshots/stats.png" width="200" alt="Reading statistics">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/annotations.png" width="820" alt="Marker, pen and toolbar on a two-column PDF">
+  <img src="docs/screenshots/annotations.png" width="820" alt="Marker, pen and toolbar on a two-column PDF, with the pinned reader bar">
 </p>
 
 <p align="center">
   <img src="docs/screenshots/pdf-reflow.png" width="200" alt="The same PDF reflowed on a phone, with the highlight carried over">
-  <img src="docs/screenshots/feed-nocturne.png" width="200" alt="Feed in the Nocturne theme">
-  <img src="docs/screenshots/themes.png" width="200" alt="Theme picker">
+  <img src="docs/screenshots/feed-liquid.png" width="200" alt="Feed in the Liquid Glass theme">
+  <img src="docs/screenshots/stats-liquid.png" width="200" alt="Liquid glass navigation bending the statistics tiles behind it">
+  <img src="docs/screenshots/themes.png" width="200" alt="Theme picker with the Liquid Glass themes">
 </p>
 
 <p align="center">
