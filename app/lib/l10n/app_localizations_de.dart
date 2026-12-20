@@ -1178,4 +1178,15 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get annotDeleteHighlight => 'Markierung löschen';
+
+  @override
+  String librarySearchFullText(String query) {
+    return 'Im Volltext nach „$query“ suchen';
+  }
+
+  @override
+  String get statsInLibrary => 'Titel in der Bibliothek';
+
+  @override
+  String get statsReadingNow => 'Gerade am Lesen';
 }

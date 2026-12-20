@@ -1,10 +1,13 @@
+export 'bento_grid.dart';
 export 'canvas.dart';
+export 'chip_bar.dart';
 export 'feedback.dart';
 export 'fit_text.dart';
 export 'focus_ring.dart';
 export 'glass.dart';
 export 'icon_btn.dart';
 export 'liquid_glass.dart';
+export 'page_header.dart';
 export 'pill_tabs.dart';
 export 'pressable.dart';
 export 'settings_tiles.dart';

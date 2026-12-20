@@ -81,29 +81,43 @@ class AppShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final wide = MediaQuery.sizeOf(context).width >= 900;
+    final t = context.tokens;
+    // The pages and their canvas form the backdrop that glass navigation
+    // floats over (and refracts in liquid glass themes).
     if (wide) {
-      return CanvasBackground(
+      return GlassStage(
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          body: Row(
+          body: Stack(
             children: [
-              _SideNav(current: shell.currentIndex, onSelect: _go, onAdd: () => runImport(context, ref)),
-              Expanded(child: shell),
+              GlassBackdrop(
+                child: CanvasBackground(
+                  child: Padding(
+                    padding: EdgeInsets.only(left: _SideNav.extent(context)),
+                    child: shell,
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                child: _SideNav(current: shell.currentIndex, onSelect: _go, onAdd: () => runImport(context, ref)),
+              ),
             ],
           ),
         ),
       );
     }
     final visible = ref.watch(chromeVisibleProvider);
-    final t = context.tokens;
     final m = context.motion;
     // The nav is the Scaffold's bottom bar with extendBody, so content runs
     // underneath it and floating snackbars sit above it automatically.
-    return CanvasBackground(
+    return GlassStage(
       child: Scaffold(
         backgroundColor: Colors.transparent,
         extendBody: true,
-        body: shell,
+        body: GlassBackdrop(child: CanvasBackground(child: shell)),
         bottomNavigationBar: SafeArea(
           top: false,
           child: Padding(
@@ -214,26 +228,40 @@ class _SideNav extends StatelessWidget {
   final ValueChanged<int> onSelect;
   final VoidCallback onAdd;
 
+  static const _innerWidth = 196.0;
+
+  /// Horizontal space the side bar takes, including its outer margins.
+  static double extent(BuildContext context) {
+    final t = context.tokens;
+    return MediaQuery.paddingOf(context).left + t.space.lg + _innerWidth + 2 * t.space.sm + t.space.lg;
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = t.colors;
     final m = context.motion;
     final l = context.l10n;
+    // Items sit [inset] from the panel edge on every side, so the panel's
+    // corner and the items' corners share one centre (concentric radii).
+    final inset = t.space.sm;
+    final panelRadius = ReadrShape.enclosing(t.shape.control, inset).clamp(0.0, t.shape.card);
+    final itemRadius = BorderRadius.circular(ReadrShape.concentric(panelRadius, inset));
+    final ink = c.chrome.withValues(alpha: 1);
     return SafeArea(
       right: false,
       child: Padding(
         padding: EdgeInsets.all(t.space.lg),
-        child: Glass(
-          radius: t.shape.cardRadius,
-          padding: EdgeInsets.symmetric(vertical: t.space.lg, horizontal: t.space.sm),
+        child: ChromePanel(
+          radius: BorderRadius.circular(panelRadius),
+          padding: EdgeInsets.all(inset),
           child: SizedBox(
-            width: 196,
+            width: _innerWidth,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: EdgeInsets.fromLTRB(t.space.md, 0, t.space.md, t.space.xl),
+                  padding: EdgeInsets.fromLTRB(t.space.md, t.space.md, t.space.md, t.space.xl),
                   child: Text('readr', style: t.text.display.copyWith(color: c.onChrome)),
                 ),
                 for (var i = 0; i < _dests.length; i++)
@@ -242,15 +270,16 @@ class _SideNav extends StatelessWidget {
                     child: Pressable(
                       onTap: () => onSelect(i),
                       semanticLabel: _dests[i].label(l),
-                      radius: t.shape.controlRadius,
+                      radius: itemRadius,
                       pressedScale: 0.97,
                       child: AnimatedContainer(
                         duration: m.medium,
                         curve: m.standard,
-                        padding: EdgeInsets.symmetric(horizontal: t.space.md, vertical: t.space.md),
+                        height: t.space.hitTarget,
+                        padding: EdgeInsets.symmetric(horizontal: t.space.md),
                         decoration: BoxDecoration(
                           color: i == current ? c.onChrome.withValues(alpha: 0.14) : c.onChrome.withValues(alpha: 0),
-                          borderRadius: t.shape.controlRadius,
+                          borderRadius: itemRadius,
                         ),
                         child: Row(
                           children: [
@@ -269,15 +298,16 @@ class _SideNav extends StatelessWidget {
                 Pressable(
                   onTap: onAdd,
                   semanticLabel: l.commonAdd,
-                  radius: t.shape.controlRadius,
+                  radius: itemRadius,
                   child: Container(
-                    padding: EdgeInsets.symmetric(horizontal: t.space.md, vertical: t.space.md),
-                    decoration: BoxDecoration(color: c.onChrome, borderRadius: t.shape.controlRadius),
+                    height: t.space.hitTarget,
+                    padding: EdgeInsets.symmetric(horizontal: t.space.md),
+                    decoration: BoxDecoration(color: c.onChrome, borderRadius: itemRadius),
                     child: Row(
                       children: [
-                        Icon(LucideIcons.plus, size: 22, color: c.chrome.withValues(alpha: 1)),
+                        Icon(LucideIcons.plus, size: 22, color: ink),
                         SizedBox(width: t.space.md),
-                        Text(l.commonAdd, style: t.text.label.copyWith(color: c.chrome.withValues(alpha: 1))),
+                        Text(l.commonAdd, style: t.text.label.copyWith(color: ink)),
                       ],
                     ),
                   ),

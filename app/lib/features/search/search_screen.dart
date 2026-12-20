@@ -17,7 +17,11 @@ import '../common/cover.dart';
 /// Searches titles, authors and descriptions locally and – when connected –
 /// the full text of every book on the server (including OCR'd scans).
 class SearchScreen extends ConsumerStatefulWidget {
-  const SearchScreen({super.key});
+  const SearchScreen({super.key, this.initialQuery});
+
+  /// Prefills the field and runs the search right away, e.g. from the
+  /// library's "search the full text" entry.
+  final String? initialQuery;
 
   @override
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
@@ -30,6 +34,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   List<SearchHit>? _hits;
   bool _loading = false;
   bool _offline = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final q = widget.initialQuery;
+    if (q != null && q.isNotEmpty) {
+      _ctrl.text = q;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _changed(q);
+      });
+    }
+  }
 
   @override
   void dispose() {

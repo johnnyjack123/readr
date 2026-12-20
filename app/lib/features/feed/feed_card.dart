@@ -214,8 +214,9 @@ class _CoverStage extends ConsumerWidget {
     final t = context.tokens;
     final blobs = ref.watch(servicesProvider).blobs;
     final local = ref.watch(localHashesProvider).value?.contains(book.coverHash) ?? false;
+    // The stage sits one card padding inside the card: concentric corners.
     return ClipRRect(
-      borderRadius: t.shape.coverRadius,
+      borderRadius: BorderRadius.circular(ReadrShape.concentric(t.shape.card, t.space.lg)),
       child: LayoutBuilder(
         builder: (context, box) {
           final coverH = box.maxHeight * 0.86;

@@ -1054,5 +1054,16 @@
   "annotTextHint": "Enter text",
   "annotCopyText": "Copy text",
   "annotEditNote": "Edit note",
-  "annotDeleteHighlight": "Delete highlight"
+  "annotDeleteHighlight": "Delete highlight",
+  "librarySearchFullText": "Search the full text for “{query}”",
+  "@librarySearchFullText": {
+    "description": "Button under the library search field that opens the server full-text search.",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "statsInLibrary": "Titles in library",
+  "statsReadingNow": "Reading now"
 }

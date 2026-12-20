@@ -97,7 +97,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/search',
-        pageBuilder: (context, state) => _page(context, state, const SearchScreen(), _Transition.fade),
+        pageBuilder: (context, state) =>
+            _page(context, state, SearchScreen(initialQuery: state.extra as String?), _Transition.fade),
       ),
     ],
   );

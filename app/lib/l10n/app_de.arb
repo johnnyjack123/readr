@@ -330,5 +330,8 @@
   "annotTextHint": "Text eingeben",
   "annotCopyText": "Text kopieren",
   "annotEditNote": "Notiz bearbeiten",
-  "annotDeleteHighlight": "Markierung löschen"
+  "annotDeleteHighlight": "Markierung löschen",
+  "librarySearchFullText": "Im Volltext nach „{query}“ suchen",
+  "statsInLibrary": "Titel in der Bibliothek",
+  "statsReadingNow": "Gerade am Lesen"
 }

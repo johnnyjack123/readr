@@ -62,9 +62,18 @@ class ReadrApp extends ConsumerWidget {
   }
 }
 
-/// Lets mouse and trackpad drag the feed and pagers like touch on desktop.
+/// Springy overscroll everywhere (the feed opts out), and mouse and
+/// trackpad drag the feed and pagers like touch on desktop.
 class _ReadrScrollBehavior extends MaterialScrollBehavior {
   const _ReadrScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
+
+  // Bouncing replaces the stretch/glow indicator.
+  @override
+  Widget buildOverscrollIndicator(BuildContext context, Widget child, ScrollableDetails details) => child;
 
   @override
   Set<PointerDeviceKind> get dragDevices => {

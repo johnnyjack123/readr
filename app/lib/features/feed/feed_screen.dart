@@ -115,7 +115,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final c = t.colors;
     final library = ref.watch(libraryProvider);
     final collections = ref.watch(collectionsProvider).value ?? const [];
     final items = library.value ?? const <LibraryItem>[];
@@ -135,34 +134,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       }
     }
 
-    final header = Padding(
-      padding: EdgeInsets.fromLTRB(t.space.sm, t.space.sm, t.space.sm, 0),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              IconBtn(icon: LucideIcons.settings, label: l.commonSettings, onTap: () => context.push('/settings')),
-              Expanded(
-                child: SizedBox(
-                  height: 64,
-                  child: tabs.isEmpty
-                      ? const SizedBox()
-                      : PillTabs(
-                          labels: [for (final x in tabs) x.label],
-                          selected: _selected,
-                          onSelect: (i) => _selectTab(i, tabs),
-                        ),
-                ),
-              ),
-              IconBtn(icon: LucideIcons.search, label: l.commonSearch, onTap: () => context.push('/search')),
-            ],
-          ),
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: t.space.xxxl),
-            child: Divider(color: c.divider, height: t.space.md),
-          ),
-        ],
-      ),
+    final header = PageHeader(
+      title: l.navFeed,
+      bottomBleeds: true,
+      bottom: tabs.isEmpty
+          ? null
+          : ChipBar(labels: [for (final x in tabs) x.label], selected: _selected, onSelect: (i) => _selectTab(i, tabs)),
     );
 
     Widget body;
@@ -187,6 +164,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         },
         child: PageView.builder(
           controller: _tabs,
+          // The feed pages like a stack of cards: no springy overscroll.
+          physics: const ClampingScrollPhysics(),
           itemCount: tabs.length,
           onPageChanged: (i) {
             Haptics.selection();
@@ -223,6 +202,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           child: Column(
             children: [
               header,
+              SizedBox(height: t.space.sm),
               Expanded(child: body),
             ],
           ),
@@ -287,6 +267,7 @@ class _TabFeedState extends ConsumerState<_TabFeed> with AutomaticKeepAliveClien
             final maxCardWidth = box.maxWidth.clamp(0.0, 560.0) - 2 * t.space.gutter;
             return PageView.builder(
               controller: widget.controller,
+              physics: const ClampingScrollPhysics(),
               scrollDirection: Axis.vertical,
               itemCount: items.length,
               padEnds: false,

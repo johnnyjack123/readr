@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app/providers.dart';
+import '../../app/sync.dart';
 import '../../core/design/tokens.dart';
 import '../../core/util/format.dart';
 import '../../core/widgets/widgets.dart';
@@ -99,77 +100,87 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           );
     final suggestions = collectionSuggestions([for (final i in items) i.book], [for (final c in cols) c.name]);
 
-    final header = [
-      Row(
+    final signedIn = ref.watch(syncProvider.select((s) => s.signedIn));
+    final sortLabels = {
+      _Sort.recent: l.librarySortRecent,
+      _Sort.added: l.librarySortAdded,
+      _Sort.title: l.librarySortTitle,
+      _Sort.author: l.librarySortAuthor,
+    };
+    final header = PageHeader(
+      title: l.libraryTitle,
+      actions: [
+        IconBtn(
+          icon: LucideIcons.folderCog,
+          label: l.libraryManageCollections,
+          onTap: () => showReadrSheet(context, (_) => const CollectionsSheet()),
+        ),
+        MenuAnchor(
+          alignmentOffset: Offset(0, t.space.xs),
+          menuChildren: [
+            for (final s in _Sort.values)
+              MenuItemButton(
+                leadingIcon: Icon(LucideIcons.check, size: 18, color: s == _sort ? c.onSurface : Colors.transparent),
+                onPressed: () => setState(() => _sort = s),
+                child: Text(sortLabels[s]!),
+              ),
+          ],
+          builder: (context, menu, _) => IconBtn(
+            icon: LucideIcons.arrowDownUp,
+            label: l.librarySort,
+            onTap: () => menu.isOpen ? menu.close() : menu.open(),
+          ),
+        ),
+        IconBtn(
+          icon: _grid ? LucideIcons.list : LucideIcons.layoutGrid,
+          label: _grid ? l.libraryListView : l.libraryGridView,
+          onTap: () => setState(() => _grid = !_grid),
+        ),
+      ],
+      bottomBleeds: true,
+      bottom: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: Text(l.libraryTitle, style: t.text.display.copyWith(color: c.onCanvas)),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: t.space.gutter),
+            child: TextField(
+              onChanged: (v) => setState(() => _query = v),
+              onSubmitted: (v) {
+                if (signedIn && v.trim().length >= 3) context.push('/search', extra: v.trim());
+              },
+              decoration: InputDecoration(
+                hintText: l.librarySearchHint,
+                prefixIcon: Icon(LucideIcons.search, color: c.onSurfaceMuted),
+              ),
+            ),
           ),
-          IconBtn(
-            icon: LucideIcons.folderCog,
-            label: l.libraryManageCollections,
-            onTap: () => showReadrSheet(context, (_) => const CollectionsSheet()),
+          if (signedIn && _query.trim().length >= 3)
+            Padding(
+              padding: EdgeInsets.fromLTRB(t.space.gutter, t.space.sm, t.space.gutter, 0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(foregroundColor: c.onCanvas),
+                  onPressed: () => context.push('/search', extra: _query.trim()),
+                  icon: const Icon(LucideIcons.textSearch, size: 18),
+                  label: Text(l.librarySearchFullText(_query.trim())),
+                ),
+              ),
+            ),
+          SizedBox(height: t.space.md),
+          ChipBar(
+            labels: [for (final f in filters) f.label],
+            selected: filters.indexOf(filter),
+            onSelect: (i) => setState(() => _filter = filters[i].id),
           ),
-          PopupMenuButton<_Sort>(
-            tooltip: l.librarySort,
-            initialValue: _sort,
-            icon: Icon(LucideIcons.arrowDownUp, color: c.onCanvas),
-            onSelected: (s) => setState(() => _sort = s),
-            itemBuilder: (_) => [
-              PopupMenuItem(value: _Sort.recent, child: Text(l.librarySortRecent)),
-              PopupMenuItem(value: _Sort.added, child: Text(l.librarySortAdded)),
-              PopupMenuItem(value: _Sort.title, child: Text(l.librarySortTitle)),
-              PopupMenuItem(value: _Sort.author, child: Text(l.librarySortAuthor)),
-            ],
-          ),
-          IconBtn(
-            icon: _grid ? LucideIcons.list : LucideIcons.layoutGrid,
-            label: _grid ? l.libraryListView : l.libraryGridView,
-            onTap: () => setState(() => _grid = !_grid),
-          ),
+          if (suggestions.isNotEmpty)
+            Padding(
+              padding: EdgeInsets.fromLTRB(t.space.gutter, t.space.md, t.space.gutter, 0),
+              child: _SuggestionBanner(suggestions: suggestions),
+            ),
         ],
       ),
-      SizedBox(height: t.space.md),
-      TextField(
-        onChanged: (v) => setState(() => _query = v),
-        decoration: InputDecoration(
-          hintText: l.librarySearchHint,
-          prefixIcon: Icon(LucideIcons.search, color: c.onSurfaceMuted),
-        ),
-      ),
-      SizedBox(height: t.space.md),
-      SizedBox(
-        height: t.space.hitTarget,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: filters.length,
-          separatorBuilder: (_, _) => SizedBox(width: t.space.sm),
-          itemBuilder: (context, i) {
-            final f = filters[i];
-            final sel = f.id == filter.id;
-            return Pressable(
-              onTap: () => setState(() => _filter = f.id),
-              radius: t.shape.chipRadius,
-              semanticLabel: f.label,
-              child: AnimatedContainer(
-                duration: context.motion.medium,
-                curve: context.motion.standard,
-                padding: EdgeInsets.symmetric(horizontal: t.space.lg),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: sel ? c.chipSelected : c.chip,
-                  borderRadius: t.shape.chipRadius,
-                  border: sel ? null : Border.all(color: c.outline),
-                ),
-                child: Text(f.label, style: t.text.label.copyWith(color: sel ? c.onChipSelected : c.onCanvas)),
-              ),
-            );
-          },
-        ),
-      ),
-      if (suggestions.isNotEmpty) ...[SizedBox(height: t.space.md), _SuggestionBanner(suggestions: suggestions)],
-      SizedBox(height: t.space.lg),
-    ];
+    );
 
     Widget body;
     if (items.isEmpty) {
@@ -220,10 +231,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       bottom: false,
       child: CustomScrollView(
         slivers: [
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(t.space.gutter, t.space.lg, t.space.gutter, 0),
-            sliver: SliverList.list(children: header),
-          ),
+          SliverToBoxAdapter(child: header),
+          SliverToBoxAdapter(child: SizedBox(height: t.space.lg)),
           SliverPadding(
             padding: EdgeInsets.fromLTRB(t.space.gutter, 0, t.space.gutter, navReserve(context)),
             sliver: body,
@@ -335,7 +344,12 @@ class _ListItem extends StatelessWidget {
           padding: EdgeInsets.all(t.space.md),
           child: Row(
             children: [
-              Cover(book: b, width: 56, height: 84),
+              Cover(
+                book: b,
+                width: 56,
+                height: 84,
+                radius: BorderRadius.circular(ReadrShape.concentric(t.shape.card, t.space.md)),
+              ),
               SizedBox(width: t.space.lg),
               Expanded(
                 child: Column(

@@ -50,126 +50,127 @@ class ProfileScreen extends ConsumerWidget {
     return SafeArea(
       bottom: false,
       child: ListView(
-        padding: EdgeInsets.fromLTRB(t.space.gutter, t.space.lg, t.space.gutter, navReserve(context)),
+        padding: EdgeInsets.only(bottom: navReserve(context)),
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(l.profileTitle, style: t.text.display.copyWith(color: c.onCanvas)),
-              ),
+          PageHeader(
+            title: l.profileTitle,
+            actions: [
               IconBtn(icon: LucideIcons.settings, label: l.commonSettings, onTap: () => context.push('/settings')),
             ],
           ),
-          SizedBox(height: t.space.xl),
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 680),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SettingsGroup(
-                    title: l.profileSyncGroup,
-                    footer: sync.signedIn ? l.profileSyncFooter : l.profileSyncFooterSignedOut,
-                    children: [
-                      SettingsTile(
-                        icon: icon,
-                        title: sync.signedIn ? sync.account!.username : l.profileNotConnected,
-                        subtitle: sync.signedIn ? '${sync.account!.server}\n$status' : status,
-                        trailing: sync.signedIn
-                            ? IconBtn(
-                                icon: LucideIcons.refreshCw,
-                                label: l.profileSyncNow,
-                                color: c.onSurfaceMuted,
-                                onTap: sync.phase == SyncPhase.syncing
-                                    ? null
-                                    : () => ref.read(syncProvider.notifier).syncNow(),
-                              )
-                            : null,
-                      ),
-                      if (!sync.signedIn)
+          SizedBox(height: t.space.lg),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: t.space.gutter),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 680),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SettingsGroup(
+                      title: l.profileSyncGroup,
+                      footer: sync.signedIn ? l.profileSyncFooter : l.profileSyncFooterSignedOut,
+                      children: [
                         SettingsTile(
-                          icon: LucideIcons.logIn,
-                          title: l.profileConnect,
-                          trailing: Icon(LucideIcons.chevronRight, color: c.onSurfaceMuted),
-                          onTap: () => showReadrSheet(context, (_) => const SignInSheet()),
-                        )
-                      else ...[
-                        SettingsTile(
-                          icon: LucideIcons.monitorSmartphone,
-                          title: l.profileDevices,
-                          subtitle: l.profileDevicesSubtitle,
-                          trailing: Icon(LucideIcons.chevronRight, color: c.onSurfaceMuted),
-                          onTap: () => showReadrSheet(context, (_) => const DevicesSheet()),
+                          icon: icon,
+                          title: sync.signedIn ? sync.account!.username : l.profileNotConnected,
+                          subtitle: sync.signedIn ? '${sync.account!.server}\n$status' : status,
+                          trailing: sync.signedIn
+                              ? IconBtn(
+                                  icon: LucideIcons.refreshCw,
+                                  label: l.profileSyncNow,
+                                  color: c.onSurfaceMuted,
+                                  onTap: sync.phase == SyncPhase.syncing
+                                      ? null
+                                      : () => ref.read(syncProvider.notifier).syncNow(),
+                                )
+                              : null,
                         ),
-                        SettingsTile(
-                          icon: LucideIcons.link,
-                          title: l.profileSaveWebPage,
-                          subtitle: l.profileSaveWebPageSubtitle,
-                          onTap: () => saveArticleDialog(context, ref),
-                        ),
-                        SettingsTile(
-                          icon: LucideIcons.keyRound,
-                          title: l.profileChangePassword,
-                          trailing: Icon(LucideIcons.chevronRight, color: c.onSurfaceMuted),
-                          onTap: () => showReadrSheet(context, (_) => const ChangePasswordSheet()),
-                        ),
-                        if (sync.account!.isAdmin)
+                        if (!sync.signedIn)
                           SettingsTile(
-                            icon: LucideIcons.usersRound,
-                            title: l.profileManageUsers,
-                            subtitle: l.profileManageUsersSubtitle,
+                            icon: LucideIcons.logIn,
+                            title: l.profileConnect,
                             trailing: Icon(LucideIcons.chevronRight, color: c.onSurfaceMuted),
-                            onTap: () => showReadrSheet(context, (_) => const AdminUsersSheet()),
+                            onTap: () => showReadrSheet(context, (_) => const SignInSheet()),
+                          )
+                        else ...[
+                          SettingsTile(
+                            icon: LucideIcons.monitorSmartphone,
+                            title: l.profileDevices,
+                            subtitle: l.profileDevicesSubtitle,
+                            trailing: Icon(LucideIcons.chevronRight, color: c.onSurfaceMuted),
+                            onTap: () => showReadrSheet(context, (_) => const DevicesSheet()),
                           ),
+                          SettingsTile(
+                            icon: LucideIcons.link,
+                            title: l.profileSaveWebPage,
+                            subtitle: l.profileSaveWebPageSubtitle,
+                            onTap: () => saveArticleDialog(context, ref),
+                          ),
+                          SettingsTile(
+                            icon: LucideIcons.keyRound,
+                            title: l.profileChangePassword,
+                            trailing: Icon(LucideIcons.chevronRight, color: c.onSurfaceMuted),
+                            onTap: () => showReadrSheet(context, (_) => const ChangePasswordSheet()),
+                          ),
+                          if (sync.account!.isAdmin)
+                            SettingsTile(
+                              icon: LucideIcons.usersRound,
+                              title: l.profileManageUsers,
+                              subtitle: l.profileManageUsersSubtitle,
+                              trailing: Icon(LucideIcons.chevronRight, color: c.onSurfaceMuted),
+                              onTap: () => showReadrSheet(context, (_) => const AdminUsersSheet()),
+                            ),
+                          SettingsTile(
+                            icon: LucideIcons.logOut,
+                            title: l.profileSignOut,
+                            danger: true,
+                            onTap: () async {
+                              final ok = await confirm(
+                                context,
+                                title: l.profileSignOutTitle,
+                                message: l.profileSignOutMessage,
+                                action: l.profileSignOut,
+                              );
+                              if (ok) await ref.read(syncProvider.notifier).signOut();
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
+                    SizedBox(height: t.space.xl),
+                    SettingsGroup(
+                      title: l.profileStorage,
+                      children: [
                         SettingsTile(
-                          icon: LucideIcons.logOut,
-                          title: l.profileSignOut,
-                          danger: true,
-                          onTap: () async {
-                            final ok = await confirm(
-                              context,
-                              title: l.profileSignOutTitle,
-                              message: l.profileSignOutMessage,
-                              action: l.profileSignOut,
-                            );
-                            if (ok) await ref.read(syncProvider.notifier).signOut();
-                          },
+                          icon: LucideIcons.hardDrive,
+                          title: Fmt.bytes(services.blobs.indexedBytes),
+                          subtitle: l.profileStorageLocal(items.length, local),
+                        ),
+                        if (sync.signedIn && !kIsWeb)
+                          SwitchTile(
+                            icon: LucideIcons.download,
+                            title: l.profileDownloadAll,
+                            subtitle: l.profileDownloadAllSubtitle,
+                            value: settings.downloadAll,
+                            onChanged: (v) =>
+                                ref.read(settingsProvider.notifier).update((s) => s.copyWith(downloadAll: v)),
+                          ),
+                      ],
+                    ),
+                    SizedBox(height: t.space.xl),
+                    SettingsGroup(
+                      title: l.profileThisDevice,
+                      children: [
+                        SettingsTile(
+                          icon: LucideIcons.smartphone,
+                          title: services.deviceName,
+                          subtitle: l.profileDeviceId(services.device),
                         ),
                       ],
-                    ],
-                  ),
-                  SizedBox(height: t.space.xl),
-                  SettingsGroup(
-                    title: l.profileStorage,
-                    children: [
-                      SettingsTile(
-                        icon: LucideIcons.hardDrive,
-                        title: Fmt.bytes(services.blobs.indexedBytes),
-                        subtitle: l.profileStorageLocal(items.length, local),
-                      ),
-                      if (sync.signedIn && !kIsWeb)
-                        SwitchTile(
-                          icon: LucideIcons.download,
-                          title: l.profileDownloadAll,
-                          subtitle: l.profileDownloadAllSubtitle,
-                          value: settings.downloadAll,
-                          onChanged: (v) =>
-                              ref.read(settingsProvider.notifier).update((s) => s.copyWith(downloadAll: v)),
-                        ),
-                    ],
-                  ),
-                  SizedBox(height: t.space.xl),
-                  SettingsGroup(
-                    title: l.profileThisDevice,
-                    children: [
-                      SettingsTile(
-                        icon: LucideIcons.smartphone,
-                        title: services.deviceName,
-                        subtitle: l.profileDeviceId(services.device),
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

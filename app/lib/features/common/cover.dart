@@ -137,7 +137,10 @@ class GeneratedCover extends StatelessWidget {
     final seed = book.title.codeUnits.fold<int>(7, (a, b) => (a * 31 + b) & 0xFFFFFF);
     // Vary the theme's card colour per title; lightness stays put so the
     // card/onCard contrast pair remains valid.
-    final base = HSLColor.fromColor(c.card);
+    // Glass themes use a translucent card colour; a cover is always opaque,
+    // and pure white would leave no room for the hue to show.
+    final card = HSLColor.fromColor(c.card.withValues(alpha: 1));
+    final base = card.lightness > 0.92 ? card.withLightness(0.92) : card;
     final hue = (base.hue + (seed % 70) - 35) % 360;
     final sat = (base.saturation + 0.12).clamp(0.0, 0.7);
     final from = base.withHue(hue).withSaturation(sat).toColor();

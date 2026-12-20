@@ -97,6 +97,13 @@ class ReadingStats {
 class StatsScreen extends ConsumerWidget {
   const StatsScreen({super.key});
 
+  /// Widest the grid grows; beyond it cells would be larger than their
+  /// content needs, so it stays left-aligned under the title instead.
+  static const _maxGridWidth = 1040.0;
+
+  /// Narrowest grid that still gets four columns (cells of about 130 px).
+  static const _fourColumnsFrom = 560.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.tokens;
@@ -108,224 +115,269 @@ class StatsScreen extends ConsumerWidget {
     final goal = settings.dailyGoalMinutes * 60;
     final days = stats.lastDays(7);
     final months = stats.months();
-    final wide = MediaQuery.sizeOf(context).width >= 900;
     final l = context.l10n;
+    final pad = t.space.lg;
 
-    Widget card({required Widget child, EdgeInsets? padding}) => DecoratedBox(
-      decoration: t.depth.decoration(color: c.surface, radius: t.shape.cardRadius, level: 1),
-      child: Padding(padding: padding ?? EdgeInsets.all(t.space.xl), child: child),
+    Widget overline(String text) => Text(
+      text.toUpperCase(),
+      style: t.text.overline.copyWith(color: c.onSurfaceMuted),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
     );
 
-    final today = card(
-      child: Row(
-        children: [
-          ProgressRing(
-            value: goal == 0 ? 0 : stats.todaySeconds / goal,
-            size: 116,
-            stroke: 12,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(Fmt.number(stats.todaySeconds ~/ 60), style: t.text.numeric.copyWith(color: c.onSurface)),
-                Text(l.statsMinutesUnit, style: t.text.caption.copyWith(color: c.onSurfaceMuted)),
-              ],
-            ),
-          ),
-          SizedBox(width: t.space.xl),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(l.statsToday.toUpperCase(), style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
-                SizedBox(height: t.space.xs),
-                Text(
-                  stats.todaySeconds >= goal
-                      ? l.statsGoalReached
-                      : l.statsGoalRemaining(Fmt.duration(goal - stats.todaySeconds)),
-                  style: t.text.title.copyWith(color: c.onSurface),
+    final today = _Tile(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final ring = math.min(box.maxHeight, box.maxWidth * 0.45);
+          return Row(
+            children: [
+              ProgressRing(
+                value: goal == 0 ? 0 : stats.todaySeconds / goal,
+                size: ring,
+                stroke: ring / 10,
+                child: Padding(
+                  padding: EdgeInsets.all(ring * 0.2),
+                  child: FittedBox(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(Fmt.number(stats.todaySeconds ~/ 60), style: t.text.numeric.copyWith(color: c.onSurface)),
+                        Text(l.statsMinutesUnit, style: t.text.caption.copyWith(color: c.onSurfaceMuted)),
+                      ],
+                    ),
+                  ),
                 ),
-                SizedBox(height: t.space.md),
-                Row(
+              ),
+              SizedBox(width: pad),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(LucideIcons.flame, size: 20, color: c.accent),
-                    SizedBox(width: t.space.xs),
+                    overline(l.statsToday),
+                    SizedBox(height: t.space.xs),
                     Flexible(
-                      child: Text(l.statsStreak(stats.streak), style: t.text.label.copyWith(color: c.onSurface)),
+                      child: Text(
+                        stats.todaySeconds >= goal
+                            ? l.statsGoalReached
+                            : l.statsGoalRemaining(Fmt.duration(goal - stats.todaySeconds)),
+                        style: t.text.title.copyWith(color: c.onSurface),
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    SizedBox(height: t.space.sm),
+                    Row(
+                      children: [
+                        Icon(LucideIcons.flame, size: 18, color: c.accent),
+                        SizedBox(width: t.space.xs),
+                        Flexible(
+                          child: Text(
+                            l.statsStreak(stats.streak),
+                            style: t.text.caption.copyWith(color: c.onSurface),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
-          ),
-        ],
+              ),
+            ],
+          );
+        },
       ),
     );
 
-    final week = card(
+    Widget chartTile({required String title, required String total, required BarChart chart}) => _Tile(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l.statsLast7Days.toUpperCase(), style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
-          SizedBox(height: t.space.xs),
-          Text(Fmt.duration(days.fold(0, (a, d) => a + d.$2)), style: t.text.headline.copyWith(color: c.onSurface)),
-          SizedBox(height: t.space.lg),
-          BarChart(
-            height: 150,
-            values: [for (final d in days) d.$2 / 60],
-            labels: [for (final d in days) Fmt.weekday(d.$1)],
-            tooltips: [for (final d in days) '${Fmt.weekday(d.$1)}, ${Fmt.date(d.$1)}: ${Fmt.duration(d.$2)}'],
-            reference: settings.dailyGoalMinutes.toDouble(),
-            referenceLabel: l.statsGoal,
-            highlightLast: true,
-          ),
-        ],
-      ),
-    );
-
-    final year = card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            l.statsYearGoal('${DateTime.now().year}').toUpperCase(),
-            style: t.text.overline.copyWith(color: c.onSurfaceMuted),
-          ),
-          SizedBox(height: t.space.xs),
           Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
-              Text(Fmt.number(stats.finishedThisYear.length), style: t.text.numeric.copyWith(color: c.onSurface)),
+              Expanded(child: overline(title)),
               SizedBox(width: t.space.sm),
-              Text(l.statsOfTitles(settings.yearlyGoalBooks), style: t.text.body.copyWith(color: c.onSurfaceMuted)),
+              Text(total, style: t.text.label.copyWith(color: c.onSurface)),
             ],
           ),
           SizedBox(height: t.space.md),
-          ProgressLine(value: stats.finishedThisYear.length / math.max(1, settings.yearlyGoalBooks), height: 8),
-          if (stats.finishedThisYear.isNotEmpty) ...[
-            SizedBox(height: t.space.lg),
-            SizedBox(
-              height: 96,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: stats.finishedThisYear.length,
-                separatorBuilder: (_, _) => SizedBox(width: t.space.sm),
-                itemBuilder: (context, i) => Cover(book: stats.finishedThisYear[i].book, width: 64, height: 96),
-              ),
-            ),
-          ],
+          Expanded(child: chart),
         ],
       ),
     );
 
-    final monthly = card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(l.statsMonthly.toUpperCase(), style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
-          SizedBox(height: t.space.lg),
-          BarChart(
-            height: 130,
-            values: [for (final m in months) m.$2 / 3600],
-            labels: [for (final m in months) Fmt.month(m.$1).characters.first],
-            tooltips: [for (final m in months) '${Fmt.month(m.$1)}: ${Fmt.duration(m.$2)}'],
-            highlightIndex: DateTime.now().month - 1,
-          ),
-        ],
+    final week = chartTile(
+      title: l.statsLast7Days,
+      total: Fmt.duration(days.fold(0, (a, d) => a + d.$2)),
+      chart: BarChart(
+        values: [for (final d in days) d.$2 / 60],
+        labels: [for (final d in days) Fmt.weekday(d.$1)],
+        tooltips: [for (final d in days) '${Fmt.weekday(d.$1)}, ${Fmt.date(d.$1)}: ${Fmt.duration(d.$2)}'],
+        reference: settings.dailyGoalMinutes.toDouble(),
+        referenceLabel: l.statsGoal,
+        highlightLast: true,
       ),
     );
 
-    Widget tile(IconData icon, String value, String label) => card(
-      padding: EdgeInsets.all(t.space.lg),
+    final monthly = chartTile(
+      title: l.statsMonthly,
+      total: Fmt.duration(months.fold(0, (a, m) => a + m.$2)),
+      chart: BarChart(
+        values: [for (final m in months) m.$2 / 3600],
+        labels: [for (final m in months) Fmt.month(m.$1).characters.first],
+        tooltips: [for (final m in months) '${Fmt.month(m.$1)}: ${Fmt.duration(m.$2)}'],
+        highlightIndex: DateTime.now().month - 1,
+      ),
+    );
+
+    final finished = stats.finishedThisYear;
+    final year = _Tile(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 22, color: c.accent),
-          SizedBox(height: t.space.md),
+          overline(l.statsYearGoal('${DateTime.now().year}')),
+          SizedBox(height: t.space.sm),
+          Text(Fmt.number(finished.length), style: t.text.numeric.copyWith(color: c.onSurface)),
           Text(
-            value,
-            style: t.text.title.copyWith(color: c.onSurface),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          Text(
-            label,
+            l.statsOfTitles(settings.yearlyGoalBooks),
             style: t.text.caption.copyWith(color: c.onSurfaceMuted),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
+          SizedBox(height: t.space.md),
+          ProgressLine(value: finished.length / math.max(1, settings.yearlyGoalBooks), height: 8),
+          SizedBox(height: pad),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, box) {
+                if (finished.isEmpty) {
+                  return Align(
+                    alignment: Alignment.bottomLeft,
+                    child: Icon(LucideIcons.trophy, size: 40, color: c.onSurfaceMuted.withValues(alpha: 0.4)),
+                  );
+                }
+                final h = math.min(box.maxHeight, 120.0);
+                return Align(
+                  alignment: Alignment.bottomLeft,
+                  child: SizedBox(
+                    height: h,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: finished.length,
+                      separatorBuilder: (_, _) => SizedBox(width: t.space.sm),
+                      itemBuilder: (context, i) => Cover(book: finished[i].book, width: h * 2 / 3, height: h),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
         ],
       ),
     );
 
-    final tiles = GridView.count(
-      crossAxisCount: wide ? 3 : 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: t.space.md,
-      crossAxisSpacing: t.space.md,
-      childAspectRatio: 1.5,
-      children: [
-        tile(LucideIcons.clock, Fmt.duration(stats.totalSeconds), l.statsTotalTime),
-        tile(LucideIcons.bookCheck, Fmt.number(stats.finishedTotal), l.statsFinished),
-        tile(LucideIcons.files, Fmt.number(stats.pagesTurned), l.statsPagesTurned),
-        tile(LucideIcons.flame, l.commonDayCount(stats.longestStreak), l.statsLongestStreak),
-        tile(LucideIcons.timer, Fmt.duration(stats.avgPerDay30), l.statsDailyAverage),
-        tile(LucideIcons.bookOpen, Fmt.number(stats.sessionCount), l.statsSessions),
-      ],
+    Widget square(IconData icon, String value, String label) => _Tile(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 22, color: c.accent),
+          const Spacer(),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(value, style: t.text.headline.copyWith(color: c.onSurface), maxLines: 1),
+          ),
+          SizedBox(height: t.space.xxs),
+          Text(
+            label,
+            style: t.text.caption.copyWith(color: c.onSurfaceMuted),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
     );
+
+    final reading = items.where((i) => i.isStarted && !i.isFinished).length;
+    // Order matters: dense packing fills every gap in both four and two
+    // columns with exactly this sequence (see bento_grid_test.dart).
+    final tiles = [
+      BentoTile(span: TileSpan.wide, child: today),
+      BentoTile(span: TileSpan.wide, child: week),
+      BentoTile(span: TileSpan.tall, child: year),
+      BentoTile(span: TileSpan.wide, child: monthly),
+      BentoTile(
+        span: TileSpan.square,
+        child: square(LucideIcons.clock, Fmt.duration(stats.totalSeconds), l.statsTotalTime),
+      ),
+      BentoTile(
+        span: TileSpan.square,
+        child: square(LucideIcons.bookCheck, Fmt.number(stats.finishedTotal), l.statsFinished),
+      ),
+      BentoTile(
+        span: TileSpan.square,
+        child: square(LucideIcons.files, Fmt.number(stats.pagesTurned), l.statsPagesTurned),
+      ),
+      BentoTile(
+        span: TileSpan.square,
+        child: square(LucideIcons.flame, l.commonDayCount(stats.longestStreak), l.statsLongestStreak),
+      ),
+      BentoTile(
+        span: TileSpan.square,
+        child: square(LucideIcons.timer, Fmt.duration(stats.avgPerDay30), l.statsDailyAverage),
+      ),
+      BentoTile(
+        span: TileSpan.square,
+        child: square(LucideIcons.bookOpen, Fmt.number(stats.sessionCount), l.statsSessions),
+      ),
+      BentoTile(
+        span: TileSpan.square,
+        child: square(LucideIcons.libraryBig, Fmt.number(items.length), l.statsInLibrary),
+      ),
+      BentoTile(span: TileSpan.square, child: square(LucideIcons.bookMarked, Fmt.number(reading), l.statsReadingNow)),
+    ];
 
     return SafeArea(
       bottom: false,
       child: CustomScrollView(
         slivers: [
+          SliverToBoxAdapter(child: PageHeader(title: l.statsTitle)),
           SliverPadding(
             padding: EdgeInsets.fromLTRB(t.space.gutter, t.space.lg, t.space.gutter, navReserve(context)),
-            sliver: SliverList.list(
-              children: [
-                Text(l.statsTitle, style: t.text.display.copyWith(color: c.onCanvas)),
-                SizedBox(height: t.space.xl),
-                if (wide)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          children: [
-                            today,
-                            SizedBox(height: t.space.lg),
-                            year,
-                          ],
-                        ),
-                      ),
-                      SizedBox(width: t.space.lg),
-                      Expanded(
-                        child: Column(
-                          children: [
-                            week,
-                            SizedBox(height: t.space.lg),
-                            monthly,
-                          ],
-                        ),
-                      ),
-                    ],
-                  )
-                else ...[
-                  today,
-                  SizedBox(height: t.space.lg),
-                  week,
-                  SizedBox(height: t.space.lg),
-                  year,
-                  SizedBox(height: t.space.lg),
-                  monthly,
-                ],
-                SizedBox(height: t.space.lg),
-                tiles,
-              ],
+            sliver: SliverToBoxAdapter(
+              child: Align(
+                alignment: AlignmentDirectional.topStart,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: _maxGridWidth),
+                  child: LayoutBuilder(
+                    builder: (context, box) =>
+                        BentoGrid(columns: box.maxWidth >= _fourColumnsFrom ? 4 : 2, gap: t.space.md, tiles: tiles),
+                  ),
+                ),
+              ),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// A stats card: one surface with uniform padding that its content fills.
+class _Tile extends StatelessWidget {
+  const _Tile({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return DecoratedBox(
+      decoration: t.depth.decoration(color: t.colors.surface, radius: t.shape.cardRadius, level: 1),
+      child: Padding(padding: EdgeInsets.all(t.space.lg), child: child),
     );
   }
 }
@@ -339,7 +391,7 @@ class BarChart extends StatefulWidget {
     required this.values,
     required this.labels,
     required this.tooltips,
-    this.height = 140,
+    this.height,
     this.reference,
     this.referenceLabel,
     this.highlightLast = false,
@@ -349,7 +401,10 @@ class BarChart extends StatefulWidget {
   final List<double> values;
   final List<String> labels;
   final List<String> tooltips;
-  final double height;
+
+  /// Height of the plot area; without it the chart fills its parent's
+  /// height (which must be bounded), labels included.
+  final double? height;
   final double? reference;
   final String? referenceLabel;
   final bool highlightLast;
@@ -379,91 +434,94 @@ class _BarChartState extends State<BarChart> {
       child: LayoutBuilder(
         builder: (context, box) {
           final width = box.maxWidth;
-          return Column(
-            children: [
-              MouseRegion(
-                onHover: (e) => setState(() => _active = _hit(e.localPosition, width)),
-                onExit: (_) => setState(() => _active = null),
-                child: GestureDetector(
-                  onTapDown: (d) => setState(() => _active = _hit(d.localPosition, width)),
-                  onTapUp: (_) => Future.delayed(const Duration(seconds: 2), () {
-                    if (mounted) setState(() => _active = null);
-                  }),
-                  child: SizedBox(
-                    height: widget.height,
-                    width: width,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        TweenAnimationBuilder<double>(
-                          tween: Tween(begin: 0, end: 1),
-                          duration: m.slow,
-                          curve: m.enter,
-                          builder: (context, v, _) => CustomPaint(
-                            size: Size(width, widget.height),
-                            painter: _BarPainter(
-                              values: widget.values,
-                              progress: v,
-                              bar: c.accent,
-                              barMuted: c.accent.withValues(alpha: 0.55),
-                              highlight: highlight,
-                              active: _active,
-                              reference: widget.reference,
-                              referenceColor: c.onSurfaceMuted,
-                              gridColor: c.divider,
-                            ),
-                          ),
-                        ),
-                        if (widget.reference != null && widget.referenceLabel != null)
-                          Positioned(
-                            right: 0,
-                            top: _refY(widget.height) - 18,
-                            child: Text(
-                              widget.referenceLabel!,
-                              style: t.text.caption.copyWith(color: c.onSurfaceMuted),
-                            ),
-                          ),
-                        if (_active != null)
-                          Positioned(
-                            left: ((_active! + 0.5) * width / widget.values.length - 80).clamp(
-                              0.0,
-                              math.max(0.0, width - 160),
-                            ),
-                            top: -8,
-                            child: IgnorePointer(
-                              child: Container(
-                                width: 160,
-                                padding: EdgeInsets.symmetric(horizontal: t.space.sm, vertical: t.space.xs),
-                                decoration: BoxDecoration(color: c.onSurface, borderRadius: t.shape.controlRadius),
-                                child: Text(
-                                  widget.tooltips[_active!],
-                                  textAlign: TextAlign.center,
-                                  style: t.text.caption.copyWith(color: c.surface),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(height: t.space.xs),
-              Row(
-                children: [
-                  for (var i = 0; i < widget.labels.length; i++)
-                    Expanded(
-                      child: Text(
-                        widget.labels[i],
-                        textAlign: TextAlign.center,
-                        style: t.text.caption.copyWith(
-                          color: i == highlight ? c.onSurface : c.onSurfaceMuted,
-                          fontWeight: i == highlight ? FontWeight.w600 : null,
+          Widget plot(double h) => MouseRegion(
+            onHover: (e) => setState(() => _active = _hit(e.localPosition, width)),
+            onExit: (_) => setState(() => _active = null),
+            child: GestureDetector(
+              onTapDown: (d) => setState(() => _active = _hit(d.localPosition, width)),
+              onTapUp: (_) => Future.delayed(const Duration(seconds: 2), () {
+                if (mounted) setState(() => _active = null);
+              }),
+              child: SizedBox(
+                height: h,
+                width: width,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: 1),
+                      duration: m.slow,
+                      curve: m.enter,
+                      builder: (context, v, _) => CustomPaint(
+                        size: Size(width, h),
+                        painter: _BarPainter(
+                          values: widget.values,
+                          progress: v,
+                          bar: c.accent,
+                          barMuted: c.accent.withValues(alpha: 0.55),
+                          highlight: highlight,
+                          active: _active,
+                          reference: widget.reference,
+                          referenceColor: c.onSurfaceMuted,
+                          gridColor: c.divider,
                         ),
                       ),
                     ),
-                ],
+                    if (widget.reference != null && widget.referenceLabel != null)
+                      Positioned(
+                        right: 0,
+                        top: _refY(h) - 18,
+                        child: Text(widget.referenceLabel!, style: t.text.caption.copyWith(color: c.onSurfaceMuted)),
+                      ),
+                    if (_active != null)
+                      Positioned(
+                        left: ((_active! + 0.5) * width / widget.values.length - 80).clamp(
+                          0.0,
+                          math.max(0.0, width - 160),
+                        ),
+                        top: -8,
+                        child: IgnorePointer(
+                          child: Container(
+                            width: 160,
+                            padding: EdgeInsets.symmetric(horizontal: t.space.sm, vertical: t.space.xs),
+                            decoration: BoxDecoration(color: c.onSurface, borderRadius: t.shape.controlRadius),
+                            child: Text(
+                              widget.tooltips[_active!],
+                              textAlign: TextAlign.center,
+                              style: t.text.caption.copyWith(color: c.surface),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
+            ),
+          );
+          final labels = Row(
+            children: [
+              for (var i = 0; i < widget.labels.length; i++)
+                Expanded(
+                  child: Text(
+                    widget.labels[i],
+                    textAlign: TextAlign.center,
+                    style: t.text.caption.copyWith(
+                      color: i == highlight ? c.onSurface : c.onSurfaceMuted,
+                      fontWeight: i == highlight ? FontWeight.w600 : null,
+                    ),
+                  ),
+                ),
+            ],
+          );
+          final fixed = widget.height;
+          return Column(
+            children: [
+              if (fixed != null)
+                plot(fixed)
+              else
+                Expanded(child: LayoutBuilder(builder: (context, b) => plot(b.maxHeight))),
+              SizedBox(height: t.space.xs),
+              labels,
             ],
           );
         },

@@ -48,6 +48,9 @@ ReadrType buildType({
   double scale = 1,
   double uiTracking = 0,
 }) {
+  // Line heights below a font's natural height cut space from ascent and
+  // descent in proportion, which leaves glyphs sitting high in chips and
+  // buttons. Even distribution keeps them optically centred.
   TextStyle d(double size, {double? height}) => TextStyle(
     fontFamily: display,
     fontWeight: displayWeight,
@@ -55,9 +58,16 @@ ReadrType buildType({
     fontSize: size * scale,
     height: height ?? displayHeight,
     letterSpacing: displayTracking,
+    leadingDistribution: TextLeadingDistribution.even,
   );
-  TextStyle u(double size, FontWeight w, {double height = 1.3, double tracking = 0}) =>
-      TextStyle(fontFamily: ui, fontWeight: w, fontSize: size, height: height, letterSpacing: uiTracking + tracking);
+  TextStyle u(double size, FontWeight w, {double height = 1.3, double tracking = 0}) => TextStyle(
+    fontFamily: ui,
+    fontWeight: w,
+    fontSize: size,
+    height: height,
+    letterSpacing: uiTracking + tracking,
+    leadingDistribution: TextLeadingDistribution.even,
+  );
   return ReadrType(
     displayFamily: display,
     uiFamily: ui,

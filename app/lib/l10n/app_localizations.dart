@@ -2077,6 +2077,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Delete highlight'**
   String get annotDeleteHighlight;
+
+  /// Button under the library search field that opens the server full-text search.
+  ///
+  /// In en, this message translates to:
+  /// **'Search the full text for “{query}”'**
+  String librarySearchFullText(String query);
+
+  /// No description provided for @statsInLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Titles in library'**
+  String get statsInLibrary;
+
+  /// No description provided for @statsReadingNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading now'**
+  String get statsReadingNow;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
