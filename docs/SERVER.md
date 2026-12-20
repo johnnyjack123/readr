@@ -103,3 +103,9 @@ Any origin, the headers from §7, exposed `Content-Range`, `Content-Length`,
 `Content-Disposition`, `ETag`, `Accept-Ranges`. Preflights asking for Private Network
 Access get `Access-Control-Allow-Private-Network: true`, so the extension can reach a server
 on the LAN.
+
+## Known limitations
+
+- **No admin user management:** there is no API to list, disable or delete users. The first account is created while `ALLOW_REGISTRATION` is true or no user exists.
+- **Session tokens do not expire:** a device stays signed in until its session is revoked (*Profil › Geräte* in the app).
+- **Server-side fetch (SSRF):** `POST /api/articles` with only a URL makes the server fetch that URL, and its images, without blocking private address ranges. A signed-in user can therefore make the server request internal hosts. Restrict registration to trusted users, or put the server in a network segment without sensitive internal services.
