@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-20 · Design overhaul, Liquid Glass themes, English UI, Windows installers and RAM trimming shipped in v1.0.6_
+_Last updated: 2026-12-20 · v1.0.11: PDF scrolls under the glass reader bar, slimmer scrubber, stronger glass rim, arm64-only APK_
 
 ## Where we are
 
@@ -64,6 +64,10 @@ _Last updated: 2026-12-20 · Design overhaul, Liquid Glass themes, English UI, W
 - **Installers:** Inno Setup, per user, no admin. AppId `{B7A60C3B-80D2-4CD1-A3E6-78D61DE4D99B}`. Unsigned, so SmartScreen asks once.
 - **`READR_DATA_DIR`** overrides the library location. Native tests use it so they never touch the user's real `%APPDATA%\app.readr`.
 - **No local builds.** Builds run on GitHub Actions only; local format, analyze, test and gen-l10n are fine.
+- **PDF under the pinned bar.** On desktop the PDF viewer fills the window and `boundaryMargin.top` (the bar's height converted to PDF points at the fit-to-width zoom) keeps page 1 and page jumps below the bar, so the pages scroll underneath it and the glass has something to refract.
+- **Glass refresh order.** Deeper render objects paint first, so a backdrop that repaints in a glass refresh frame does so after the panes' snapshot. `RenderGlassBackdrop._paintedAt` and `RenderLiquidGlass._snappedAt` detect that and refresh once more. A diagnostic build (console log of frames, backdrop paints and snapshots) found this; a settle timer had not helped.
+- **Adaptive glass tint.** The flat middle of a pane takes more tint where the background contrasts with it, so labels stay legible over PDF text; the rim keeps a quarter-circle refraction profile.
+- **Android ships arm64-v8a only.** 32-bit ARM and x86_64 rows can be re-added to the matrix in `build.yml`.
 - Earlier decisions (annotation inks, highlight geometry per view, formatter width 120) still stand. See git history and `docs/DESIGN.md`.
 
 ## Open questions for the user
@@ -83,7 +87,8 @@ _Last updated: 2026-12-20 · Design overhaul, Liquid Glass themes, English UI, W
 ## Verification state
 
 - **Local, last run:** `dart format` 0 changed; `flutter analyze` no issues; `flutter test` 6 passed, 1 skipped.
-- **CI:** run for `5aefbf3` all green; release `v1.0.6` has all 10 assets. The run for `76b732a` was cancelled by the newer push.
+- **CI:** run 50691028261 (`7f004f7`) all 14 jobs green; release `v1.0.11`.
+- **Headless Chrome, v1.0.11 web build:** the PDF scrolls under the pinned top bar and the bar refracts it; the bottom bar shows the PDF right after opening (it showed a blank page before the refresh-order fix); the slim scrubber on mobile.
 - **Headless Chrome against a scratch server with the CI web builds (v1.0.3–v1.0.6):**
   - English UI.
   - Desktop 1280×800: side nav, Feed/Library/Stats/Profile headers, bento stats, the settings theme picker, and the PDF reader with the pinned bar and all annotation tools.
@@ -101,6 +106,11 @@ _Last updated: 2026-12-20 · Design overhaul, Liquid Glass themes, English UI, W
 ---
 
 ## Log
+
+### 2026-12-20 (4)
+- PDF pages scroll under the pinned reader bar; the scrubber is one slim row.
+- Liquid glass: stronger rim refraction, adaptive tint, refresh-order fix.
+- Android release builds only arm64-v8a.
 
 ### 2026-12-20 (3)
 - Design overhaul:
