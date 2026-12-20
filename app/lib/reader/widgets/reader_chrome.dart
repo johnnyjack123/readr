@@ -133,10 +133,11 @@ class ReaderChrome extends StatelessWidget {
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 720),
+                // Same height and shape as the top bar.
                 child: Glass(
-                  radius: t.shape.cardRadius,
-                  padding: EdgeInsets.fromLTRB(t.space.lg, t.space.sm, t.space.lg, t.space.sm),
-                  child: bottom,
+                  radius: t.shape.chipRadius,
+                  padding: EdgeInsets.fromLTRB(t.space.xs, t.space.xs, t.space.lg, t.space.xs),
+                  child: SizedBox(height: t.space.hitTarget, child: bottom),
                 ),
               ),
             ),
@@ -147,7 +148,8 @@ class ReaderChrome extends StatelessWidget {
   }
 }
 
-/// Progress scrubber with a page label; commits on release.
+/// Progress scrubber with the position next to it, in one row; commits on
+/// release.
 class ReaderScrubber extends StatefulWidget {
   const ReaderScrubber({super.key, required this.percent, required this.label, required this.onSeek, this.preview});
 
@@ -170,29 +172,47 @@ class _ReaderScrubberState extends State<ReaderScrubber> {
     final t = context.tokens;
     final c = t.colors;
     final v = _drag ?? widget.percent;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
+    final shown = _drag != null && widget.preview != null ? widget.preview!(_drag!) : widget.label;
+    final style = t.text.caption.copyWith(
+      color: c.onChromeMuted,
+      // Digits keep their width, so the label does not twitch while they change.
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    return Row(
       children: [
-        SliderTheme(
-          data: SliderTheme.of(context).copyWith(
-            activeTrackColor: c.onChrome,
-            inactiveTrackColor: c.onChrome.withValues(alpha: 0.2),
-            thumbColor: c.onChrome,
-            overlayColor: c.onChrome.withValues(alpha: 0.12),
-            trackHeight: 4,
-          ),
-          child: Slider(
-            value: v.clamp(0, 1),
-            onChanged: (x) => setState(() => _drag = x),
-            onChangeEnd: (x) {
-              setState(() => _drag = null);
-              widget.onSeek(x);
-            },
+        Expanded(
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              activeTrackColor: c.onChrome,
+              inactiveTrackColor: c.onChrome.withValues(alpha: 0.2),
+              thumbColor: c.onChrome,
+              overlayColor: c.onChrome.withValues(alpha: 0.12),
+              trackHeight: 4,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+              // The overlay doubles as the slider's touch target.
+              overlayShape: RoundSliderOverlayShape(overlayRadius: t.space.hitTarget / 2),
+            ),
+            child: Slider(
+              value: v.clamp(0, 1),
+              onChanged: (x) => setState(() => _drag = x),
+              onChangeEnd: (x) {
+                setState(() => _drag = null);
+                widget.onSeek(x);
+              },
+            ),
           ),
         ),
-        Text(
-          _drag != null && widget.preview != null ? widget.preview!(_drag!) : widget.label,
-          style: t.text.caption.copyWith(color: c.onChromeMuted),
+        // The resting label keeps its slot while the preview shows, so the
+        // slider does not change length under the finger.
+        Stack(
+          alignment: AlignmentDirectional.centerEnd,
+          children: [
+            Opacity(
+              opacity: shown == widget.label ? 1 : 0,
+              child: Text(widget.label, maxLines: 1, style: style),
+            ),
+            if (shown != widget.label) Text(shown, maxLines: 1, style: style),
+          ],
         ),
       ],
     );

@@ -159,7 +159,10 @@ two below. Tile content must fit cells from about 130 px to 260 px.
 
 **Reader chrome.** The reader bar shows on open and hides on the first page
 turn. On desktop it is pinned (`ReaderChrome.pinnedFor`) and the reader keeps
-`ReaderChrome.reserve` free above the page.
+`ReaderChrome.reserve` free above the page. Where the content scrolls (PDF,
+reflow in scroll mode), it starts below the bar and scrolls underneath it, so
+glass has something to refract. The bottom bar is one row (scrubber and
+position) with the same height and shape as the top bar.
 
 ## 5. Motion
 

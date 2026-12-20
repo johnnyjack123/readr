@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -80,6 +81,12 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
       a.points.isNotEmpty ? AnnotationPainter.rectsOf(a) : (_resolved[a.id] ?? const []);
 
   String get _prefKey => 'pdf.reflow';
+
+  static const _margin = 10.0;
+
+  /// Width of the page layout in PDF points, which the viewer fits to the
+  /// window when it opens.
+  late final double _layoutWidth = widget.document.pages.fold(0.0, (w, p) => math.max(w, p.width)) + 2 * _margin;
 
   int get _count => widget.document.pages.length;
 
@@ -481,31 +488,40 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     _annotations = ref.watch(annotationsProvider(widget.book.id)).value ?? const [];
     final tool = _tool;
 
-    Widget viewer = PdfViewer(
-      _ref,
-      controller: _ctrl,
-      params: PdfViewerParams(
-        backgroundColor: Color.lerp(paper, ink, 0.07)!,
-        margin: 10,
-        pageDropShadow: dark ? null : BoxShadow(color: c.shadow, blurRadius: 10, offset: const Offset(0, 3)),
-        // About six rendered pages at desktop size; pdfrx re-renders the
-        // rest on demand.
-        maxImageBytesCachedOnMemory: 24 * 1024 * 1024,
-        calculateInitialPageNumber: (_, _) => _page,
-        onPageChanged: (n) {
-          if (n != null) _pageChanged(n);
-        },
-        onGeneralTap: (context, controller, details) {
-          if (details.type != PdfViewerGeneralTapType.tap || _tool != null) return false;
-          return _onTap(details);
-        },
-        pageOverlaysBuilder: (context, rect, page) => _pageOverlay(context, rect, page, dark),
-        loadingBannerBuilder: (context, done, total) => Center(child: CircularProgressIndicator(color: c.accent)),
-      ),
-    );
-    if (dark) viewer = ColorFiltered(colorFilter: _smartInvert, child: viewer);
     final pinned = ReaderChrome.pinnedFor(context);
     final inset = pinned ? ReaderChrome.reserve(context) : 0.0;
+
+    // A pinned top bar keeps its height free above the pages, but the pages
+    // still scroll underneath it, so the glass has the page to refract. The
+    // margin is in PDF points, converted at the fit-to-width zoom the viewer
+    // opens with; page jumps keep it too.
+    Widget viewerFor(double width) {
+      Widget viewer = PdfViewer(
+        _ref,
+        controller: _ctrl,
+        params: PdfViewerParams(
+          backgroundColor: Color.lerp(paper, ink, 0.07)!,
+          margin: _margin,
+          boundaryMargin: inset > 0 && width > 0 ? EdgeInsets.only(top: inset * _layoutWidth / width) : null,
+          pageDropShadow: dark ? null : BoxShadow(color: c.shadow, blurRadius: 10, offset: const Offset(0, 3)),
+          // About six rendered pages at desktop size; pdfrx re-renders the
+          // rest on demand.
+          maxImageBytesCachedOnMemory: 24 * 1024 * 1024,
+          calculateInitialPageNumber: (_, _) => _page,
+          onPageChanged: (n) {
+            if (n != null) _pageChanged(n);
+          },
+          onGeneralTap: (context, controller, details) {
+            if (details.type != PdfViewerGeneralTapType.tap || _tool != null) return false;
+            return _onTap(details);
+          },
+          pageOverlaysBuilder: (context, rect, page) => _pageOverlay(context, rect, page, dark),
+          loadingBannerBuilder: (context, done, total) => Center(child: CircularProgressIndicator(color: c.accent)),
+        ),
+      );
+      if (dark) viewer = ColorFiltered(colorFilter: _smartInvert, child: viewer);
+      return viewer;
+    }
 
     return CallbackShortcuts(
       bindings: {
@@ -524,10 +540,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                   child: GlassBackdrop(
                     child: ColoredBox(
                       color: Color.lerp(paper, ink, 0.07)!,
-                      child: Padding(
-                        padding: EdgeInsets.only(top: inset),
-                        child: viewer,
-                      ),
+                      child: LayoutBuilder(builder: (context, box) => viewerFor(box.maxWidth)),
                     ),
                   ),
                 ),
@@ -535,7 +548,6 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                 // scrolling; the wheel still turns pages.
                 if (tool != null)
                   Positioned.fill(
-                    top: inset,
                     child: Listener(
                       behavior: HitTestBehavior.opaque,
                       onPointerDown: _pointerDown,
