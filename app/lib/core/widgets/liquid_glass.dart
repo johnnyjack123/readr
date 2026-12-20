@@ -230,9 +230,11 @@ class RenderLiquidGlass extends RenderProxyBox {
     required this._devicePixelRatio,
   });
 
-  /// Snapshot resolution relative to the screen: the frost hides the
-  /// difference and the texture is four times smaller.
-  static const _quality = 0.5;
+  /// Snapshot texels per logical pixel. Bilinear magnification of the
+  /// coarse snapshot adds to the frost, so text behind the glass turns into
+  /// soft texture instead of competing with the labels on it, and the
+  /// texture stays small.
+  static const _quality = 0.35;
 
   /// Direction towards the light (top left, like Apple's).
   static const _light = Offset(-0.6, -0.8);
@@ -345,7 +347,7 @@ class RenderLiquidGlass extends RenderProxyBox {
     final snapRect = inBackdrop.inflate(pad).intersect(Offset.zero & backdrop.size);
     if (snapRect.isEmpty || !scale.isFinite || scale <= 0) return false;
 
-    final ratio = (_devicePixelRatio * _quality).clamp(0.5, 2.0);
+    final ratio = (_devicePixelRatio * _quality).clamp(0.25, 1.0);
     final ui.Image image;
     try {
       image = layer.toImageSync(snapRect, pixelRatio: ratio);
