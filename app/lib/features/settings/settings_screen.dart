@@ -8,6 +8,7 @@ import '../../app/settings.dart';
 import '../../core/design/themes/registry.dart';
 import '../../core/design/tokens.dart';
 import '../../core/widgets/widgets.dart';
+import '../../l10n/l10n.dart';
 import 'theme_preview.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -20,6 +21,7 @@ class SettingsScreen extends ConsumerWidget {
     final s = ref.watch(settingsProvider);
     void set(AppSettings Function(AppSettings) f) => ref.read(settingsProvider.notifier).update(f);
     final darkThemes = readrThemes.where((x) => x.tokens.brightness == Brightness.dark).toList();
+    final l = context.l10n;
 
     return Scaffold(
       backgroundColor: c.canvasBottom,
@@ -34,11 +36,11 @@ class SettingsScreen extends ConsumerWidget {
                     children: [
                       IconBtn(
                         icon: LucideIcons.chevronLeft,
-                        label: 'Zurück',
+                        label: l.commonBack,
                         onTap: () => context.canPop() ? context.pop() : context.go('/'),
                       ),
                       SizedBox(width: t.space.xs),
-                      Text('Einstellungen', style: t.text.headline.copyWith(color: c.onCanvas)),
+                      Text(l.commonSettings, style: t.text.headline.copyWith(color: c.onCanvas)),
                     ],
                   ),
                 ),
@@ -53,7 +55,7 @@ class SettingsScreen extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           SettingsGroup(
-                            title: 'Theme',
+                            title: l.settingsTheme,
                             children: [
                               SizedBox(
                                 height: 258,
@@ -74,8 +76,8 @@ class SettingsScreen extends ConsumerWidget {
                               ),
                               SwitchTile(
                                 icon: LucideIcons.sunMoon,
-                                title: 'Automatisch dunkel',
-                                subtitle: 'Folgt dem Systemmodus',
+                                title: l.settingsAutoDark,
+                                subtitle: l.settingsAutoDarkHint,
                                 value: s.autoDark,
                                 onChanged: (v) => set((x) => x.copyWith(autoDark: v)),
                               ),
@@ -91,12 +93,13 @@ class SettingsScreen extends ConsumerWidget {
                                 ),
                               SettingsTile(
                                 icon: LucideIcons.palette,
-                                title: 'Kartenfarbe im Feed',
+                                title: l.settingsCardColor,
                                 wideTrailing: true,
                                 trailing: ChoicePills<CardColorMode>(
                                   options: CardColorMode.values,
                                   value: s.cardColor,
-                                  label: (m) => m == CardColorMode.theme ? 'Theme' : 'Cover',
+                                  label: (m) =>
+                                      m == CardColorMode.theme ? l.settingsCardColorTheme : l.settingsCardColorCover,
                                   onChanged: (v) => set((x) => x.copyWith(cardColor: v)),
                                 ),
                               ),
@@ -104,24 +107,25 @@ class SettingsScreen extends ConsumerWidget {
                           ),
                           SizedBox(height: t.space.xl),
                           SettingsGroup(
-                            title: 'Lesen',
-                            footer: 'Schrift, Größe und Papier stellst du direkt im Reader über „Aa“ ein.',
+                            title: l.settingsReading,
+                            footer: l.settingsReadingFooter,
                             children: [
                               SwitchTile(
                                 icon: LucideIcons.columns2,
-                                title: 'Mehrspaltige PDFs als Fließtext',
-                                subtitle: 'Auf schmalen Bildschirmen automatisch umbrechen',
+                                title: l.settingsPdfReflow,
+                                subtitle: l.settingsPdfReflowHint,
                                 value: s.pdfAutoReflow,
                                 onChanged: (v) => set((x) => x.copyWith(pdfAutoReflow: v)),
                               ),
                               SettingsTile(
                                 icon: LucideIcons.bookOpen,
-                                title: 'Lesemodus',
+                                title: l.settingsReaderMode,
                                 wideTrailing: true,
                                 trailing: ChoicePills<ReaderMode>(
                                   options: ReaderMode.values,
                                   value: s.readerMode,
-                                  label: (m) => m == ReaderMode.paged ? 'Blättern' : 'Scrollen',
+                                  label: (m) =>
+                                      m == ReaderMode.paged ? l.settingsReaderModePaged : l.settingsReaderModeScroll,
                                   onChanged: (v) => set((x) => x.copyWith(readerMode: v)),
                                 ),
                               ),
@@ -129,21 +133,21 @@ class SettingsScreen extends ConsumerWidget {
                           ),
                           SizedBox(height: t.space.xl),
                           SettingsGroup(
-                            title: 'Ziele',
+                            title: l.settingsGoals,
                             children: [
                               SliderTile(
                                 icon: LucideIcons.timer,
-                                title: 'Tägliches Leseziel',
+                                title: l.settingsDailyGoal,
                                 value: s.dailyGoalMinutes.toDouble(),
                                 min: 5,
                                 max: 120,
                                 divisions: 23,
-                                format: (v) => '${v.round()} Min',
+                                format: (v) => l.fmtMinutes(v.round()),
                                 onChanged: (v) => set((x) => x.copyWith(dailyGoalMinutes: v.round())),
                               ),
                               SliderTile(
                                 icon: LucideIcons.trophy,
-                                title: 'Titel pro Jahr',
+                                title: l.settingsYearlyGoal,
                                 value: s.yearlyGoalBooks.toDouble(),
                                 min: 1,
                                 max: 100,
@@ -155,24 +159,35 @@ class SettingsScreen extends ConsumerWidget {
                           ),
                           SizedBox(height: t.space.xl),
                           SettingsGroup(
-                            title: 'Allgemein',
+                            title: l.settingsGeneral,
                             children: [
+                              SettingsTile(
+                                icon: LucideIcons.languages,
+                                title: l.settingsLanguage,
+                                wideTrailing: true,
+                                trailing: ChoicePills<String>(
+                                  options: const [AppSettings.system, ...L10n.languages],
+                                  value: s.language,
+                                  label: (code) => L10n.languageNames[code] ?? l.settingsLanguageSystem,
+                                  onChanged: (v) => set((x) => x.copyWith(language: v)),
+                                ),
+                              ),
                               SwitchTile(
                                 icon: LucideIcons.vibrate,
-                                title: 'Haptisches Feedback',
+                                title: l.settingsHaptics,
                                 value: s.haptics,
                                 onChanged: (v) => set((x) => x.copyWith(haptics: v)),
                               ),
                               SettingsTile(
                                 icon: LucideIcons.swatchBook,
-                                title: 'Design-Galerie',
-                                subtitle: 'Alle Bausteine in allen Themes',
+                                title: l.settingsGallery,
+                                subtitle: l.settingsGalleryHint,
                                 trailing: Icon(LucideIcons.chevronRight, color: c.onSurfaceMuted),
                                 onTap: () => context.push('/settings/gallery'),
                               ),
                               SettingsTile(
                                 icon: LucideIcons.scrollText,
-                                title: 'Lizenzen',
+                                title: l.settingsLicenses,
                                 trailing: Icon(LucideIcons.chevronRight, color: c.onSurfaceMuted),
                                 onTap: () => showLicensePage(context: context, applicationName: 'readr'),
                               ),

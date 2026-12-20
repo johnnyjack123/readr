@@ -11,6 +11,7 @@ import '../../core/design/tokens.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models/models.dart';
 import '../../data/sync/api.dart';
+import '../../l10n/l10n.dart';
 import '../common/cover.dart';
 
 /// Searches titles, authors and descriptions locally and – when connected –
@@ -69,6 +70,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final c = t.colors;
     final items = ref.watch(libraryProvider).value ?? const <LibraryItem>[];
     final signedIn = ref.watch(syncProvider.select((s) => s.signedIn));
+    final l = context.l10n;
     final q = _query.toLowerCase();
     final byId = {for (final i in items) i.book.id: i};
     final titleHits = q.isEmpty
@@ -103,7 +105,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   children: [
                     IconBtn(
                       icon: LucideIcons.chevronLeft,
-                      label: 'Zurück',
+                      label: l.commonBack,
                       onTap: () => context.canPop() ? context.pop() : context.go('/'),
                     ),
                     SizedBox(width: t.space.xs),
@@ -118,7 +120,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             onChanged: _changed,
                             textInputAction: TextInputAction.search,
                             decoration: InputDecoration(
-                              hintText: signedIn ? 'Titel, Autor*in oder Textstelle' : 'Titel oder Autor*in',
+                              hintText: signedIn ? l.searchHintFullText : l.searchHint,
                               prefixIcon: Icon(LucideIcons.search, color: c.onSurfaceMuted),
                               suffixIcon: _loading
                                   ? Padding(
@@ -141,31 +143,26 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 child: q.isEmpty
                     ? EmptyState(
                         icon: LucideIcons.search,
-                        title: 'Suchen',
-                        message: signedIn
-                            ? 'Findet Titel und – über deinen Server – auch Textstellen in allen Büchern und gescannten PDFs.'
-                            : 'Findet Titel und Autor*innen. Mit einem verbundenen Server auch Textstellen im Volltext.',
+                        title: l.commonSearch,
+                        message: signedIn ? l.searchIntroFullText : l.searchIntro,
                       )
                     : ListView(
                         padding: EdgeInsets.symmetric(horizontal: t.space.gutter, vertical: t.space.sm),
                         children: [
-                          if (titleHits.isNotEmpty) header('Titel'),
+                          if (titleHits.isNotEmpty) header(l.searchTitles),
                           for (final i in titleHits) _TitleRow(item: i),
-                          if (textHits.isNotEmpty) header('Im Text'),
+                          if (textHits.isNotEmpty) header(l.searchInText),
                           for (final h in textHits) _TextHitRow(hit: h, item: byId[h.bookId]!),
                           if (_offline)
                             Padding(
                               padding: EdgeInsets.only(top: t.space.xl),
-                              child: Text(
-                                'Volltextsuche gerade nicht erreichbar.',
-                                style: t.text.caption.copyWith(color: c.onCanvasMuted),
-                              ),
+                              child: Text(l.searchOffline, style: t.text.caption.copyWith(color: c.onCanvasMuted)),
                             ),
                           if (titleHits.isEmpty && textHits.isEmpty && !_loading)
                             Padding(
                               padding: EdgeInsets.only(top: t.space.xxl),
                               child: Text(
-                                'Keine Treffer',
+                                l.commonNoResults,
                                 textAlign: TextAlign.center,
                                 style: t.text.body.copyWith(color: c.onCanvasMuted),
                               ),
@@ -253,16 +250,17 @@ class _TextHitRow extends StatelessWidget {
     final t = context.tokens;
     final c = t.colors;
     final b = item.book;
+    final l = context.l10n;
     final where = hit.page != null
-        ? 'Seite ${hit.page}'
-        : (hit.section != null && b.format != BookFormat.txt ? 'Abschnitt ${hit.section! + 1}' : null);
+        ? l.commonPage(hit.page!)
+        : (hit.section != null && b.format != BookFormat.txt ? l.searchSection(hit.section! + 1) : null);
     return Pressable(
       onTap: () {
         final loc = hit.page != null ? Locator(page: hit.page) : Locator(section: hit.section ?? 0, offset: 0);
         context.push('/read/${b.id}', extra: loc);
       },
       radius: t.shape.cardRadius,
-      semanticLabel: '${b.title}, ${where ?? ''}',
+      semanticLabel: [b.title, ?where].join(', '),
       child: Container(
         margin: EdgeInsets.only(bottom: t.space.sm),
         padding: EdgeInsets.all(t.space.lg),

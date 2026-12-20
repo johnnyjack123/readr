@@ -7,8 +7,8 @@ import 'motion_presets.dart';
 /// Calm editorial theme: cream paper, hairlines, Instrument Serif, terracotta.
 final paperTheme = ReadrThemeSpec(
   id: 'paper',
-  name: 'Papier',
-  tagline: 'Creme & Terrakotta – ruhig wie ein Feuilleton',
+  name: 'Paper',
+  tagline: 'Cream & terracotta – calm as a culture page',
   tokens: ReadrTokens(
     id: 'paper',
     brightness: Brightness.light,

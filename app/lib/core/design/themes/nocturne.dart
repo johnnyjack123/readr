@@ -8,7 +8,7 @@ import 'motion_presets.dart';
 final nocturneTheme = ReadrThemeSpec(
   id: 'nocturne',
   name: 'Nocturne',
-  tagline: 'Tintenblau & Aprikose – für die Nacht',
+  tagline: 'Ink blue & apricot – for the night',
   tokens: ReadrTokens(
     id: 'nocturne',
     brightness: Brightness.dark,

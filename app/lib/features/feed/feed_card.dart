@@ -11,6 +11,7 @@ import '../../core/design/tokens.dart';
 import '../../core/util/format.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models/models.dart';
+import '../../l10n/l10n.dart';
 import '../common/cover.dart';
 
 /// Feed card from the mockup. [expansion] morphs it between the compact
@@ -35,26 +36,26 @@ class FeedCard extends ConsumerWidget {
   final VoidCallback onOpen;
   final VoidCallback onDetails;
 
-  List<String> _meta(LibraryItem i) {
+  List<String> _meta(AppLocalizations l, LibraryItem i) {
     final b = i.book;
     final lines = <String>[];
     if (b.format == BookFormat.article) {
-      if (b.siteName != null) lines.add('Quelle: ${b.siteName}');
-      if (b.author != null) lines.add('Autor*in: ${b.author}');
-      lines.add('Gespeichert: ${Fmt.dateMs(b.addedAt)}');
+      if (b.siteName != null) lines.add(l.feedCardSource(b.siteName!));
+      if (b.author != null) lines.add(l.feedCardAuthor(b.author!));
+      lines.add(l.feedCardSavedOn(Fmt.dateMs(b.addedAt)));
     } else {
-      lines.add('Autor*in: ${b.author ?? 'unbekannt'}');
+      lines.add(b.author == null ? l.feedCardAuthorUnknown : l.feedCardAuthor(b.author!));
       final pub = Fmt.published(b.publishedDate);
-      if (pub != null) lines.add('Erscheinungsdatum: $pub');
+      if (pub != null) lines.add(l.feedCardPublished(pub));
       if (b.pageCount != null) {
-        lines.add('Seiten: ${b.format.isFixedLayout ? '' : 'ca. '}${b.pageCount}');
+        lines.add(b.format.isFixedLayout ? l.feedCardPages(b.pageCount!) : l.feedCardPagesApprox(b.pageCount!));
       }
     }
-    lines.add(i.isFinished ? 'Fortschritt: gelesen ✓' : 'Fortschritt: ${Fmt.percent(i.percent)}');
+    lines.add(i.isFinished ? l.feedCardFinished : l.feedCardProgress(Fmt.percent(i.percent)));
     if (i.readingSeconds > 0) {
-      lines.add('Lesezeit: ${Fmt.duration(i.readingSeconds)}');
+      lines.add(l.feedCardReadingTime(Fmt.duration(i.readingSeconds)));
     } else if (b.estimatedMinutes != null) {
-      lines.add('Lesedauer: ca. ${Fmt.minutes(b.estimatedMinutes!)}');
+      lines.add(l.feedCardEstimate(Fmt.minutes(b.estimatedMinutes!)));
     }
     return lines;
   }
@@ -94,7 +95,8 @@ class FeedCard extends ConsumerWidget {
     tp.dispose();
     final compactH = titleH + 2 * pad;
     final height = lerpDouble(compactH, slotHeight, e)!;
-    final metaLines = _meta(item);
+    final l = context.l10n;
+    final metaLines = _meta(l, item);
 
     // Height follows the scroll position directly, so no implicit animation.
     final card = Container(
@@ -151,7 +153,7 @@ class FeedCard extends ConsumerWidget {
                         children: [
                           IconBtn(
                             icon: book.favorite ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
-                            label: book.favorite ? 'Nicht mehr merken' : 'Merken',
+                            label: book.favorite ? l.bookUnsave : l.bookSave,
                             color: c.onCard,
                             active: book.favorite,
                             activeColor: c.onCard,
@@ -160,14 +162,14 @@ class FeedCard extends ConsumerWidget {
                           ),
                           IconBtn(
                             icon: item.isLocal ? LucideIcons.circleCheck : LucideIcons.circleArrowDown,
-                            label: item.isLocal ? 'Offline verfügbar' : 'Herunterladen',
+                            label: item.isLocal ? l.feedCardOffline : l.feedCardDownload,
                             color: c.onCard,
                             size: 28,
                             onTap: item.isLocal || !ref.read(syncProvider).signedIn
                                 ? onDetails
                                 : () {
                                     ref.read(syncProvider.notifier).setPinned(book.id, true);
-                                    toast(context, '„${book.title}“ wird heruntergeladen');
+                                    toast(context, l.feedCardDownloading(book.title));
                                   },
                           ),
                         ],
@@ -186,7 +188,9 @@ class FeedCard extends ConsumerWidget {
       onTap: onOpen,
       onLongPress: onDetails,
       radius: t.shape.cardRadius,
-      semanticLabel: '${book.title}${book.author != null ? ' von ${book.author}' : ''}, öffnen',
+      semanticLabel: book.author == null
+          ? l.feedCardOpen(book.title)
+          : l.feedCardOpenByAuthor(book.title, book.author!),
       pressedScale: 0.985,
       child: FractionallySizedBox(widthFactor: lerpDouble(0.8, 1, e), child: card),
     );

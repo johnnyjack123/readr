@@ -1,0 +1,1058 @@
+{
+  "@@locale": "en",
+  "commonCancel": "Cancel",
+  "commonOk": "OK",
+  "commonBack": "Back",
+  "@commonBack": {
+    "description": "Tooltip of every back button."
+  },
+  "commonDelete": "Delete",
+  "commonDone": "Done",
+  "commonRetry": "Try again",
+  "commonCopied": "Copied",
+  "@commonCopied": {
+    "description": "Toast after copying text to the clipboard."
+  },
+  "commonCreate": "Create",
+  "commonAdd": "Add",
+  "commonDetails": "Details",
+  "commonSettings": "Settings",
+  "commonSearch": "Search",
+  "commonNoResults": "No results",
+  "commonAll": "All",
+  "@commonAll": {
+    "description": "Filter or tab showing every title."
+  },
+  "commonArticles": "Articles",
+  "@commonArticles": {
+    "description": "Filter or tab for saved web articles."
+  },
+  "commonSaved": "Saved",
+  "@commonSaved": {
+    "description": "Filter or tab for titles the user marked to remember."
+  },
+  "commonQuoted": "“{text}”",
+  "@commonQuoted": {
+    "description": "Wraps a quote from a book in the language's quotation marks.",
+    "placeholders": {
+      "text": {
+        "type": "String",
+        "description": "The quoted text."
+      }
+    }
+  },
+  "commonPage": "Page {page}",
+  "@commonPage": {
+    "placeholders": {
+      "page": {
+        "type": "int",
+        "description": "Page number."
+      }
+    }
+  },
+  "commonPageOf": "Page {page} of {total}",
+  "@commonPageOf": {
+    "placeholders": {
+      "page": {
+        "type": "int",
+        "description": "Current page number."
+      },
+      "total": {
+        "type": "int",
+        "description": "Number of pages."
+      }
+    }
+  },
+  "commonTitleCount": "{count, plural, =1{1 title} other{{count} titles}}",
+  "@commonTitleCount": {
+    "description": "Number of books or documents.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Number of titles."
+      }
+    }
+  },
+  "commonDayCount": "{count, plural, =1{1 day} other{{count} days}}",
+  "@commonDayCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Number of days."
+      }
+    }
+  },
+  "fmtDatePattern": "MMM d, y",
+  "@fmtDatePattern": {
+    "description": "Date pattern for package:intl DateFormat (not shown literally). en: \"Jan 5, 2026\", de: \"05.01.2026\"."
+  },
+  "fmtMinutes": "{minutes} min",
+  "@fmtMinutes": {
+    "description": "Short duration.",
+    "placeholders": {
+      "minutes": {
+        "type": "int",
+        "description": "Minutes."
+      }
+    }
+  },
+  "fmtUnderAMinute": "< 1 min",
+  "@fmtUnderAMinute": {
+    "description": "Duration shorter than a minute."
+  },
+  "fmtHours": "{hours} h",
+  "@fmtHours": {
+    "description": "Short duration in whole hours.",
+    "placeholders": {
+      "hours": {
+        "type": "int",
+        "description": "Hours."
+      }
+    }
+  },
+  "fmtHoursMinutes": "{hours} h {minutes} min",
+  "@fmtHoursMinutes": {
+    "description": "Short duration.",
+    "placeholders": {
+      "hours": {
+        "type": "int",
+        "description": "Hours."
+      },
+      "minutes": {
+        "type": "int",
+        "description": "Remaining minutes."
+      }
+    }
+  },
+  "fmtJustNow": "just now",
+  "@fmtJustNow": {
+    "description": "Relative time, used after words like \"Synced\"."
+  },
+  "fmtMinutesAgo": "{minutes} min ago",
+  "@fmtMinutesAgo": {
+    "description": "Relative time.",
+    "placeholders": {
+      "minutes": {
+        "type": "int",
+        "description": "Minutes."
+      }
+    }
+  },
+  "fmtHoursAgo": "{hours} h ago",
+  "@fmtHoursAgo": {
+    "description": "Relative time.",
+    "placeholders": {
+      "hours": {
+        "type": "int",
+        "description": "Hours."
+      }
+    }
+  },
+  "fmtYesterday": "yesterday",
+  "@fmtYesterday": {
+    "description": "Relative time."
+  },
+  "fmtDaysAgo": "{days, plural, =1{1 day ago} other{{days} days ago}}",
+  "@fmtDaysAgo": {
+    "description": "Relative time.",
+    "placeholders": {
+      "days": {
+        "type": "int",
+        "description": "Days."
+      }
+    }
+  },
+  "fmtOnDate": "on {date}",
+  "@fmtOnDate": {
+    "description": "Relative time for older dates.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "description": "Formatted date."
+      }
+    }
+  },
+  "bookUntitled": "Untitled",
+  "@bookUntitled": {
+    "description": "Fallback for a book without a title."
+  },
+  "collectionUnnamed": "Collection",
+  "@collectionUnnamed": {
+    "description": "Fallback for a collection without a name."
+  },
+  "progressOtherDevice": "another device",
+  "@progressOtherDevice": {
+    "description": "Fallback name of a device that synced reading progress."
+  },
+  "formatArticle": "Article",
+  "@formatArticle": {
+    "description": "Format label of a saved web article."
+  },
+  "formatText": "Text",
+  "@formatText": {
+    "description": "Format label of a plain text file."
+  },
+  "formatComic": "Comic",
+  "@formatComic": {
+    "description": "Format label of CBZ/CBR files."
+  },
+  "navFeed": "Feed",
+  "@navFeed": {
+    "description": "Bottom navigation; keep short."
+  },
+  "navLibrary": "Library",
+  "@navLibrary": {
+    "description": "Bottom navigation; keep short."
+  },
+  "navStats": "Stats",
+  "@navStats": {
+    "description": "Bottom navigation; keep short."
+  },
+  "navProfile": "Profile",
+  "@navProfile": {
+    "description": "Bottom navigation; keep short."
+  },
+  "importTitle": "Add books & documents",
+  "@importTitle": {
+    "description": "Tooltip of the add button and title of the file picker."
+  },
+  "importProgress": "Importing {current} of {total}…",
+  "@importProgress": {
+    "placeholders": {
+      "current": {
+        "type": "int",
+        "description": "Number of the file being imported."
+      },
+      "total": {
+        "type": "int",
+        "description": "Number of picked files."
+      }
+    }
+  },
+  "importAdded": "{count, plural, =1{1 title added} other{{count} titles added}}",
+  "@importAdded": {
+    "description": "Part of the import summary.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Number of new titles."
+      }
+    }
+  },
+  "importDuplicates": "{count, plural, =1{1 already in your library} other{{count} already in your library}}",
+  "@importDuplicates": {
+    "description": "Part of the import summary.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Number of files that were already imported."
+      }
+    }
+  },
+  "importFailed": "{count, plural, =1{1 failed} other{{count} failed}}",
+  "@importFailed": {
+    "description": "Part of the import summary.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Number of files that could not be read."
+      }
+    }
+  },
+  "feedTabReading": "Continue reading",
+  "@feedTabReading": {
+    "description": "Feed tab with started, unfinished titles."
+  },
+  "feedEmptyTitle": "Your shelf is empty",
+  "feedEmptyMessage": "Add PDFs, EPUBs, comics or text files, or save articles with the browser extension.",
+  "feedEmptyAction": "Add files",
+  "feedCollectionEmptyTitle": "Nothing here yet",
+  "feedCollectionEmptyMessage": "Add titles to this collection. Long-press a book to open its details.",
+  "feedCardSource": "Source: {site}",
+  "@feedCardSource": {
+    "placeholders": {
+      "site": {
+        "type": "String",
+        "description": "Website name."
+      }
+    }
+  },
+  "feedCardAuthor": "Author: {author}",
+  "@feedCardAuthor": {
+    "placeholders": {
+      "author": {
+        "type": "String",
+        "description": "Author name."
+      }
+    }
+  },
+  "feedCardAuthorUnknown": "Author: unknown",
+  "feedCardSavedOn": "Saved: {date}",
+  "@feedCardSavedOn": {
+    "description": "When an article was saved.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "description": "Formatted date."
+      }
+    }
+  },
+  "feedCardPublished": "Published: {date}",
+  "@feedCardPublished": {
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "description": "Formatted date."
+      }
+    }
+  },
+  "feedCardPages": "Pages: {count}",
+  "@feedCardPages": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Page count."
+      }
+    }
+  },
+  "feedCardPagesApprox": "Pages: about {count}",
+  "@feedCardPagesApprox": {
+    "description": "Estimated page count of reflowable text.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Estimated page count."
+      }
+    }
+  },
+  "feedCardProgress": "Progress: {percent}",
+  "@feedCardProgress": {
+    "placeholders": {
+      "percent": {
+        "type": "String",
+        "description": "Formatted percentage."
+      }
+    }
+  },
+  "feedCardFinished": "Progress: finished ✓",
+  "feedCardReadingTime": "Reading time: {duration}",
+  "@feedCardReadingTime": {
+    "description": "Time already spent reading.",
+    "placeholders": {
+      "duration": {
+        "type": "String",
+        "description": "Formatted duration."
+      }
+    }
+  },
+  "feedCardEstimate": "Length: about {duration}",
+  "@feedCardEstimate": {
+    "description": "Estimated time to read.",
+    "placeholders": {
+      "duration": {
+        "type": "String",
+        "description": "Formatted duration."
+      }
+    }
+  },
+  "feedCardOffline": "Available offline",
+  "feedCardDownload": "Download",
+  "feedCardDownloading": "Downloading “{title}”",
+  "@feedCardDownloading": {
+    "placeholders": {
+      "title": {
+        "type": "String",
+        "description": "Book title."
+      }
+    }
+  },
+  "feedCardOpen": "Open {title}",
+  "@feedCardOpen": {
+    "description": "Screen reader label of a feed card.",
+    "placeholders": {
+      "title": {
+        "type": "String",
+        "description": "Book title."
+      }
+    }
+  },
+  "feedCardOpenByAuthor": "Open {title} by {author}",
+  "@feedCardOpenByAuthor": {
+    "description": "Screen reader label of a feed card.",
+    "placeholders": {
+      "title": {
+        "type": "String",
+        "description": "Book title."
+      },
+      "author": {
+        "type": "String",
+        "description": "Author name."
+      }
+    }
+  },
+  "libraryTitle": "Library",
+  "libraryFilterReading": "Reading",
+  "@libraryFilterReading": {
+    "description": "Filter: started, unfinished titles."
+  },
+  "libraryFilterUnread": "Unread",
+  "libraryFilterFinished": "Finished",
+  "libraryFilterEbooks": "E-books",
+  "libraryFilterComics": "Comics",
+  "libraryFilterText": "Text",
+  "@libraryFilterText": {
+    "description": "Filter for plain text and Markdown files."
+  },
+  "libraryManageCollections": "Manage collections",
+  "librarySort": "Sort",
+  "librarySortRecent": "Recently read",
+  "librarySortAdded": "Recently added",
+  "librarySortTitle": "Title",
+  "librarySortAuthor": "Author",
+  "libraryListView": "List view",
+  "libraryGridView": "Grid view",
+  "librarySearchHint": "Search titles or authors",
+  "libraryEmptyTitle": "No titles yet",
+  "libraryEmptyMessage": "Tap + to add files.",
+  "librarySuggestion": "{count, plural, =1{Create a “{name}” collection with 1 title?} other{Create a “{name}” collection with {count} titles?}}",
+  "@librarySuggestion": {
+    "description": "Suggests a collection built from book subjects.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Number of matching titles."
+      },
+      "name": {
+        "type": "String",
+        "description": "Suggested collection name."
+      }
+    }
+  },
+  "libraryCollectionCreated": "Collection “{name}” created",
+  "@libraryCollectionCreated": {
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "Collection name."
+      }
+    }
+  },
+  "collectionsTitle": "Collections",
+  "collectionsHint": "Collections show up as tabs in the feed.",
+  "collectionsRename": "Rename",
+  "collectionsDeleteTitle": "Delete collection?",
+  "collectionsDeleteMessage": "The titles stay in your library.",
+  "collectionsNew": "New collection",
+  "collectionsNewHint": "e.g. Fantasy",
+  "@collectionsNewHint": {
+    "description": "Example name in the new collection field."
+  },
+  "bookContinue": "Continue reading",
+  "@bookContinue": {
+    "description": "Button for a started title."
+  },
+  "bookRead": "Read",
+  "@bookRead": {
+    "description": "Button for a title that was not started yet."
+  },
+  "bookSave": "Save",
+  "@bookSave": {
+    "description": "Marks a title to remember it (bookmark icon)."
+  },
+  "bookUnsave": "Remove from saved",
+  "bookAheadElsewhere": "On “{device}” you're at {percent} ({time}).",
+  "@bookAheadElsewhere": {
+    "description": "Progress on another device.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "description": "Device name."
+      },
+      "percent": {
+        "type": "String",
+        "description": "Formatted percentage."
+      },
+      "time": {
+        "type": "String",
+        "description": "Relative time, e.g. \"5 min ago\"."
+      }
+    }
+  },
+  "bookStatProgress": "Progress",
+  "bookStatPages": "Pages",
+  "bookStatPagesApprox": "Pages (approx.)",
+  "bookStatReadingTime": "Reading time",
+  "bookMarkFinished": "Mark as finished",
+  "bookMarkUnread": "Mark as unread",
+  "bookFile": "File",
+  "bookRemove": "Remove from library",
+  "bookRemoveTitle": "Remove from library?",
+  "bookRemoveMessage": "“{title}” will be removed from the library on all your devices.",
+  "@bookRemoveMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String",
+        "description": "Book title."
+      }
+    }
+  },
+  "bookRemoveAction": "Remove",
+  "statsTitle": "Stats",
+  "statsMinutesUnit": "min",
+  "@statsMinutesUnit": {
+    "description": "Unit below the minutes read today."
+  },
+  "statsToday": "Today",
+  "statsGoalReached": "Daily goal reached!",
+  "statsGoalRemaining": "{duration} left to reach your daily goal",
+  "@statsGoalRemaining": {
+    "placeholders": {
+      "duration": {
+        "type": "String",
+        "description": "Formatted remaining duration."
+      }
+    }
+  },
+  "statsStreak": "{count, plural, =1{1 day in a row} other{{count} days in a row}}",
+  "@statsStreak": {
+    "description": "Current reading streak.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Days in a row the goal was met."
+      }
+    }
+  },
+  "statsLast7Days": "Last 7 days",
+  "statsGoal": "Goal",
+  "@statsGoal": {
+    "description": "Label of the daily goal line in the chart."
+  },
+  "statsYearGoal": "{year} goal",
+  "@statsYearGoal": {
+    "placeholders": {
+      "year": {
+        "type": "String",
+        "description": "Current year."
+      }
+    }
+  },
+  "statsOfTitles": "{count, plural, =1{of 1 title} other{of {count} titles}}",
+  "@statsOfTitles": {
+    "description": "Follows the number of finished titles.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Yearly goal in titles."
+      }
+    }
+  },
+  "statsMonthly": "Reading time per month",
+  "statsTotalTime": "Total reading time",
+  "statsFinished": "Titles finished",
+  "statsPagesTurned": "Pages turned",
+  "statsLongestStreak": "Longest streak",
+  "statsDailyAverage": "Daily average (30 days)",
+  "statsSessions": "Reading sessions",
+  "searchHint": "Titles or authors",
+  "searchHintFullText": "Titles, authors or passages",
+  "@searchHintFullText": {
+    "description": "Search hint when a server provides full-text search."
+  },
+  "searchIntro": "Finds titles and authors. With a connected server, also passages in the full text.",
+  "searchIntroFullText": "Finds titles and, through your server, passages in all your books and scanned PDFs.",
+  "searchTitles": "Titles",
+  "@searchTitles": {
+    "description": "Section header for title matches."
+  },
+  "searchInText": "In the text",
+  "@searchInText": {
+    "description": "Section header for full-text matches."
+  },
+  "searchOffline": "Full-text search is unavailable right now.",
+  "searchSection": "Section {number}",
+  "@searchSection": {
+    "description": "Location of a full-text match.",
+    "placeholders": {
+      "number": {
+        "type": "int",
+        "description": "Section number, starting at 1."
+      }
+    }
+  },
+  "profileTitle": "Profile",
+  "profileLocalOnly": "Only on this device",
+  "@profileLocalOnly": {
+    "description": "Sync status when signed out."
+  },
+  "profileSyncing": "Syncing…",
+  "profileOffline": "Offline – changes will sync later",
+  "profileSyncFailed": "Sync failed",
+  "profileReady": "Ready",
+  "@profileReady": {
+    "description": "Sync status before the first sync."
+  },
+  "profileSynced": "Synced {time}",
+  "@profileSynced": {
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "description": "Relative time, e.g. \"5 min ago\"."
+      }
+    }
+  },
+  "profileSyncGroup": "Sync",
+  "profileSyncFooter": "Everything works offline too. Changes sync as soon as the server is reachable.",
+  "profileSyncFooterSignedOut": "Connect to your readr server to have your books, progress and highlights on all your devices.",
+  "profileNotConnected": "Not connected",
+  "profileSyncNow": "Sync now",
+  "profileConnect": "Connect to server",
+  "profileDevices": "Devices",
+  "profileDevicesSubtitle": "Manage signed-in devices",
+  "profileSaveWebPage": "Save web page",
+  "profileSaveWebPageSubtitle": "Add an article from a link",
+  "profileChangePassword": "Change password",
+  "profileManageUsers": "Manage users",
+  "profileManageUsersSubtitle": "Accounts on this server",
+  "profileSignOut": "Sign out",
+  "profileSignOutTitle": "Sign out?",
+  "profileSignOutMessage": "Your library stays on this device. Changes will no longer sync.",
+  "profileStorage": "Storage",
+  "profileStorageLocal": "{total, plural, =1{{local} of 1 title on this device} other{{local} of {total} titles on this device}}",
+  "@profileStorageLocal": {
+    "placeholders": {
+      "total": {
+        "type": "int",
+        "description": "Number of titles in the library."
+      },
+      "local": {
+        "type": "int",
+        "description": "Titles stored on this device."
+      }
+    }
+  },
+  "profileDownloadAll": "Keep all titles offline",
+  "profileDownloadAllSubtitle": "Otherwise only saved and opened titles",
+  "profileThisDevice": "This device",
+  "profileDeviceId": "Device ID {id}",
+  "@profileDeviceId": {
+    "placeholders": {
+      "id": {
+        "type": "String",
+        "description": "Random device identifier."
+      }
+    }
+  },
+  "syncSessionExpired": "Your sign-in has expired. Please sign in again.",
+  "syncSessionRevoked": "This device was signed out. Please sign in again.",
+  "syncSessionInvalid": "This sign-in is no longer valid. Please sign in again.",
+  "syncUploading": "Uploading ({current}/{total}): {title}",
+  "@syncUploading": {
+    "placeholders": {
+      "current": {
+        "type": "int",
+        "description": "Number of the file being uploaded."
+      },
+      "total": {
+        "type": "int",
+        "description": "Number of files to upload."
+      },
+      "title": {
+        "type": "String",
+        "description": "Book title."
+      }
+    }
+  },
+  "syncConverting": "Converting: {title}",
+  "@syncConverting": {
+    "description": "Server converts MOBI/AZW3/CBR files.",
+    "placeholders": {
+      "title": {
+        "type": "String",
+        "description": "Book title."
+      }
+    }
+  },
+  "syncDownloading": "Downloading: {title}",
+  "@syncDownloading": {
+    "placeholders": {
+      "title": {
+        "type": "String",
+        "description": "Book title."
+      }
+    }
+  },
+  "articleSaved": "Article saved",
+  "articleDuplicate": "You've already saved this article.",
+  "errorServerUnreachable": "Can't reach the server.",
+  "errorServerUnreachableCheckAddress": "Can't reach the server. Is the address right?",
+  "errorServer": "Something went wrong on the server ({status}).",
+  "@errorServer": {
+    "placeholders": {
+      "status": {
+        "type": "int",
+        "description": "HTTP status code."
+      }
+    }
+  },
+  "errorRateLimited": "Too many attempts. Please wait a minute.",
+  "errorSignedOut": "You're not signed in.",
+  "errorNotReadr": "There's no readr server at this address.",
+  "errorInvalidServerAddress": "The server address is invalid.",
+  "errorInvalidCredentials": "Wrong username or password.",
+  "errorRegistrationClosed": "This server doesn't allow new accounts.",
+  "errorUsernameTaken": "That username is already taken.",
+  "errorBlockedAddress": "This address is on an internal network and blocked by the server. Save the page with the browser extension instead.",
+  "errorInvalidUrl": "That's not a valid web address.",
+  "errorFetchFailed": "The page couldn't be loaded.",
+  "errorNoArticle": "No readable article was found on this page.",
+  "accountErrorWrongPassword": "The current password is wrong.",
+  "accountErrorInvalid": "Username: 3–32 characters (letters, digits, . _ -). Password: at least 8 characters.",
+  "accountErrorLastAdmin": "At least one administrator has to remain.",
+  "accountErrorDeleteSelf": "You can't delete your own account here.",
+  "accountErrorForbidden": "You need administrator rights for this.",
+  "accountErrorUserGone": "This user no longer exists.",
+  "signInTitle": "Sign in",
+  "signInRegisterTitle": "Create account",
+  "signInServer": "Server",
+  "signInServerHint": "e.g. 192.168.1.10:8787",
+  "signInUsername": "Username",
+  "signInPassword": "Password",
+  "signInPasswordHelper": "At least 8 characters",
+  "signInHaveAccount": "I already have an account",
+  "signInCreateAccount": "Create a new account",
+  "devicesUnavailable": "Device list unavailable (offline?).",
+  "devicesUnknown": "Device",
+  "@devicesUnknown": {
+    "description": "Fallback name of a signed-in device."
+  },
+  "devicesCurrent": "{name} (this device)",
+  "@devicesCurrent": {
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "Device name."
+      }
+    }
+  },
+  "devicesLastActive": "Last active {time}",
+  "@devicesLastActive": {
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "description": "Relative time, e.g. \"yesterday\"."
+      }
+    }
+  },
+  "devicesSignOut": "Sign out device",
+  "passwordNewTooShort": "The new password needs at least 8 characters.",
+  "passwordTooShort": "The password needs at least 8 characters.",
+  "passwordMismatch": "The new passwords don't match.",
+  "passwordChanged": "Password changed. Your other devices were signed out.",
+  "passwordChangeNote": "All your other devices will be signed out.",
+  "passwordCurrent": "Current password",
+  "passwordNew": "New password",
+  "passwordRepeat": "Repeat new password",
+  "usersTitle": "Users",
+  "usersAdd": "Add user",
+  "usersYou": "{name} (you)",
+  "@usersYou": {
+    "description": "Marks the signed-in user in the list.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "Display name."
+      }
+    }
+  },
+  "usersAdmin": "Administrator",
+  "usersDeviceCount": "{count, plural, =1{1 device} other{{count} devices}}",
+  "@usersDeviceCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Signed-in devices."
+      }
+    }
+  },
+  "usersActive": "active {time}",
+  "@usersActive": {
+    "description": "Last activity of a user.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "description": "Relative time, e.g. \"yesterday\"."
+      }
+    }
+  },
+  "usersUsernameHelper": "3–32 characters: letters, digits, . _ -",
+  "usersDisplayName": "Display name (optional)",
+  "usersAdminHint": "Can add, edit and delete users",
+  "usersAdminHintShort": "Can manage users",
+  "usersAdminSelf": "You can't change your own rights here",
+  "usersCreated": "“{name}” created",
+  "@usersCreated": {
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "Username."
+      }
+    }
+  },
+  "usersNewPasswordFor": "New password for “{name}”",
+  "@usersNewPasswordFor": {
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "Username."
+      }
+    }
+  },
+  "usersPasswordReset": "Password changed. All devices of “{name}” were signed out.",
+  "@usersPasswordReset": {
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "Username."
+      }
+    }
+  },
+  "usersDeleteTitle": "Delete “{name}”?",
+  "@usersDeleteTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "Username."
+      }
+    }
+  },
+  "usersDeleteMessage": "The account and all its books, highlights, reading progress and files will be permanently deleted from the server. This can't be undone.",
+  "usersDeleteAction": "Delete permanently",
+  "usersDeleted": "“{name}” deleted",
+  "@usersDeleted": {
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "Username."
+      }
+    }
+  },
+  "usersSince": "since {date}",
+  "@usersSince": {
+    "description": "When the account was created.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "description": "Formatted date."
+      }
+    }
+  },
+  "usersSelfFooter": "Manage your own account with “Change password” in your profile.",
+  "usersResetPassword": "Reset password",
+  "usersResetPasswordHint": "Signs out all devices of this account",
+  "usersDelete": "Delete user",
+  "settingsTheme": "Theme",
+  "settingsThemeOption": "{name} theme",
+  "@settingsThemeOption": {
+    "description": "Screen reader label of a theme preview.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "Theme name."
+      }
+    }
+  },
+  "settingsThemeOptionSelected": "{name} theme, selected",
+  "@settingsThemeOptionSelected": {
+    "description": "Screen reader label of the selected theme preview.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "Theme name."
+      }
+    }
+  },
+  "settingsThemePreviewTitle": "The title",
+  "@settingsThemePreviewTitle": {
+    "description": "Sample book title in the theme previews."
+  },
+  "settingsAutoDark": "Automatic dark mode",
+  "settingsAutoDarkHint": "Follows the system setting",
+  "settingsCardColor": "Feed card color",
+  "settingsCardColorTheme": "Theme",
+  "@settingsCardColorTheme": {
+    "description": "Feed cards use the theme color."
+  },
+  "settingsCardColorCover": "Cover",
+  "@settingsCardColorCover": {
+    "description": "Feed cards take their color from the cover."
+  },
+  "settingsReading": "Reading",
+  "settingsReadingFooter": "Set the font, size and paper right in the reader with “Aa”.",
+  "settingsPdfReflow": "Reflow multi-column PDFs",
+  "settingsPdfReflowHint": "Automatically on narrow screens",
+  "settingsReaderMode": "Reading mode",
+  "settingsReaderModePaged": "Pages",
+  "@settingsReaderModePaged": {
+    "description": "Reading mode: turn pages."
+  },
+  "settingsReaderModeScroll": "Scroll",
+  "@settingsReaderModeScroll": {
+    "description": "Reading mode: continuous scrolling."
+  },
+  "settingsGoals": "Goals",
+  "settingsDailyGoal": "Daily reading goal",
+  "settingsYearlyGoal": "Titles per year",
+  "settingsGeneral": "General",
+  "settingsLanguage": "Language",
+  "settingsLanguageSystem": "System",
+  "@settingsLanguageSystem": {
+    "description": "Follow the device language."
+  },
+  "settingsHaptics": "Haptic feedback",
+  "settingsGallery": "Design gallery",
+  "settingsGalleryHint": "Every component in every theme",
+  "settingsLicenses": "Licenses",
+  "settingsFontLicense": "Fonts (SIL Open Font License)",
+  "@settingsFontLicense": {
+    "description": "Package name of the bundled fonts on the licenses page."
+  },
+  "readerErrorTitle": "Can't open this title",
+  "readerErrorGone": "This book no longer exists.",
+  "readerErrorNeedsConversion": "The readr server converts {format} files into a readable format. Connect to your server under Profile → Sync.",
+  "@readerErrorNeedsConversion": {
+    "placeholders": {
+      "format": {
+        "type": "String",
+        "description": "File format, e.g. MOBI."
+      }
+    }
+  },
+  "readerErrorNoFile": "There's no file for this title.",
+  "readerErrorNotLocal": "The file isn't on this device. Connect to your server under Profile.",
+  "readerErrorDownload": "Download failed. Are you online?",
+  "readerErrorUnsupported": "This format can't be opened (yet).",
+  "readerErrorFailed": "The file couldn't be opened.",
+  "readerDownloading": "Downloading…",
+  "readerPreparing": "Preparing book…",
+  "readerOtherDevice": "You were at {percent} on “{device}”",
+  "@readerOtherDevice": {
+    "placeholders": {
+      "percent": {
+        "type": "String",
+        "description": "Formatted percentage."
+      },
+      "device": {
+        "type": "String",
+        "description": "Device name."
+      }
+    }
+  },
+  "readerJump": "Go there",
+  "@readerJump": {
+    "description": "Jumps to the position from another device."
+  },
+  "readerContents": "Contents & bookmarks",
+  "readerAppearance": "Appearance",
+  "readerBookmark": "Bookmark",
+  "readerBookmarkAdd": "Add bookmark",
+  "readerBookmarkRemove": "Remove bookmark",
+  "readerBookmarkAt": "{section} · p. {page}",
+  "@readerBookmarkAt": {
+    "description": "Bookmark title: chapter and page.",
+    "placeholders": {
+      "section": {
+        "type": "String",
+        "description": "Chapter title."
+      },
+      "page": {
+        "type": "int",
+        "description": "Page number."
+      }
+    }
+  },
+  "readerFinished": "Done! “{title}” is now marked as finished.",
+  "@readerFinished": {
+    "placeholders": {
+      "title": {
+        "type": "String",
+        "description": "Book title."
+      }
+    }
+  },
+  "readerHighlight": "Highlight",
+  "readerCopy": "Copy",
+  "readerAddNote": "Add note",
+  "readerReflowedNotice": "Multi-column PDF opened as reflowed text",
+  "readerOriginal": "Original",
+  "@readerOriginal": {
+    "description": "Switches back to the original PDF layout."
+  },
+  "readerOriginalLayout": "Original layout",
+  "readerAnnotate": "Highlight & draw",
+  "readerReflow": "Reflow text",
+  "@readerReflow": {
+    "description": "Shows a PDF as flowing text."
+  },
+  "readerNoTextLayer": "This PDF has no text yet. Reflow works after text recognition (OCR).",
+  "readerPaper": "Paper",
+  "readerPageMarker": "Page {page} · Original",
+  "@readerPageMarker": {
+    "description": "Marker in reflowed PDFs that opens the original page.",
+    "placeholders": {
+      "page": {
+        "type": "int",
+        "description": "Page number."
+      }
+    }
+  },
+  "readerDirectionRtl": "Reading direction: right to left",
+  "readerDirectionLtr": "Reading direction: left to right",
+  "readerTocContents": "Contents",
+  "readerTocBookmarks": "Bookmarks ({count})",
+  "@readerTocBookmarks": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Number of bookmarks."
+      }
+    }
+  },
+  "readerTocEmptyTitle": "No table of contents",
+  "readerTocEmptyMessage": "This document doesn't include one.",
+  "readerBookmarksEmptyTitle": "No bookmarks yet",
+  "readerBookmarksEmptyMessage": "Tap the bookmark icon at the top to save a page.",
+  "readerFont": "Font",
+  "readerFontTheme": "Theme",
+  "@readerFontTheme": {
+    "description": "Reading font option: the theme's UI font."
+  },
+  "readerFontSize": "Font size",
+  "readerLineHeight": "Line spacing",
+  "readerMargins": "Margins",
+  "readerJustify": "Justify text",
+  "readerPageTurn": "Page turn",
+  "@readerPageTurn": {
+    "description": "Section title for the page-turn animation."
+  },
+  "readerPageTurnSlide": "Slide",
+  "readerPageTurnDepth": "Stack",
+  "readerPageTurnFade": "Fade",
+  "readerPaperTheme": "Theme paper",
+  "readerPaperWhite": "White",
+  "readerPaperSepia": "Sepia",
+  "readerPaperGray": "Gray",
+  "readerPaperNight": "Night",
+  "annotPen": "Pen",
+  "annotMarker": "Highlighter",
+  "annotTextbox": "Text box",
+  "annotEraser": "Eraser",
+  "annotColor": "Color",
+  "annotChangeColor": "Change color",
+  "annotUndo": "Undo",
+  "annotRedo": "Redo",
+  "annotTextHint": "Enter text",
+  "annotCopyText": "Copy text",
+  "annotEditNote": "Edit note",
+  "annotDeleteHighlight": "Delete highlight"
+}

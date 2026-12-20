@@ -18,12 +18,16 @@ export function t(key, substitutions) {
 /**
  * Fills every element below `root` that carries localisation attributes:
  * `data-i18n` (text content), `data-i18n-placeholder`, `data-i18n-aria-label`
- * and `data-i18n-title`.
+ * and `data-i18n-title`. For a whole document it also sets `<html lang>` to
+ * the language of the messages in use.
  *
  * @param {ParentNode} root - Document or element to localise.
  * @returns {void}
  */
 export function applyI18n(root) {
+  if (root instanceof Document) {
+    root.documentElement.lang = t('locale_code');
+  }
   for (const element of root.querySelectorAll('[data-i18n]')) {
     element.textContent = t(element.getAttribute('data-i18n') ?? '');
   }

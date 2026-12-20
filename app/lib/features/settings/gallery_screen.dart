@@ -6,9 +6,11 @@ import '../../core/design/theme_spec.dart';
 import '../../core/design/themes/registry.dart';
 import '../../core/design/tokens.dart';
 import '../../core/widgets/widgets.dart';
+import '../../l10n/l10n.dart';
 
 /// Storybook: every primitive in every state, rendered under any theme.
 /// This is where a new component or theme gets checked before shipping.
+/// A developer tool, so its sample content is English only.
 class GalleryScreen extends StatefulWidget {
   const GalleryScreen({super.key});
 
@@ -40,7 +42,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                         children: [
                           IconBtn(
                             icon: LucideIcons.chevronLeft,
-                            label: 'Zurück',
+                            label: context.l10n.commonBack,
                             onTap: () => context.canPop() ? context.pop() : context.go('/settings'),
                           ),
                           Expanded(
@@ -114,7 +116,7 @@ class _GalleryBodyState extends State<_GalleryBody> {
         Text(widget.spec.name, style: t.text.hero.copyWith(color: c.onCanvas)),
         Text(widget.spec.tagline, style: t.text.body.copyWith(color: c.onCanvasMuted)),
         SizedBox(height: t.space.xl),
-        section('Farbpaare', [
+        section('Color pairs', [
           Wrap(
             spacing: t.space.sm,
             runSpacing: t.space.sm,
@@ -133,17 +135,17 @@ class _GalleryBodyState extends State<_GalleryBody> {
             ],
           ),
         ]),
-        section('Typografie', [
+        section('Typography', [
           Text('Hero Display', style: t.text.hero.copyWith(color: c.onCanvas)),
           Text('Display', style: t.text.display.copyWith(color: c.onCanvas)),
-          Text('Headline – Überschrift', style: t.text.headline.copyWith(color: c.onCanvas)),
-          Text('Title – Titelzeile', style: t.text.title.copyWith(color: c.onCanvas)),
+          Text('Headline – section heading', style: t.text.headline.copyWith(color: c.onCanvas)),
+          Text('Title – title line', style: t.text.title.copyWith(color: c.onCanvas)),
           Text(
-            'Body – Fließtext für Beschreibungen, der auch mal über mehrere Zeilen laufen darf.',
+            'Body – running text for descriptions that may well wrap across several lines.',
             style: t.text.body.copyWith(color: c.onCanvas),
           ),
           Text('Label · Caption muted', style: t.text.label.copyWith(color: c.onCanvas)),
-          Text('Caption – Metainformation', style: t.text.caption.copyWith(color: c.onCanvasMuted)),
+          Text('Caption – metadata', style: t.text.caption.copyWith(color: c.onCanvasMuted)),
           Text('OVERLINE', style: t.text.overline.copyWith(color: c.onCanvasMuted)),
           Text('1.234', style: t.text.numeric.copyWith(color: c.onCanvas)),
         ]),
@@ -152,26 +154,26 @@ class _GalleryBodyState extends State<_GalleryBody> {
             spacing: t.space.sm,
             runSpacing: t.space.sm,
             children: [
-              FilledButton(onPressed: () {}, child: const Text('Primär')),
-              const FilledButton(onPressed: null, child: Text('Deaktiviert')),
-              OutlinedButton(onPressed: () {}, child: const Text('Sekundär')),
+              FilledButton(onPressed: () {}, child: const Text('Primary')),
+              const FilledButton(onPressed: null, child: Text('Disabled')),
+              OutlinedButton(onPressed: () {}, child: const Text('Secondary')),
               TextButton(onPressed: () {}, child: const Text('Text')),
-              FilledButton.icon(onPressed: () {}, icon: const Icon(LucideIcons.plus), label: const Text('Mit Icon')),
+              FilledButton.icon(onPressed: () {}, icon: const Icon(LucideIcons.plus), label: const Text('With icon')),
             ],
           ),
           SizedBox(height: t.space.md),
           Row(
             children: [
               IconBtn(icon: LucideIcons.bookmark, label: 'Standard', onTap: () {}),
-              IconBtn(icon: LucideIcons.bookmarkCheck, label: 'Aktiv', active: true, onTap: () {}),
-              const IconBtn(icon: LucideIcons.bookmark, label: 'Deaktiviert'),
-              IconBtn(icon: LucideIcons.search, label: 'Mit Fläche', background: c.chip, onTap: () {}),
+              IconBtn(icon: LucideIcons.bookmarkCheck, label: 'Active', active: true, onTap: () {}),
+              const IconBtn(icon: LucideIcons.bookmark, label: 'Disabled'),
+              IconBtn(icon: LucideIcons.search, label: 'With background', background: c.chip, onTap: () {}),
             ],
           ),
         ]),
-        section('Reiter & Auswahl', [
+        section('Tabs & choice', [
           PillTabs(
-            labels: const ['Weiterlesen', 'Alle', 'Sci-Fi', 'Artikel'],
+            labels: const ['Continue reading', 'All', 'Sci-fi', 'Articles'],
             selected: _pill,
             onSelect: (i) => setState(() => _pill = i),
           ),
@@ -179,36 +181,36 @@ class _GalleryBodyState extends State<_GalleryBody> {
           ChoicePills<String>(
             options: const ['a', 'b', 'c'],
             value: _choice,
-            label: (v) => {'a': 'Blättern', 'b': 'Scrollen', 'c': 'Sehr langer Eintrag'}[v]!,
+            label: (v) => {'a': 'Pages', 'b': 'Scroll', 'c': 'A very long option'}[v]!,
             onChanged: (v) => setState(() => _choice = v),
           ),
         ]),
-        section('Einstellungen', [
+        section('Settings', [
           SettingsGroup(
-            title: 'Gruppe',
-            footer: 'Fußnote einer Gruppe mit erklärendem Text.',
+            title: 'Group',
+            footer: 'Group footnote with explanatory text.',
             children: [
-              SettingsTile(icon: LucideIcons.folder, title: 'Eintrag', subtitle: 'Mit Untertitel', onTap: () {}),
+              SettingsTile(icon: LucideIcons.folder, title: 'Item', subtitle: 'With subtitle', onTap: () {}),
               SwitchTile(
                 icon: LucideIcons.sunMoon,
-                title: 'Schalter',
+                title: 'Switch',
                 value: _switch,
                 onChanged: (v) => setState(() => _switch = v),
               ),
               SliderTile(
                 icon: LucideIcons.timer,
-                title: 'Regler',
+                title: 'Slider',
                 value: _slider,
                 min: 0,
                 max: 1,
-                format: (v) => '${(v * 100).round()} %',
+                format: (v) => '${(v * 100).round()}%',
                 onChanged: (v) => setState(() => _slider = v),
               ),
-              SettingsTile(icon: LucideIcons.trash2, title: 'Gefährlich', danger: true, onTap: () {}),
+              SettingsTile(icon: LucideIcons.trash2, title: 'Destructive', danger: true, onTap: () {}),
             ],
           ),
         ]),
-        section('Fortschritt & Laden', [
+        section('Progress & loading', [
           Row(
             children: [
               ProgressRing(
@@ -232,10 +234,10 @@ class _GalleryBodyState extends State<_GalleryBody> {
             ],
           ),
         ]),
-        section('Glas & Karten', [
+        section('Glass & cards', [
           Glass(
             padding: EdgeInsets.all(t.space.lg),
-            child: Text('Glas-Chrome (Navigation, Reader-Leisten)', style: t.text.label.copyWith(color: c.onChrome)),
+            child: Text('Glass chrome (navigation, reader bars)', style: t.text.label.copyWith(color: c.onChrome)),
           ),
           SizedBox(height: t.space.md),
           for (final level in [0, 1, 2, 3])
@@ -246,7 +248,7 @@ class _GalleryBodyState extends State<_GalleryBody> {
                 child: Padding(
                   padding: EdgeInsets.all(t.space.lg),
                   child: Text(
-                    'Ebene $level (${t.depth.separation.name})',
+                    'Level $level (${t.depth.separation.name})',
                     style: t.text.label.copyWith(color: c.onSurface),
                   ),
                 ),
@@ -256,27 +258,27 @@ class _GalleryBodyState extends State<_GalleryBody> {
             decoration: t.depth.decoration(color: c.card, radius: t.shape.cardRadius, level: 2),
             child: Padding(
               padding: EdgeInsets.all(t.space.xl),
-              child: Text('Feed-Karte', style: t.text.display.copyWith(color: c.onCard)),
+              child: Text('Feed card', style: t.text.display.copyWith(color: c.onCard)),
             ),
           ),
         ]),
-        section('Leerer Zustand', [
+        section('Empty state', [
           SizedBox(
             height: 260,
             child: EmptyState(
               icon: LucideIcons.libraryBig,
-              title: 'Noch keine Titel',
-              message: 'So sieht ein leerer Zustand aus.',
-              action: FilledButton(onPressed: () {}, child: const Text('Aktion')),
+              title: 'No titles yet',
+              message: 'This is what an empty state looks like.',
+              action: FilledButton(onPressed: () {}, child: const Text('Action')),
             ),
           ),
         ]),
-        section('Rückmeldung', [
+        section('Feedback', [
           Wrap(
             spacing: t.space.sm,
             children: [
               OutlinedButton(
-                onPressed: () => toast(context, 'Kurze Meldung', action: 'Rückgängig'),
+                onPressed: () => toast(context, 'Short message', action: 'Undo'),
                 child: const Text('Toast'),
               ),
               OutlinedButton(
@@ -284,7 +286,7 @@ class _GalleryBodyState extends State<_GalleryBody> {
                   context,
                   (_) => Padding(
                     padding: EdgeInsets.all(t.space.xl),
-                    child: Text('Ein Sheet', style: t.text.headline.copyWith(color: c.onSurface)),
+                    child: Text('A sheet', style: t.text.headline.copyWith(color: c.onSurface)),
                   ),
                   scrollable: false,
                 ),

@@ -15,6 +15,7 @@ import '../../core/widgets/widgets.dart';
 import '../../data/models/models.dart';
 import '../../features/common/cover.dart';
 import '../../import/importer.dart';
+import '../../l10n/l10n.dart';
 import '../document/doc_model.dart';
 import '../document/epub.dart';
 import '../document/pdf_reflow.dart';
@@ -23,6 +24,8 @@ import '../document/zip_access.dart';
 import 'comic_reader.dart';
 import 'pdf_reader.dart';
 import 'reflow_reader.dart';
+
+enum _OpenError { gone, needsConversion, noFile, notLocal, download, unsupported, failed }
 
 /// Opens a book with the reader that fits its format.
 class ReaderScreen extends ConsumerStatefulWidget {
@@ -41,7 +44,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   Book? _book;
   Locator _initial = const Locator();
   Widget? _reader;
-  String? _error;
+  _OpenError? _error;
   double? _progress;
   int _generation = 0;
 
@@ -81,7 +84,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final s = ref.read(servicesProvider);
     final book = ref.read(libraryRepoProvider).book(widget.bookId);
     if (book == null) {
-      setState(() => _error = 'Dieses Buch gibt es nicht mehr.');
+      setState(() => _error = _OpenError.gone);
       return;
     }
     _book = book;
@@ -91,23 +94,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final format = book.readableFormat;
 
     if (format.needsConversion && book.convertedHash == null) {
-      setState(
-        () => _error =
-            '${format.label}-Dateien werden vom readr-Server in ein lesbares Format umgewandelt. '
-            'Verbinde dich unter Profil → Synchronisation mit deinem Server.',
-      );
+      setState(() => _error = _OpenError.needsConversion);
       return;
     }
     if (hash == null) {
-      setState(() => _error = 'Zu diesem Titel gibt es keine Datei.');
+      setState(() => _error = _OpenError.noFile);
       return;
     }
     if (!s.blobs.isLocal(hash)) {
       final sync = ref.read(syncProvider.notifier);
       if (!ref.read(syncProvider).signedIn) {
-        setState(
-          () => _error = 'Die Datei liegt nicht auf diesem Gerät. Verbinde dich unter Profil mit deinem Server.',
-        );
+        setState(() => _error = _OpenError.notLocal);
         return;
       }
       setState(() => _progress = 0);
@@ -119,7 +116,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       );
       if (!mounted) return;
       if (!ok || !s.blobs.isLocal(hash)) {
-        setState(() => _error = 'Download fehlgeschlagen. Bist du online?');
+        setState(() => _error = _OpenError.download);
         return;
       }
       _progress = null;
@@ -183,11 +180,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           _source = BlocksSource.plainText(await bytes());
           _reader = _reflow(book);
         default:
-          _error = 'Dieses Format kann (noch) nicht geöffnet werden.';
+          _error = _OpenError.unsupported;
       }
     } on Object catch (e) {
       debugPrint('Open failed: $e');
-      _error = 'Die Datei konnte nicht geöffnet werden.';
+      _error = _OpenError.failed;
     }
     if (!mounted) return;
     setState(() {});
@@ -209,8 +206,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     if (other == null || (mine != null && other.percent <= mine.percent + 0.002) || _reader == null) return;
     toast(
       context,
-      'Auf „${other.deviceName}“ warst du bei ${Fmt.percent(other.percent)}',
-      action: 'Springen',
+      context.l10n.readerOtherDevice(Fmt.percent(other.percent), other.deviceName),
+      action: context.l10n.readerJump,
       onAction: () {
         if (!mounted) return;
         setState(() {
@@ -247,16 +244,27 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final t = context.tokens;
     final c = t.colors;
     final m = context.motion;
+    final l = context.l10n;
+    final error = _error;
     final Widget body;
-    if (_error != null) {
+    if (error != null) {
+      final message = switch (error) {
+        _OpenError.gone => l.readerErrorGone,
+        _OpenError.needsConversion => l.readerErrorNeedsConversion(_book?.readableFormat.label ?? ''),
+        _OpenError.noFile => l.readerErrorNoFile,
+        _OpenError.notLocal => l.readerErrorNotLocal,
+        _OpenError.download => l.readerErrorDownload,
+        _OpenError.unsupported => l.readerErrorUnsupported,
+        _OpenError.failed => l.readerErrorFailed,
+      };
       body = SafeArea(
         child: Stack(
           children: [
-            EmptyState(icon: LucideIcons.bookX, title: 'Kann nicht öffnen', message: _error!),
+            EmptyState(icon: LucideIcons.bookX, title: l.readerErrorTitle, message: message),
             Positioned(
               left: t.space.sm,
               top: t.space.sm,
-              child: IconBtn(icon: LucideIcons.chevronLeft, label: 'Zurück', onTap: _close),
+              child: IconBtn(icon: LucideIcons.chevronLeft, label: l.commonBack, onTap: _close),
             ),
           ],
         ),
@@ -284,8 +292,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               SizedBox(height: t.space.sm),
               Text(
                 _book != null && !ref.read(servicesProvider).blobs.isLocal(_book!.readableHash)
-                    ? 'Wird heruntergeladen …'
-                    : 'Buch wird vorbereitet …',
+                    ? l.readerDownloading
+                    : l.readerPreparing,
                 style: t.text.caption.copyWith(color: c.onCanvasMuted),
               ),
             ],

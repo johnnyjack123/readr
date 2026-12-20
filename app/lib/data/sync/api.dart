@@ -4,7 +4,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 /// Error answered by the readr server (`{ error, message }`) or a transport
-/// failure ([offline] = the server could not be reached at all).
+/// failure ([offline] = the server could not be reached at all). [message]
+/// is English detail; the UI words errors by [code].
 class ApiException implements Exception {
   ApiException(this.status, this.code, this.message, {this.offline = false});
 
@@ -94,7 +95,7 @@ class ReadrApi {
     try {
       res = await request.timeout(_timeout);
     } on TimeoutException {
-      throw ApiException(0, 'timeout', 'Der Server antwortet nicht.', offline: true);
+      throw ApiException(0, 'timeout', 'The server is not responding', offline: true);
     } on http.ClientException catch (e) {
       throw ApiException(0, 'offline', e.message, offline: true);
     } on Exception catch (e) {
@@ -114,7 +115,7 @@ class ReadrApi {
       throw ApiException(
         res.statusCode,
         body['error'] as String? ?? 'http_${res.statusCode}',
-        body['message'] as String? ?? 'Serverfehler ${res.statusCode}',
+        body['message'] as String? ?? 'Server error ${res.statusCode}',
       );
     }
     return body;
@@ -232,7 +233,7 @@ class ReadrApi {
     }
     if (res.statusCode != 200) {
       await res.stream.drain<void>();
-      throw ApiException(res.statusCode, 'download_failed', 'Download fehlgeschlagen (${res.statusCode})');
+      throw ApiException(res.statusCode, 'download_failed', 'Download failed (${res.statusCode})');
     }
     return (res.stream, res.contentLength);
   }

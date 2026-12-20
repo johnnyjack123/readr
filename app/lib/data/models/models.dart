@@ -1,3 +1,4 @@
+import '../../l10n/l10n.dart';
 import '../sync/record_store.dart';
 
 /// Record type names (docs/SYNC.md §4).
@@ -15,17 +16,26 @@ enum BookFormat {
   pdf('PDF'),
   epub('EPUB'),
   html('HTML'),
-  article('Artikel'),
-  txt('Text'),
+  article(null),
+  txt(null),
   md('Markdown'),
-  cbz('Comic'),
-  cbr('Comic'),
+  cbz(null),
+  cbr(null),
   mobi('MOBI'),
   azw3('Kindle');
 
-  const BookFormat(this.label);
+  const BookFormat(this._name);
 
-  final String label;
+  /// Product name of the format; generic kinds are translated instead.
+  final String? _name;
+
+  String get label =>
+      _name ??
+      switch (this) {
+        article => L10n.current.formatArticle,
+        txt => L10n.current.formatText,
+        _ => L10n.current.formatComic,
+      };
 
   static BookFormat? parse(String? s) => BookFormat.values.where((f) => f.name == s).firstOrNull;
 
@@ -96,7 +106,7 @@ class Book {
   final SyncRecord r;
 
   String get id => r.id;
-  String get title => r.str('title') ?? 'Ohne Titel';
+  String get title => r.str('title') ?? L10n.current.bookUntitled;
   String? get author => r.str('author');
   BookFormat get format => BookFormat.parse(r.str('format')) ?? BookFormat.pdf;
   String? get fileHash => r.str('fileHash');
@@ -144,7 +154,7 @@ class Collection {
   final SyncRecord r;
 
   String get id => r.id;
-  String get name => r.str('name') ?? 'Sammlung';
+  String get name => r.str('name') ?? L10n.current.collectionUnnamed;
   String? get color => r.str('color');
   String? get emoji => r.str('emoji');
   double get sort => (r.number('sort') ?? 0).toDouble();
@@ -200,7 +210,7 @@ class Progress {
 
   String get bookId => r.str('bookId') ?? '';
   String get device => r.str('device') ?? '';
-  String get deviceName => r.str('deviceName') ?? 'anderes Gerät';
+  String get deviceName => r.str('deviceName') ?? L10n.current.progressOtherDevice;
   Locator get locator => Locator.fromJson(r.map('locator'));
   double get percent => (r.number('percent') ?? 0).toDouble().clamp(0, 1);
   int? get page => r.integer('page');

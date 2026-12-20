@@ -11,6 +11,7 @@ import '../../app/providers.dart';
 import '../../core/design/tokens.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models/models.dart';
+import '../../l10n/l10n.dart';
 import '../book/book_sheet.dart';
 import '../shell/app_shell.dart';
 import 'feed_card.dart';
@@ -30,23 +31,23 @@ int _byRecency(LibraryItem a, LibraryItem b) {
 }
 
 /// Fixed tabs plus one per collection (docs: collections + suggestions).
-List<FeedTab> buildFeedTabs(List<LibraryItem> items, List<Collection> collections) {
+List<FeedTab> buildFeedTabs(AppLocalizations l, List<LibraryItem> items, List<Collection> collections) {
   final sorted = [...items]..sort(_byRecency);
   final reading = sorted.where((i) => i.isStarted && !i.isFinished).toList();
   final articles = sorted.where((i) => i.book.format == BookFormat.article).toList()
     ..sort((a, b) => b.book.addedAt.compareTo(a.book.addedAt));
   final favorites = sorted.where((i) => i.book.favorite).toList();
   return [
-    if (reading.isNotEmpty) FeedTab('reading', 'Weiterlesen', reading),
-    FeedTab('all', 'Alle', sorted),
+    if (reading.isNotEmpty) FeedTab('reading', l.feedTabReading, reading),
+    FeedTab('all', l.commonAll, sorted),
     for (final c in collections)
       FeedTab(
         'col:${c.id}',
         c.emoji == null ? c.name : '${c.emoji} ${c.name}',
         sorted.where((i) => i.book.collectionIds.contains(c.id)).toList(),
       ),
-    if (articles.isNotEmpty) FeedTab('articles', 'Artikel', articles),
-    if (favorites.isNotEmpty) FeedTab('favorites', 'Gemerkt', favorites),
+    if (articles.isNotEmpty) FeedTab('articles', l.commonArticles, articles),
+    if (favorites.isNotEmpty) FeedTab('favorites', l.commonSaved, favorites),
   ];
 }
 
@@ -118,7 +119,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final library = ref.watch(libraryProvider);
     final collections = ref.watch(collectionsProvider).value ?? const [];
     final items = library.value ?? const <LibraryItem>[];
-    final tabs = buildFeedTabs(items, collections);
+    final l = context.l10n;
+    final tabs = buildFeedTabs(l, items, collections);
 
     // Keep the selected tab stable when tabs appear or disappear.
     if (tabs.isNotEmpty) {
@@ -139,7 +141,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         children: [
           Row(
             children: [
-              IconBtn(icon: LucideIcons.settings, label: 'Einstellungen', onTap: () => context.push('/settings')),
+              IconBtn(icon: LucideIcons.settings, label: l.commonSettings, onTap: () => context.push('/settings')),
               Expanded(
                 child: SizedBox(
                   height: 64,
@@ -152,7 +154,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         ),
                 ),
               ),
-              IconBtn(icon: LucideIcons.search, label: 'Suchen', onTap: () => context.push('/search')),
+              IconBtn(icon: LucideIcons.search, label: l.commonSearch, onTap: () => context.push('/search')),
             ],
           ),
           Padding(
@@ -169,14 +171,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     } else if (items.isEmpty) {
       body = EmptyState(
         icon: LucideIcons.bookOpen,
-        title: 'Dein Regal ist noch leer',
-        message:
-            'Füge PDFs, EPUBs, Comics oder Textdateien hinzu – '
-            'oder speichere Artikel mit der Browser-Erweiterung.',
+        title: l.feedEmptyTitle,
+        message: l.feedEmptyMessage,
         action: FilledButton.icon(
           onPressed: () => runImport(context, ref),
           icon: const Icon(LucideIcons.plus),
-          label: const Text('Dateien hinzufügen'),
+          label: Text(l.feedEmptyAction),
         ),
       );
     } else {
@@ -273,8 +273,8 @@ class _TabFeedState extends ConsumerState<_TabFeed> with AutomaticKeepAliveClien
     if (items.isEmpty) {
       return EmptyState(
         icon: LucideIcons.folderOpen,
-        title: 'Noch nichts hier',
-        message: 'Ordne Titel dieser Sammlung zu – lange auf ein Buch drücken öffnet die Details.',
+        title: context.l10n.feedCollectionEmptyTitle,
+        message: context.l10n.feedCollectionEmptyMessage,
       );
     }
     final haptics = ref.watch(settingsProvider.select((s) => s.haptics));

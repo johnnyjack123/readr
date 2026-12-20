@@ -68,11 +68,11 @@ class EpubPackage {
 
   static EpubPackage open(ZipAccess zip) {
     final container = zip.read('META-INF/container.xml');
-    if (container == null) throw const FormatException('Kein gültiges EPUB (container.xml fehlt)');
+    if (container == null) throw const FormatException('Not a valid EPUB (container.xml missing)');
     final cdoc = XmlDocument.parse(decodeText(container));
     final opfPath = _all(cdoc, 'rootfile').first.getAttribute('full-path') ?? '';
     final opfBytes = zip.read(opfPath);
-    if (opfBytes == null) throw const FormatException('Kein gültiges EPUB (OPF fehlt)');
+    if (opfBytes == null) throw const FormatException('Not a valid EPUB (OPF missing)');
     final opf = XmlDocument.parse(decodeText(opfBytes));
     final opfDir = p.posix.dirname(opfPath);
     String resolve(String href) => p.posix.normalize(p.posix.join(opfDir, Uri.decodeFull(href.split('#').first)));

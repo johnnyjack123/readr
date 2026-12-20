@@ -292,7 +292,7 @@ export async function fetchCollections(serverUrl, token) {
       sort: typeof record.fields.sort === 'number' ? record.fields.sort : Number.MAX_SAFE_INTEGER,
     }))
     .filter((collection) => collection.name)
-    .sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, 'de'))
+    .sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, t('locale_code')))
     .map(({ sort: _sort, ...collection }) => collection);
 }
 

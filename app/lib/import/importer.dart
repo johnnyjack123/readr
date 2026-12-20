@@ -14,7 +14,9 @@ import '../reader/document/zip_access.dart';
 class ImportReport {
   int added = 0;
   int duplicates = 0;
-  final errors = <String>[];
+
+  /// Names of files that could not be imported.
+  final failed = <String>[];
   String? lastBookId;
 }
 
@@ -98,9 +100,12 @@ class Importer {
   final AppServices s;
   final LibraryRepo library;
 
-  Future<ImportReport> pickAndImport({void Function(int done, int total, String name)? onProgress}) async {
+  Future<ImportReport> pickAndImport({
+    String? dialogTitle,
+    void Function(int done, int total, String name)? onProgress,
+  }) async {
     final files = await FilePicker.pickFiles(
-      dialogTitle: 'Bücher & Dokumente hinzufügen',
+      dialogTitle: dialogTitle,
       type: FileType.custom,
       allowedExtensions: BookFormat.extensions,
     );
@@ -142,14 +147,14 @@ class Importer {
       }
     } on Object catch (e, st) {
       debugPrint('Import of $name failed: $e\n$st');
-      report.errors.add('$name: ${e is FormatException ? e.message : 'konnte nicht gelesen werden'}');
+      report.failed.add(name);
     }
   }
 
   /// Returns (book id, wasDuplicate).
   Future<(String, bool)> importOne(String name, {String? path, Uint8List? bytes, int size = 0}) async {
     final format = BookFormat.fromFileName(name);
-    if (format == null) throw const FormatException('Dateiformat wird nicht unterstützt');
+    if (format == null) throw const FormatException('Unsupported file format');
     final hash = path != null ? await s.blobs.putPath(path, size) : await s.blobs.putBytes(bytes!);
     final existing = library.findByHash(hash);
     if (existing != null) return (existing.id, true);

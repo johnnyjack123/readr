@@ -7,6 +7,7 @@ import '../../app/providers.dart';
 import '../../core/design/tokens.dart';
 import '../../core/util/format.dart';
 import '../../core/widgets/widgets.dart';
+import '../../l10n/l10n.dart';
 import '../common/cover.dart';
 
 Future<void> showBookSheet(BuildContext context, String bookId) =>
@@ -28,6 +29,7 @@ class BookSheet extends ConsumerWidget {
     final collections = ref.watch(collectionsProvider).value ?? const [];
     final repo = ref.read(libraryRepoProvider);
     final ahead = item.aheadElsewhere;
+    final l = context.l10n;
 
     Widget stat(String value, String label) => Expanded(
       child: Column(
@@ -84,13 +86,13 @@ class BookSheet extends ConsumerWidget {
                     context.push('/read/${book.id}');
                   },
                   icon: const Icon(LucideIcons.bookOpen),
-                  label: Text(item.isStarted ? 'Weiterlesen' : 'Lesen'),
+                  label: Text(item.isStarted ? l.bookContinue : l.bookRead),
                 ),
               ),
               SizedBox(width: t.space.sm),
               IconBtn(
                 icon: book.favorite ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
-                label: book.favorite ? 'Nicht mehr merken' : 'Merken',
+                label: book.favorite ? l.bookUnsave : l.bookSave,
                 color: c.onSurface,
                 background: c.sunken,
                 active: book.favorite,
@@ -101,20 +103,19 @@ class BookSheet extends ConsumerWidget {
           if (ahead != null) ...[
             SizedBox(height: t.space.md),
             Text(
-              'Auf „${ahead.deviceName}“ bist du bei ${Fmt.percent(ahead.percent)} '
-              '(${Fmt.relative(ahead.updatedAt)}).',
+              l.bookAheadElsewhere(ahead.deviceName, Fmt.percent(ahead.percent), Fmt.relative(ahead.updatedAt)),
               style: t.text.caption.copyWith(color: c.onSurfaceMuted),
             ),
           ],
           SizedBox(height: t.space.xl),
           Row(
             children: [
-              stat(Fmt.percent(item.percent), 'Fortschritt'),
+              stat(Fmt.percent(item.percent), l.bookStatProgress),
               stat(
-                book.pageCount == null ? '–' : '${book.pageCount}',
-                book.format.isFixedLayout ? 'Seiten' : 'Seiten (ca.)',
+                book.pageCount == null ? '–' : Fmt.number(book.pageCount!),
+                book.format.isFixedLayout ? l.bookStatPages : l.bookStatPagesApprox,
               ),
-              stat(item.readingSeconds > 0 ? Fmt.duration(item.readingSeconds) : '–', 'Lesezeit'),
+              stat(item.readingSeconds > 0 ? Fmt.duration(item.readingSeconds) : '–', l.bookStatReadingTime),
             ],
           ),
           SizedBox(height: t.space.lg),
@@ -129,7 +130,7 @@ class BookSheet extends ConsumerWidget {
             ),
           ],
           SizedBox(height: t.space.xl),
-          Text('SAMMLUNGEN', style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
+          Text(l.collectionsTitle.toUpperCase(), style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
           SizedBox(height: t.space.sm),
           Wrap(
             spacing: t.space.sm,
@@ -142,11 +143,11 @@ class BookSheet extends ConsumerWidget {
                   onTap: () => repo.setInCollection(book.id, col.id, !book.collectionIds.contains(col.id)),
                 ),
               _Chip(
-                label: 'Neue Sammlung',
+                label: l.collectionsNew,
                 icon: LucideIcons.plus,
                 selected: false,
                 onTap: () async {
-                  final name = await promptText(context, title: 'Neue Sammlung', hint: 'z. B. Fantasy');
+                  final name = await promptText(context, title: l.collectionsNew, hint: l.collectionsNewHint);
                   if (name == null || name.trim().isEmpty) return;
                   final id = repo.createCollection(name);
                   repo.setInCollection(book.id, id, true);
@@ -159,26 +160,26 @@ class BookSheet extends ConsumerWidget {
             children: [
               SettingsTile(
                 icon: item.isFinished ? LucideIcons.rotateCcw : LucideIcons.circleCheck,
-                title: item.isFinished ? 'Als ungelesen markieren' : 'Als gelesen markieren',
+                title: item.isFinished ? l.bookMarkUnread : l.bookMarkFinished,
                 onTap: () => ref.read(libraryRepoProvider).setFinished(book.id, !item.isFinished),
               ),
               SettingsTile(
                 icon: LucideIcons.info,
-                title: 'Datei',
+                title: l.bookFile,
                 subtitle:
                     '${book.fileName} · ${Fmt.bytes(book.fileSize)}'
                     '${book.publisher != null ? ' · ${book.publisher}' : ''}',
               ),
               SettingsTile(
                 icon: LucideIcons.trash2,
-                title: 'Aus Bibliothek entfernen',
+                title: l.bookRemove,
                 danger: true,
                 onTap: () async {
                   final ok = await confirm(
                     context,
-                    title: 'Entfernen?',
-                    message: '„${book.title}“ wird auf allen Geräten aus der Bibliothek entfernt.',
-                    action: 'Entfernen',
+                    title: l.bookRemoveTitle,
+                    message: l.bookRemoveMessage(book.title),
+                    action: l.bookRemoveAction,
                   );
                   if (ok && context.mounted) {
                     repo.delete(book.id);
@@ -246,8 +247,8 @@ Future<String?> promptText(BuildContext context, {required String title, String?
         onSubmitted: (v) => Navigator.pop(context, v),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
-        FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('OK')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(context.l10n.commonCancel)),
+        FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: Text(context.l10n.commonOk)),
       ],
     ),
   );
@@ -266,7 +267,7 @@ Future<bool> confirm(
       title: Text(title),
       content: Text(message),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Abbrechen')),
+        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(context.l10n.commonCancel)),
         FilledButton(
           style: FilledButton.styleFrom(
             backgroundColor: context.tokens.colors.danger,

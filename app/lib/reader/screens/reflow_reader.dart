@@ -12,6 +12,7 @@ import '../../core/design/tokens.dart';
 import '../../core/util/format.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models/models.dart';
+import '../../l10n/l10n.dart';
 import '../annotate/annotation_tools.dart';
 import '../document/doc_model.dart';
 import '../engine/layout.dart';
@@ -261,7 +262,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     final repo = ref.read(libraryRepoProvider);
     if (repo.book(widget.book.id)?.finishedAt == null) {
       repo.setFinished(widget.book.id, true);
-      toast(context, 'Geschafft! „${widget.book.title}“ ist als gelesen markiert.');
+      toast(context, context.l10n.readerFinished(widget.book.title));
     }
   }
 
@@ -438,13 +439,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     if (here != null) {
       repo.removeBookmark(here.id);
     } else {
-      repo.addBookmark(
-        widget.book.id,
-        _locator,
-        percent: _percent,
-        page: _pageNumber,
-        label: '$_sectionTitle · S. ${_pageNumber ?? '?'}',
-      );
+      repo.addBookmark(widget.book.id, _locator, percent: _percent, page: _pageNumber, label: _sectionTitle);
     }
   }
 
@@ -483,6 +478,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     _annotations = ref.watch(annotationsProvider(widget.book.id)).value ?? const [];
     final t = context.tokens;
     final c = t.colors;
+    final l = context.l10n;
 
     return LayoutBuilder(
       builder: (context, box) {
@@ -554,21 +550,16 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
                     onBack: widget.onClose,
                     actions: [
                       ...widget.extraActions,
-                      IconBtn(
-                        icon: LucideIcons.listTree,
-                        label: 'Inhalt & Lesezeichen',
-                        color: c.onChrome,
-                        onTap: _openToc,
-                      ),
+                      IconBtn(icon: LucideIcons.listTree, label: l.readerContents, color: c.onChrome, onTap: _openToc),
                       IconBtn(
                         icon: LucideIcons.aLargeSmall,
-                        label: 'Darstellung',
+                        label: l.readerAppearance,
                         color: c.onChrome,
                         onTap: () => showReadrSheet(context, (_) => const ReaderSettingsSheet(), scrollable: true),
                       ),
                       IconBtn(
                         icon: here ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
-                        label: here ? 'Lesezeichen entfernen' : 'Lesezeichen setzen',
+                        label: here ? l.readerBookmarkRemove : l.readerBookmarkAdd,
                         color: c.onChrome,
                         active: here,
                         activeColor: c.onChrome,
@@ -578,11 +569,11 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
                     bottom: ReaderScrubber(
                       percent: _percent,
                       label: [
-                        if (page != null) total != null ? 'Seite $page von $total' : 'Seite $page',
+                        if (page != null) total != null ? l.commonPageOf(page, total) : l.commonPage(page),
                         Fmt.percent(_percent),
                       ].join(' · '),
                       preview: (v) => widget.pageLocators && total != null
-                          ? 'Seite ${(v * (total - 1)).round() + 1}'
+                          ? l.commonPage((v * (total - 1)).round() + 1)
                           : Fmt.percent(v),
                       onSeek: _seekPercent,
                     ),
@@ -738,7 +729,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              '„$quote“',
+              sheet.l10n.commonQuoted(quote),
               maxLines: 4,
               overflow: TextOverflow.ellipsis,
               style: t.text.body.copyWith(color: c.onSurface, fontStyle: FontStyle.italic),
@@ -755,7 +746,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
                       Navigator.pop(sheet);
                     },
                     radius: BorderRadius.circular(99),
-                    semanticLabel: 'Markieren',
+                    semanticLabel: sheet.l10n.readerHighlight,
                     child: SizedBox.square(
                       dimension: t.space.hitTarget + 8,
                       child: Center(
@@ -778,16 +769,16 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
               children: [
                 SettingsTile(
                   icon: LucideIcons.copy,
-                  title: 'Kopieren',
+                  title: sheet.l10n.readerCopy,
                   onTap: () {
                     Clipboard.setData(ClipboardData(text: quote));
                     Navigator.pop(sheet);
-                    toast(context, 'Kopiert');
+                    toast(context, context.l10n.commonCopied);
                   },
                 ),
                 SettingsTile(
                   icon: LucideIcons.stickyNote,
-                  title: 'Notiz hinzufügen',
+                  title: sheet.l10n.readerAddNote,
                   onTap: () async {
                     Navigator.pop(sheet);
                     final note = await editTextbox(context);

@@ -1,0 +1,278 @@
+{
+  "locale_code": {
+    "message": "en",
+    "description": "BCP 47 tag of this translation; set as the pages' lang attribute"
+  },
+  "ext_name": {
+    "message": "readr",
+    "description": "Extension name"
+  },
+  "ext_description": {
+    "message": "Save web pages to your readr library in one click, for distraction-free reading, even offline.",
+    "description": "Store description"
+  },
+  "action_title": {
+    "message": "Save to readr",
+    "description": "Toolbar button tooltip"
+  },
+  "command_save_page": {
+    "message": "Save current page to readr",
+    "description": "Keyboard command description"
+  },
+  "menu_save_page": {
+    "message": "Save page to readr",
+    "description": "Context menu on a page"
+  },
+  "menu_save_link": {
+    "message": "Save link to readr",
+    "description": "Context menu on a link"
+  },
+  "badge_saving_title": {
+    "message": "Saving to readr…",
+    "description": "Tooltip while saving in background"
+  },
+  "badge_saved_title": {
+    "message": "Saved to readr",
+    "description": "Tooltip after background save"
+  },
+  "badge_duplicate_title": {
+    "message": "Already saved in readr",
+    "description": "Tooltip when the page already exists"
+  },
+  "badge_error_title": {
+    "message": "Couldn't save: $1",
+    "description": "Tooltip after a failed background save; $1 = reason"
+  },
+  "popup_settings": {
+    "message": "Settings",
+    "description": "Settings button label"
+  },
+  "popup_setup_title": {
+    "message": "Connect readr",
+    "description": "Heading when the extension is not configured"
+  },
+  "popup_setup_text": {
+    "message": "Add your readr server and sign in. Then pages land in your library with a single click.",
+    "description": "Setup explanation"
+  },
+  "popup_setup_relogin": {
+    "message": "Your session has expired. Please sign in again.",
+    "description": "Setup text after the token was rejected"
+  },
+  "popup_setup_button": {
+    "message": "Set up",
+    "description": "Opens the options page"
+  },
+  "popup_collections": {
+    "message": "Collections",
+    "description": "Collections section label"
+  },
+  "popup_collections_hint": {
+    "message": "optional",
+    "description": "Hint next to collections label"
+  },
+  "popup_save": {
+    "message": "Save",
+    "description": "Main save button"
+  },
+  "popup_saving": {
+    "message": "Saving…",
+    "description": "Save button while saving"
+  },
+  "popup_saved_title": {
+    "message": "Saved to readr",
+    "description": "Success heading"
+  },
+  "popup_duplicate_title": {
+    "message": "Already saved",
+    "description": "Duplicate heading"
+  },
+  "popup_duplicate_text": {
+    "message": "This page is already in your library.",
+    "description": "Duplicate explanation"
+  },
+  "popup_force": {
+    "message": "Save again anyway",
+    "description": "Save again despite duplicate"
+  },
+  "popup_error_title": {
+    "message": "That didn't work",
+    "description": "Error heading"
+  },
+  "popup_retry": {
+    "message": "Try again",
+    "description": "Retry button"
+  },
+  "popup_account": {
+    "message": "Signed in as $1",
+    "description": "Footer; $1 = username"
+  },
+  "popup_untitled": {
+    "message": "Untitled",
+    "description": "Fallback page title"
+  },
+  "options_page_title": {
+    "message": "readr – Settings",
+    "description": "Options document title"
+  },
+  "options_subtitle": {
+    "message": "Browser extension",
+    "description": "Subtitle under the wordmark"
+  },
+  "options_server_heading": {
+    "message": "Server",
+    "description": "Server section heading"
+  },
+  "options_server_text": {
+    "message": "The address of your readr server, for example https://readr.example.com.",
+    "description": "Server section text"
+  },
+  "options_server_label": {
+    "message": "Server address",
+    "description": "Server URL field label"
+  },
+  "options_server_placeholder": {
+    "message": "https://readr.example.com",
+    "description": "Server URL placeholder"
+  },
+  "options_server_test": {
+    "message": "Test connection",
+    "description": "Tests the server URL"
+  },
+  "options_status_idle": {
+    "message": "Not checked yet",
+    "description": "Connection status before testing"
+  },
+  "options_status_checking": {
+    "message": "Connecting…",
+    "description": "Connection status while testing"
+  },
+  "options_status_ok": {
+    "message": "Connected · readr $1",
+    "description": "Connection status on success; $1 = server version"
+  },
+  "options_status_registration": {
+    "message": "Registration open",
+    "description": "Shown when the server accepts new accounts"
+  },
+  "options_account_heading": {
+    "message": "Account",
+    "description": "Account section heading"
+  },
+  "options_account_text": {
+    "message": "Sign in with your readr account. The extension then shows up as its own device in your sessions.",
+    "description": "Account section text"
+  },
+  "options_username": {
+    "message": "Username",
+    "description": "Username field label"
+  },
+  "options_password": {
+    "message": "Password",
+    "description": "Password field label"
+  },
+  "options_login": {
+    "message": "Sign in",
+    "description": "Login button"
+  },
+  "options_logging_in": {
+    "message": "Signing in…",
+    "description": "Login button while busy"
+  },
+  "options_logout": {
+    "message": "Sign out",
+    "description": "Logout button"
+  },
+  "options_device": {
+    "message": "Device: $1",
+    "description": "Device name line; $1 = device name"
+  },
+  "options_need_server": {
+    "message": "Check the server address first.",
+    "description": "Login hint when no server is verified"
+  },
+  "options_server_changed": {
+    "message": "New server. Please sign in again.",
+    "description": "Shown after the server URL changed"
+  },
+  "options_shortcut_heading": {
+    "message": "Keyboard shortcut",
+    "description": "Shortcut section heading"
+  },
+  "options_shortcut_text": {
+    "message": "Saves the current page without opening the popup. Right-clicking pages and links does the same.",
+    "description": "Shortcut explanation"
+  },
+  "options_shortcut_none": {
+    "message": "not set",
+    "description": "Shown when the shortcut is unassigned"
+  },
+  "options_shortcut_change": {
+    "message": "Change shortcut",
+    "description": "Opens the Chrome shortcut settings"
+  },
+  "error_network": {
+    "message": "Can't reach the server. Check the address and your connection.",
+    "description": "Network failure"
+  },
+  "error_timeout": {
+    "message": "The server took too long to respond.",
+    "description": "Request timeout"
+  },
+  "error_empty_url": {
+    "message": "Please enter a server address.",
+    "description": "Empty server URL"
+  },
+  "error_invalid_url": {
+    "message": "That's not a valid server address.",
+    "description": "Malformed server URL"
+  },
+  "error_not_readr": {
+    "message": "There's no readr server at this address.",
+    "description": "Health check returned something else"
+  },
+  "error_missing_fields": {
+    "message": "Please enter your username and password.",
+    "description": "Empty login form"
+  },
+  "error_invalid_credentials": {
+    "message": "Wrong username or password.",
+    "description": "Login rejected"
+  },
+  "error_rate_limited": {
+    "message": "Too many attempts. Please wait a moment.",
+    "description": "HTTP 429"
+  },
+  "error_unauthorized": {
+    "message": "Please sign in again.",
+    "description": "Token rejected"
+  },
+  "error_too_large": {
+    "message": "This page is too large to save.",
+    "description": "HTTP 413"
+  },
+  "error_extraction_failed": {
+    "message": "No readable text was found on this page.",
+    "description": "Readability found nothing"
+  },
+  "error_fetch_failed": {
+    "message": "The server couldn't load the page.",
+    "description": "Server-side fetch failed"
+  },
+  "error_unsupported_page": {
+    "message": "This page can't be saved.",
+    "description": "chrome:// and similar pages"
+  },
+  "error_not_configured": {
+    "message": "readr isn't set up yet.",
+    "description": "No server or login yet"
+  },
+  "error_server": {
+    "message": "Something went wrong on the server. Please try again later.",
+    "description": "HTTP 5xx"
+  },
+  "error_unknown": {
+    "message": "Unknown error ($1).",
+    "description": "Fallback; $1 = error code"
+  }
+}

@@ -7,6 +7,7 @@ import '../../app/providers.dart';
 import '../../core/design/tokens.dart';
 import '../../core/widgets/widgets.dart';
 import '../../import/importer.dart';
+import '../../l10n/l10n.dart';
 import '../../core/util/haptics.dart';
 
 /// Whether floating chrome (the nav bar) is shown; the feed hides it while
@@ -24,14 +25,14 @@ class _Dest {
   const _Dest(this.icon, this.label);
 
   final IconData icon;
-  final String label;
+  final String Function(AppLocalizations) label;
 }
 
-const _dests = [
-  _Dest(LucideIcons.layers, 'Feed'),
-  _Dest(LucideIcons.libraryBig, 'Bibliothek'),
-  _Dest(LucideIcons.chartColumn, 'Statistik'),
-  _Dest(LucideIcons.user, 'Profil'),
+final _dests = [
+  _Dest(LucideIcons.layers, (l) => l.navFeed),
+  _Dest(LucideIcons.libraryBig, (l) => l.navLibrary),
+  _Dest(LucideIcons.chartColumn, (l) => l.navStats),
+  _Dest(LucideIcons.user, (l) => l.navProfile),
 ];
 
 /// Bottom padding for scrollable shell screens. The Scaffold already adds
@@ -43,23 +44,24 @@ double navReserve(BuildContext context) => MediaQuery.paddingOf(context).bottom 
 Future<void> runImport(BuildContext context, WidgetRef ref) async {
   final importer = Importer(ref.read(servicesProvider), ref.read(libraryRepoProvider));
   final messenger = ScaffoldMessenger.of(context);
+  final l = context.l10n;
   final report = await importer.pickAndImport(
+    dialogTitle: l.importTitle,
     onProgress: (done, total, name) {
       if (total > 1 && done < total) {
         messenger
           ..hideCurrentSnackBar()
           ..showSnackBar(
-            SnackBar(content: Text('Importiere ${done + 1} von $total …'), duration: const Duration(seconds: 20)),
+            SnackBar(content: Text(l.importProgress(done + 1, total)), duration: const Duration(seconds: 20)),
           );
       }
     },
   );
   messenger.hideCurrentSnackBar();
   final parts = <String>[
-    if (report.added == 1) '1 Titel hinzugefügt',
-    if (report.added > 1) '${report.added} Titel hinzugefügt',
-    if (report.duplicates > 0) '${report.duplicates} schon vorhanden',
-    if (report.errors.isNotEmpty) '${report.errors.length} fehlgeschlagen',
+    if (report.added > 0) l.importAdded(report.added),
+    if (report.duplicates > 0) l.importDuplicates(report.duplicates),
+    if (report.failed.isNotEmpty) l.importFailed(report.failed.length),
   ];
   if (parts.isNotEmpty) {
     messenger.showSnackBar(SnackBar(content: Text(parts.join(' · '))));
@@ -149,12 +151,7 @@ class _BottomNav extends StatelessWidget {
         SizedBox(width: t.space.sm),
         Glass(
           padding: EdgeInsets.all(t.space.xs + 2),
-          child: IconBtn(
-            icon: LucideIcons.plus,
-            label: 'Bücher & Dokumente hinzufügen',
-            color: c.onChrome,
-            onTap: onAdd,
-          ),
+          child: IconBtn(icon: LucideIcons.plus, label: context.l10n.importTitle, color: c.onChrome, onTap: onAdd),
         ),
       ],
     );
@@ -174,9 +171,10 @@ class _NavItem extends StatelessWidget {
     final c = t.colors;
     final m = context.motion;
     final fg = active ? c.onChrome : c.onChromeMuted;
+    final label = dest.label(context.l10n);
     return Pressable(
       onTap: onTap,
-      semanticLabel: dest.label,
+      semanticLabel: label,
       radius: t.shape.chipRadius,
       pressedScale: 0.92,
       child: AnimatedContainer(
@@ -198,7 +196,7 @@ class _NavItem extends StatelessWidget {
               child: active
                   ? Padding(
                       padding: EdgeInsets.only(left: t.space.sm),
-                      child: Text(dest.label, style: t.text.label.copyWith(color: fg)),
+                      child: Text(label, style: t.text.label.copyWith(color: fg)),
                     )
                   : const SizedBox(height: 0),
             ),
@@ -221,6 +219,7 @@ class _SideNav extends StatelessWidget {
     final t = context.tokens;
     final c = t.colors;
     final m = context.motion;
+    final l = context.l10n;
     return SafeArea(
       right: false,
       child: Padding(
@@ -242,7 +241,7 @@ class _SideNav extends StatelessWidget {
                     padding: EdgeInsets.only(bottom: t.space.xs),
                     child: Pressable(
                       onTap: () => onSelect(i),
-                      semanticLabel: _dests[i].label,
+                      semanticLabel: _dests[i].label(l),
                       radius: t.shape.controlRadius,
                       pressedScale: 0.97,
                       child: AnimatedContainer(
@@ -258,7 +257,7 @@ class _SideNav extends StatelessWidget {
                             Icon(_dests[i].icon, size: 22, color: i == current ? c.onChrome : c.onChromeMuted),
                             SizedBox(width: t.space.md),
                             Text(
-                              _dests[i].label,
+                              _dests[i].label(l),
                               style: t.text.label.copyWith(color: i == current ? c.onChrome : c.onChromeMuted),
                             ),
                           ],
@@ -269,7 +268,7 @@ class _SideNav extends StatelessWidget {
                 const Spacer(),
                 Pressable(
                   onTap: onAdd,
-                  semanticLabel: 'Hinzufügen',
+                  semanticLabel: l.commonAdd,
                   radius: t.shape.controlRadius,
                   child: Container(
                     padding: EdgeInsets.symmetric(horizontal: t.space.md, vertical: t.space.md),
@@ -278,7 +277,7 @@ class _SideNav extends StatelessWidget {
                       children: [
                         Icon(LucideIcons.plus, size: 22, color: c.chrome.withValues(alpha: 1)),
                         SizedBox(width: t.space.md),
-                        Text('Hinzufügen', style: t.text.label.copyWith(color: c.chrome.withValues(alpha: 1))),
+                        Text(l.commonAdd, style: t.text.label.copyWith(color: c.chrome.withValues(alpha: 1))),
                       ],
                     ),
                   ),

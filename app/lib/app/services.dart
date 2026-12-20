@@ -108,15 +108,17 @@ class AppServices {
     return AppServices._(db, records, Blobs(db, files), device, _deviceName());
   }
 
+  /// Stored with sessions and progress on the server, so it stays in English
+  /// whatever the UI language is.
   static String _deviceName() {
     if (kIsWeb) return 'Browser';
     return switch (defaultTargetPlatform) {
       TargetPlatform.android => 'Android',
       TargetPlatform.iOS => 'iPhone/iPad',
-      TargetPlatform.windows => 'Windows-PC',
+      TargetPlatform.windows => 'Windows PC',
       TargetPlatform.macOS => 'Mac',
-      TargetPlatform.linux => 'Linux-PC',
-      TargetPlatform.fuchsia => 'Gerät',
+      TargetPlatform.linux => 'Linux PC',
+      TargetPlatform.fuchsia => 'Device',
     };
   }
 

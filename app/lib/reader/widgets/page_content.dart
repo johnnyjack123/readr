@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
 import '../document/doc_model.dart';
 import '../engine/layout.dart';
 import '../engine/reader_style.dart';
@@ -168,7 +169,7 @@ class BlockFrame extends StatelessWidget {
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: style.fontSize * 0.8, vertical: 4),
                 child: Text(
-                  'Seite ${block.page} · Original',
+                  context.l10n.readerPageMarker(block.page ?? 1),
                   style: style.base.copyWith(fontSize: style.fontSize * 0.68, color: style.inkMuted, height: 1.2),
                 ),
               ),

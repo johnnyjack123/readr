@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/design/theme_spec.dart';
 import '../../core/design/tokens.dart';
 import '../../core/widgets/widgets.dart';
+import '../../l10n/l10n.dart';
 
 /// Miniature of the feed rendered with [spec]'s own tokens, so the picker
 /// shows each theme as it really looks rather than as a colour swatch.
@@ -20,6 +21,7 @@ class ThemePreview extends StatelessWidget {
     final m = context.motion;
     final t = spec.tokens;
     final c = t.colors;
+    final l = context.l10n;
     final mini = Container(
       decoration: BoxDecoration(gradient: t.canvasGradient, borderRadius: outer.shape.cardRadius),
       padding: const EdgeInsets.fromLTRB(10, 12, 10, 0),
@@ -31,10 +33,10 @@ class ThemePreview extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(color: c.chipSelected, borderRadius: BorderRadius.circular(99)),
-                child: Text('Alle', style: t.text.label.copyWith(fontSize: 10, color: c.onChipSelected)),
+                child: Text(l.commonAll, style: t.text.label.copyWith(fontSize: 10, color: c.onChipSelected)),
               ),
               const SizedBox(width: 6),
-              Text('Artikel', style: t.text.label.copyWith(fontSize: 10, color: c.onCanvasMuted)),
+              Text(l.commonArticles, style: t.text.label.copyWith(fontSize: 10, color: c.onCanvasMuted)),
             ],
           ),
           const SizedBox(height: 10),
@@ -51,7 +53,7 @@ class ThemePreview extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   Text(
-                    'Der Titel',
+                    l.settingsThemePreviewTitle,
                     maxLines: 2,
                     style: t.text.display.copyWith(fontSize: 19, height: 1.05, color: c.onCard),
                   ),
@@ -81,7 +83,7 @@ class ThemePreview extends StatelessWidget {
       onTap: onTap,
       haptic: true,
       radius: outer.shape.cardRadius,
-      semanticLabel: 'Theme ${spec.name}${selected ? ', ausgewählt' : ''}',
+      semanticLabel: selected ? l.settingsThemeOptionSelected(spec.name) : l.settingsThemeOption(spec.name),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

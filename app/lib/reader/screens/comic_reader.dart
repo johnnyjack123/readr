@@ -10,6 +10,7 @@ import '../../core/design/tokens.dart';
 import '../../core/util/format.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models/models.dart';
+import '../../l10n/l10n.dart';
 import '../document/zip_access.dart';
 import '../widgets/reader_chrome.dart';
 import 'reading_session.dart';
@@ -102,6 +103,7 @@ class _ComicReaderState extends ConsumerState<ComicReader> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = t.colors;
+    final l = context.l10n;
     final size = MediaQuery.sizeOf(context);
     final spread = size.width > size.height * 1.2 && size.width > 800;
     if (spread != _spread) {
@@ -181,7 +183,7 @@ class _ComicReaderState extends ConsumerState<ComicReader> {
                 actions: [
                   IconBtn(
                     icon: _rtl ? LucideIcons.arrowLeftToLine : LucideIcons.arrowRightToLine,
-                    label: _rtl ? 'Leserichtung: rechts nach links' : 'Leserichtung: links nach rechts',
+                    label: _rtl ? l.readerDirectionRtl : l.readerDirectionLtr,
                     color: c.onChrome,
                     onTap: () {
                       setState(() => _rtl = !_rtl);
@@ -190,7 +192,7 @@ class _ComicReaderState extends ConsumerState<ComicReader> {
                   ),
                   IconBtn(
                     icon: here != null ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
-                    label: 'Lesezeichen',
+                    label: l.readerBookmark,
                     color: c.onChrome,
                     active: here != null,
                     activeColor: c.onChrome,
@@ -204,7 +206,6 @@ class _ComicReaderState extends ConsumerState<ComicReader> {
                           Locator(page: _page),
                           percent: _percent,
                           page: _page,
-                          label: 'Seite $_page',
                         );
                       }
                     },
@@ -212,8 +213,8 @@ class _ComicReaderState extends ConsumerState<ComicReader> {
                 ],
                 bottom: ReaderScrubber(
                   percent: _percent,
-                  label: 'Seite $_page von $_count · ${Fmt.percent(_percent)}',
-                  preview: (v) => 'Seite ${(v * (_count - 1)).round() + 1}',
+                  label: '${l.commonPageOf(_page, _count)} · ${Fmt.percent(_percent)}',
+                  preview: (v) => l.commonPage((v * (_count - 1)).round() + 1),
                   onSeek: (v) => _pc.jumpToPage(_pageToIndex((v * (_count - 1)).round() + 1)),
                 ),
               ),

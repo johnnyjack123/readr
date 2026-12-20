@@ -1,4 +1,8 @@
 {
+  "locale_code": {
+    "message": "de",
+    "description": "BCP 47 tag of this translation; set as the pages' lang attribute"
+  },
   "ext_name": {
     "message": "readr",
     "description": "Extension name"

@@ -8,6 +8,7 @@ import '../../app/repositories.dart';
 import '../../core/design/tokens.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models/models.dart';
+import '../../l10n/l10n.dart';
 import '../../core/util/haptics.dart';
 
 enum InkTool { pen, marker, textbox, eraser }
@@ -221,11 +222,12 @@ class AnnotationToolbar extends StatelessWidget {
     final t = context.tokens;
     final c = t.colors;
     final palette = paletteFor(tool);
-    const tools = [
-      (InkTool.pen, LucideIcons.penLine, 'Stift'),
-      (InkTool.marker, LucideIcons.highlighter, 'Marker'),
-      (InkTool.textbox, LucideIcons.type, 'Textfeld'),
-      (InkTool.eraser, LucideIcons.eraser, 'Radierer'),
+    final l = context.l10n;
+    final tools = [
+      (InkTool.pen, LucideIcons.penLine, l.annotPen),
+      (InkTool.marker, LucideIcons.highlighter, l.annotMarker),
+      (InkTool.textbox, LucideIcons.type, l.annotTextbox),
+      (InkTool.eraser, LucideIcons.eraser, l.annotEraser),
     ];
     return Glass(
       padding: EdgeInsets.all(t.space.xs),
@@ -246,7 +248,7 @@ class AnnotationToolbar extends StatelessWidget {
                           Semantics(
                             button: true,
                             selected: p == color,
-                            label: 'Farbe',
+                            label: l.annotColor,
                             child: Pressable(
                               onTap: () => onColor(p),
                               radius: BorderRadius.circular(99),
@@ -288,9 +290,9 @@ class AnnotationToolbar extends StatelessWidget {
                   },
                 ),
               SizedBox(width: t.space.xs),
-              IconBtn(icon: LucideIcons.undo2, label: 'Rückgängig', color: c.onChrome, onTap: onUndo),
-              IconBtn(icon: LucideIcons.redo2, label: 'Wiederholen', color: c.onChrome, onTap: onRedo),
-              IconBtn(icon: LucideIcons.check, label: 'Fertig', color: c.onChrome, onTap: onDone),
+              IconBtn(icon: LucideIcons.undo2, label: l.annotUndo, color: c.onChrome, onTap: onUndo),
+              IconBtn(icon: LucideIcons.redo2, label: l.annotRedo, color: c.onChrome, onTap: onRedo),
+              IconBtn(icon: LucideIcons.check, label: l.commonDone, color: c.onChrome, onTap: onDone),
             ],
           ),
         ],
@@ -343,18 +345,19 @@ Future<String?> editTextbox(BuildContext context, {String? initial}) {
   return showDialog<String>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Textfeld'),
+      title: Text(context.l10n.annotTextbox),
       content: TextField(
         controller: ctrl,
         autofocus: true,
         minLines: 2,
         maxLines: 6,
-        decoration: const InputDecoration(hintText: 'Text eingeben'),
+        decoration: InputDecoration(hintText: context.l10n.annotTextHint),
       ),
       actions: [
-        if (initial != null) TextButton(onPressed: () => Navigator.pop(context, ''), child: const Text('Löschen')),
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
-        FilledButton(onPressed: () => Navigator.pop(context, ctrl.text), child: const Text('Fertig')),
+        if (initial != null)
+          TextButton(onPressed: () => Navigator.pop(context, ''), child: Text(context.l10n.commonDelete)),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(context.l10n.commonCancel)),
+        FilledButton(onPressed: () => Navigator.pop(context, ctrl.text), child: Text(context.l10n.commonDone)),
       ],
     ),
   ).whenComplete(ctrl.dispose);
@@ -372,6 +375,7 @@ Future<void> showHighlightActions(
     final t = sheetContext.tokens;
     final c = t.colors;
     final quote = annotation.quote ?? '';
+    final l = sheetContext.l10n;
     return Padding(
       padding: EdgeInsets.fromLTRB(t.space.xl, 0, t.space.xl, t.space.xl),
       child: Column(
@@ -383,7 +387,7 @@ Future<void> showHighlightActions(
               padding: EdgeInsets.all(t.space.lg),
               decoration: BoxDecoration(color: c.sunken, borderRadius: t.shape.controlRadius),
               child: Text(
-                '„$quote“',
+                l.commonQuoted(quote),
                 maxLines: 6,
                 overflow: TextOverflow.ellipsis,
                 style: t.text.body.copyWith(color: c.onSurface, fontStyle: FontStyle.italic),
@@ -404,7 +408,7 @@ Future<void> showHighlightActions(
                     Navigator.pop(sheetContext);
                   },
                   radius: BorderRadius.circular(99),
-                  semanticLabel: 'Farbe ändern',
+                  semanticLabel: l.annotChangeColor,
                   child: SizedBox.square(
                     dimension: t.space.hitTarget,
                     child: Center(
@@ -428,16 +432,16 @@ Future<void> showHighlightActions(
               if (quote.isNotEmpty)
                 SettingsTile(
                   icon: LucideIcons.copy,
-                  title: 'Text kopieren',
+                  title: l.annotCopyText,
                   onTap: () {
                     Clipboard.setData(ClipboardData(text: quote));
                     Navigator.pop(sheetContext);
-                    toast(context, 'Kopiert');
+                    toast(context, l.commonCopied);
                   },
                 ),
               SettingsTile(
                 icon: LucideIcons.stickyNote,
-                title: annotation.note?.isNotEmpty == true ? 'Notiz bearbeiten' : 'Notiz hinzufügen',
+                title: annotation.note?.isNotEmpty == true ? l.annotEditNote : l.readerAddNote,
                 onTap: () async {
                   Navigator.pop(sheetContext);
                   final note = await editTextbox(context, initial: annotation.note);
@@ -446,7 +450,7 @@ Future<void> showHighlightActions(
               ),
               SettingsTile(
                 icon: LucideIcons.trash2,
-                title: 'Markierung löschen',
+                title: l.annotDeleteHighlight,
                 danger: true,
                 onTap: () {
                   repo.deleteAnnotation(annotation.id);

@@ -7,21 +7,9 @@ import '../../core/design/tokens.dart';
 import '../../core/util/format.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/sync/api.dart';
+import '../../l10n/l10n.dart';
 import '../book/book_sheet.dart';
-
-/// German text for account-related API errors.
-String accountError(ApiException e) => switch (e.code) {
-  'invalid_credentials' => 'Das aktuelle Passwort stimmt nicht.',
-  'invalid_request' => 'Benutzername: 3–32 Zeichen (Buchstaben, Ziffern, . _ -). Passwort: mindestens 8 Zeichen.',
-  'username_taken' => 'Dieser Benutzername ist vergeben.',
-  'last_admin' => 'Es muss mindestens ein Administrator übrig bleiben.',
-  'cannot_delete_self' => 'Du kannst dein eigenes Konto hier nicht löschen.',
-  'forbidden' => 'Dafür brauchst du Administratorrechte.',
-  'not_found' => 'Diesen Benutzer gibt es nicht mehr.',
-  'rate_limited' => 'Zu viele Versuche. Bitte warte eine Minute.',
-  'offline' || 'timeout' => 'Server nicht erreichbar.',
-  _ => e.message,
-};
+import '../common/status_text.dart';
 
 /// Inline error line used by the forms below.
 class _ErrorLine extends StatelessWidget {
@@ -99,11 +87,11 @@ class _ChangePasswordSheetState extends ConsumerState<ChangePasswordSheet> {
 
   Future<void> _submit() async {
     if (_next.text.length < 8) {
-      setState(() => _error = 'Das neue Passwort braucht mindestens 8 Zeichen.');
+      setState(() => _error = context.l10n.passwordNewTooShort);
       return;
     }
     if (_next.text != _repeat.text) {
-      setState(() => _error = 'Die beiden neuen Passwörter stimmen nicht überein.');
+      setState(() => _error = context.l10n.passwordMismatch);
       return;
     }
     setState(() {
@@ -114,9 +102,9 @@ class _ChangePasswordSheetState extends ConsumerState<ChangePasswordSheet> {
       await ref.read(syncProvider.notifier).withApi((api) => api.changePassword(_current.text, _next.text));
       if (!mounted) return;
       Navigator.pop(context);
-      toast(context, 'Passwort geändert – deine anderen Geräte wurden abgemeldet.');
+      toast(context, context.l10n.passwordChanged);
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = accountError(e));
+      if (mounted) setState(() => _error = accountErrorText(context.l10n, e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -126,6 +114,7 @@ class _ChangePasswordSheetState extends ConsumerState<ChangePasswordSheet> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = t.colors;
+    final l = context.l10n;
     return Padding(
       padding: EdgeInsets.fromLTRB(t.space.xl, 0, t.space.xl, t.space.xl + MediaQuery.viewInsetsOf(context).bottom),
       child: AutofillGroup(
@@ -133,37 +122,34 @@ class _ChangePasswordSheetState extends ConsumerState<ChangePasswordSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Passwort ändern', style: t.text.headline.copyWith(color: c.onSurface)),
+            Text(l.profileChangePassword, style: t.text.headline.copyWith(color: c.onSurface)),
             SizedBox(height: t.space.xs),
-            Text(
-              'Alle anderen Geräte werden danach abgemeldet.',
-              style: t.text.caption.copyWith(color: c.onSurfaceMuted),
-            ),
+            Text(l.passwordChangeNote, style: t.text.caption.copyWith(color: c.onSurfaceMuted)),
             SizedBox(height: t.space.lg),
             TextField(
               controller: _current,
               obscureText: true,
               autofillHints: const [AutofillHints.password],
-              decoration: const InputDecoration(labelText: 'Aktuelles Passwort'),
+              decoration: InputDecoration(labelText: l.passwordCurrent),
             ),
             SizedBox(height: t.space.md),
             TextField(
               controller: _next,
               obscureText: true,
               autofillHints: const [AutofillHints.newPassword],
-              decoration: const InputDecoration(labelText: 'Neues Passwort', helperText: 'Mindestens 8 Zeichen'),
+              decoration: InputDecoration(labelText: l.passwordNew, helperText: l.signInPasswordHelper),
             ),
             SizedBox(height: t.space.md),
             TextField(
               controller: _repeat,
               obscureText: true,
               autofillHints: const [AutofillHints.newPassword],
-              decoration: const InputDecoration(labelText: 'Neues Passwort wiederholen'),
+              decoration: InputDecoration(labelText: l.passwordRepeat),
               onSubmitted: (_) => _submit(),
             ),
             _ErrorLine(_error),
             SizedBox(height: t.space.xl),
-            _SubmitButton(label: 'Passwort ändern', busy: _busy, onPressed: _submit),
+            _SubmitButton(label: l.profileChangePassword, busy: _busy, onPressed: _submit),
           ],
         ),
       ),
@@ -205,6 +191,7 @@ class _AdminUsersSheetState extends ConsumerState<AdminUsersSheet> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = t.colors;
+    final l = context.l10n;
     final me = ref.watch(syncProvider.select((s) => s.account?.username));
     return Padding(
       padding: EdgeInsets.fromLTRB(t.space.xl, 0, t.space.xl, t.space.xl),
@@ -215,9 +202,9 @@ class _AdminUsersSheetState extends ConsumerState<AdminUsersSheet> {
           Row(
             children: [
               Expanded(
-                child: Text('Benutzer', style: t.text.headline.copyWith(color: c.onSurface)),
+                child: Text(l.usersTitle, style: t.text.headline.copyWith(color: c.onSurface)),
               ),
-              IconBtn(icon: LucideIcons.userPlus, label: 'Benutzer anlegen', color: c.onSurface, onTap: _add),
+              IconBtn(icon: LucideIcons.userPlus, label: l.usersAdd, color: c.onSurface, onTap: _add),
             ],
           ),
           SizedBox(height: t.space.md),
@@ -229,9 +216,9 @@ class _AdminUsersSheetState extends ConsumerState<AdminUsersSheet> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _ErrorLine(e is ApiException ? accountError(e) : '$e'),
+                    _ErrorLine(e is ApiException ? accountErrorText(context.l10n, e) : '$e'),
                     SizedBox(height: t.space.md),
-                    OutlinedButton(onPressed: _reload, child: const Text('Erneut versuchen')),
+                    OutlinedButton(onPressed: _reload, child: Text(l.commonRetry)),
                   ],
                 );
               }
@@ -252,13 +239,13 @@ class _AdminUsersSheetState extends ConsumerState<AdminUsersSheet> {
                   for (final u in users)
                     SettingsTile(
                       icon: u.isAdmin ? LucideIcons.shieldCheck : LucideIcons.user,
-                      title: '${u.displayName}${u.username == me ? ' (du)' : ''}',
+                      title: u.username == me ? l.usersYou(u.displayName) : u.displayName,
                       subtitle: [
                         '@${u.username}',
-                        if (u.isAdmin) 'Administrator',
-                        '${u.sessionCount} ${u.sessionCount == 1 ? 'Gerät' : 'Geräte'}',
+                        if (u.isAdmin) l.usersAdmin,
+                        l.usersDeviceCount(u.sessionCount),
                         Fmt.bytes(u.storageBytes),
-                        if (u.lastSeenAt != null) 'aktiv ${Fmt.relative(u.lastSeenAt!)}',
+                        if (u.lastSeenAt != null) l.usersActive(Fmt.relative(u.lastSeenAt!)),
                       ].join(' · '),
                       trailing: Icon(LucideIcons.chevronRight, color: c.onSurfaceMuted),
                       onTap: () => _open(u, me),
@@ -315,9 +302,9 @@ class _NewUserSheetState extends ConsumerState<_NewUserSheet> {
           );
       if (!mounted) return;
       Navigator.pop(context, true);
-      toast(context, '„${u.username}“ angelegt');
+      toast(context, context.l10n.usersCreated(u.username));
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = accountError(e));
+      if (mounted) setState(() => _error = accountErrorText(context.l10n, e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -327,40 +314,38 @@ class _NewUserSheetState extends ConsumerState<_NewUserSheet> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = t.colors;
+    final l = context.l10n;
     return Padding(
       padding: EdgeInsets.fromLTRB(t.space.xl, 0, t.space.xl, t.space.xl + MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Benutzer anlegen', style: t.text.headline.copyWith(color: c.onSurface)),
+          Text(l.usersAdd, style: t.text.headline.copyWith(color: c.onSurface)),
           SizedBox(height: t.space.lg),
           TextField(
             controller: _user,
             autocorrect: false,
-            decoration: const InputDecoration(
-              labelText: 'Benutzername',
-              helperText: '3–32 Zeichen: Buchstaben, Ziffern, . _ -',
-            ),
+            decoration: InputDecoration(labelText: l.signInUsername, helperText: l.usersUsernameHelper),
           ),
           SizedBox(height: t.space.md),
           TextField(
             controller: _name,
-            decoration: const InputDecoration(labelText: 'Anzeigename (optional)'),
+            decoration: InputDecoration(labelText: l.usersDisplayName),
           ),
           SizedBox(height: t.space.md),
           TextField(
             controller: _pass,
             obscureText: true,
-            decoration: const InputDecoration(labelText: 'Passwort', helperText: 'Mindestens 8 Zeichen'),
+            decoration: InputDecoration(labelText: l.signInPassword, helperText: l.signInPasswordHelper),
           ),
           SizedBox(height: t.space.md),
           SettingsGroup(
             children: [
               SwitchTile(
                 icon: LucideIcons.shieldCheck,
-                title: 'Administrator',
-                subtitle: 'Darf Benutzer anlegen, ändern und löschen',
+                title: l.usersAdmin,
+                subtitle: l.usersAdminHint,
                 value: _admin,
                 onChanged: (v) => setState(() => _admin = v),
               ),
@@ -368,7 +353,7 @@ class _NewUserSheetState extends ConsumerState<_NewUserSheet> {
           ),
           _ErrorLine(_error),
           SizedBox(height: t.space.xl),
-          _SubmitButton(label: 'Anlegen', busy: _busy, onPressed: _submit),
+          _SubmitButton(label: l.commonCreate, busy: _busy, onPressed: _submit),
         ],
       ),
     );
@@ -400,7 +385,7 @@ class _UserActionsSheetState extends ConsumerState<_UserActionsSheet> {
     try {
       await action();
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = accountError(e));
+      if (mounted) setState(() => _error = accountErrorText(context.l10n, e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -414,36 +399,36 @@ class _UserActionsSheetState extends ConsumerState<_UserActionsSheet> {
   Future<void> _resetPassword() async {
     final pass = await promptText(
       context,
-      title: 'Neues Passwort für „${widget.user.username}“',
-      hint: 'Mindestens 8 Zeichen',
+      title: context.l10n.usersNewPasswordFor(widget.user.username),
+      hint: context.l10n.signInPasswordHelper,
     );
     if (pass == null || !mounted) return;
     if (pass.length < 8) {
-      setState(() => _error = 'Das Passwort braucht mindestens 8 Zeichen.');
+      setState(() => _error = context.l10n.passwordTooShort);
       return;
     }
     await _run(() async {
       await _sync.withApi((api) => api.adminUpdateUser(widget.user.id, password: pass));
       if (!mounted) return;
       Navigator.pop(context, true);
-      toast(context, 'Passwort geändert – alle Geräte von „${widget.user.username}“ wurden abgemeldet.');
+      toast(context, context.l10n.usersPasswordReset(widget.user.username));
     });
   }
 
   Future<void> _delete() async {
+    final l = context.l10n;
     final ok = await confirm(
       context,
-      title: '„${widget.user.username}“ löschen?',
-      message:
-          'Das Konto wird mit allen Büchern, Markierungen, Lesefortschritten und Dateien endgültig vom Server gelöscht. Das lässt sich nicht rückgängig machen.',
-      action: 'Endgültig löschen',
+      title: l.usersDeleteTitle(widget.user.username),
+      message: l.usersDeleteMessage,
+      action: l.usersDeleteAction,
     );
     if (!ok || !mounted) return;
     await _run(() async {
       await _sync.withApi((api) => api.adminDeleteUser(widget.user.id));
       if (!mounted) return;
       Navigator.pop(context, true);
-      toast(context, '„${widget.user.username}“ gelöscht');
+      toast(context, context.l10n.usersDeleted(widget.user.username));
     });
   }
 
@@ -451,6 +436,7 @@ class _UserActionsSheetState extends ConsumerState<_UserActionsSheet> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = t.colors;
+    final l = context.l10n;
     final u = widget.user;
     return Padding(
       padding: EdgeInsets.fromLTRB(t.space.xl, 0, t.space.xl, t.space.xl),
@@ -463,32 +449,32 @@ class _UserActionsSheetState extends ConsumerState<_UserActionsSheet> {
           Text(
             [
               '@${u.username}',
-              if (u.createdAt != null) 'seit ${Fmt.dateMs(u.createdAt!)}',
+              if (u.createdAt != null) l.usersSince(Fmt.dateMs(u.createdAt!)),
               Fmt.bytes(u.storageBytes),
             ].join(' · '),
             style: t.text.caption.copyWith(color: c.onSurfaceMuted),
           ),
           SizedBox(height: t.space.lg),
           SettingsGroup(
-            footer: widget.isSelf ? 'Dein eigenes Konto verwaltest du über „Passwort ändern“ im Profil.' : null,
+            footer: widget.isSelf ? l.usersSelfFooter : null,
             children: [
               SwitchTile(
                 icon: LucideIcons.shieldCheck,
-                title: 'Administrator',
-                subtitle: widget.isSelf ? 'Eigene Rechte lassen sich hier nicht ändern' : 'Darf Benutzer verwalten',
+                title: l.usersAdmin,
+                subtitle: widget.isSelf ? l.usersAdminSelf : l.usersAdminHintShort,
                 value: _admin,
                 onChanged: widget.isSelf || _busy ? null : _toggleAdmin,
               ),
               if (!widget.isSelf) ...[
                 SettingsTile(
                   icon: LucideIcons.keyRound,
-                  title: 'Passwort zurücksetzen',
-                  subtitle: 'Meldet alle Geräte dieses Kontos ab',
+                  title: l.usersResetPassword,
+                  subtitle: l.usersResetPasswordHint,
                   onTap: _busy ? null : _resetPassword,
                 ),
                 SettingsTile(
                   icon: LucideIcons.trash2,
-                  title: 'Benutzer löschen',
+                  title: l.usersDelete,
                   danger: true,
                   onTap: _busy ? null : _delete,
                 ),

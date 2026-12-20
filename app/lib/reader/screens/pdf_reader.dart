@@ -12,6 +12,7 @@ import '../../core/design/tokens.dart';
 import '../../core/util/format.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models/models.dart';
+import '../../l10n/l10n.dart';
 import '../annotate/annotation_tools.dart';
 import '../annotate/page_text.dart';
 import '../document/pdf_reflow.dart';
@@ -109,8 +110,8 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     if (auto) {
       toast(
         context,
-        'Mehrspaltiges PDF – als Fließtext geöffnet',
-        action: 'Original',
+        context.l10n.readerReflowedNotice,
+        action: context.l10n.readerOriginal,
         onAction: () => _leaveReflow(_page),
       );
     }
@@ -187,7 +188,6 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
         Locator(page: _page),
         percent: _percent,
         page: _page,
-        label: 'Seite $_page',
       );
     }
   }
@@ -442,6 +442,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     final t = context.tokens;
     final c = t.colors;
     final settings = ref.watch(settingsProvider);
+    final l = context.l10n;
 
     if (_reflow && _reflowSource != null) {
       return ReflowReader(
@@ -455,7 +456,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
         extraActions: [
           IconBtn(
             icon: LucideIcons.fileText,
-            label: 'Originallayout',
+            label: l.readerOriginalLayout,
             color: c.onChrome,
             onTap: () {
               final p = ref.read(readingRepoProvider).myProgress(widget.book.id)?.locator.page ?? _page;
@@ -538,43 +539,35 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                 actions: [
                   IconBtn(
                     icon: LucideIcons.penLine,
-                    label: 'Markieren & Zeichnen',
+                    label: l.readerAnnotate,
                     color: c.onChrome,
                     onTap: () => _setTool(InkTool.marker),
                   ),
                   IconBtn(
                     icon: LucideIcons.wrapText,
-                    label: 'Fließtext (Reflow)',
+                    label: l.readerReflow,
                     color: c.onChrome,
                     onTap: () async {
                       final hasText = (await analysePdf(widget.document, layer: widget.textLayer)).hasText;
                       if (!context.mounted) return;
                       if (!hasText) {
-                        toast(
-                          context,
-                          'Dieses PDF enthält keinen Text – Reflow ist erst nach der Texterkennung (OCR) möglich.',
-                        );
+                        toast(context, l.readerNoTextLayer);
                         return;
                       }
                       _saveProgress();
                       await _enterReflow();
                     },
                   ),
-                  IconBtn(
-                    icon: LucideIcons.listTree,
-                    label: 'Inhalt & Lesezeichen',
-                    color: c.onChrome,
-                    onTap: _openToc,
-                  ),
+                  IconBtn(icon: LucideIcons.listTree, label: l.readerContents, color: c.onChrome, onTap: _openToc),
                   IconBtn(
                     icon: LucideIcons.sunMoon,
-                    label: 'Papier',
+                    label: l.readerPaper,
                     color: c.onChrome,
                     onTap: () => showReadrSheet(context, (_) => const ReaderSettingsSheet(reflowable: false)),
                   ),
                   IconBtn(
                     icon: here ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
-                    label: here ? 'Lesezeichen entfernen' : 'Lesezeichen setzen',
+                    label: here ? l.readerBookmarkRemove : l.readerBookmarkAdd,
                     color: c.onChrome,
                     active: here,
                     activeColor: c.onChrome,
@@ -583,8 +576,8 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                 ],
                 bottom: ReaderScrubber(
                   percent: _percent,
-                  label: 'Seite $_page von $_count · ${Fmt.percent(_percent)}',
-                  preview: (v) => 'Seite ${(v * (_count - 1)).round() + 1}',
+                  label: '${l.commonPageOf(_page, _count)} · ${Fmt.percent(_percent)}',
+                  preview: (v) => l.commonPage((v * (_count - 1)).round() + 1),
                   onSeek: (v) => _ctrl.goToPage(pageNumber: (v * (_count - 1)).round() + 1),
                 ),
               ),

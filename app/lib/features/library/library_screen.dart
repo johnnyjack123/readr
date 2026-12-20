@@ -10,6 +10,7 @@ import '../../core/util/format.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models/models.dart';
 import '../../import/importer.dart';
+import '../../l10n/l10n.dart';
 import '../book/book_sheet.dart';
 import '../common/cover.dart';
 import '../shell/app_shell.dart';
@@ -38,21 +39,25 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   _Sort _sort = _Sort.recent;
   bool _grid = true;
 
-  List<_Filter> _filters(List<Collection> cols) => [
-    _Filter('all', 'Alle', (_) => true),
-    _Filter('reading', 'Weiterlesen', (i) => i.isStarted && !i.isFinished),
-    _Filter('unread', 'Ungelesen', (i) => !i.isStarted),
-    _Filter('finished', 'Gelesen', (i) => i.isFinished),
-    _Filter('fav', 'Gemerkt', (i) => i.book.favorite),
+  List<_Filter> _filters(AppLocalizations l, List<Collection> cols) => [
+    _Filter('all', l.commonAll, (_) => true),
+    _Filter('reading', l.libraryFilterReading, (i) => i.isStarted && !i.isFinished),
+    _Filter('unread', l.libraryFilterUnread, (i) => !i.isStarted),
+    _Filter('finished', l.libraryFilterFinished, (i) => i.isFinished),
+    _Filter('fav', l.commonSaved, (i) => i.book.favorite),
     _Filter('pdf', 'PDF', (i) => i.book.format == BookFormat.pdf),
     _Filter(
       'epub',
-      'E-Books',
+      l.libraryFilterEbooks,
       (i) => const {BookFormat.epub, BookFormat.mobi, BookFormat.azw3}.contains(i.book.format),
     ),
-    _Filter('article', 'Artikel', (i) => i.book.format == BookFormat.article || i.book.format == BookFormat.html),
-    _Filter('comic', 'Comics', (i) => i.book.format.isComic),
-    _Filter('text', 'Text', (i) => i.book.format == BookFormat.txt || i.book.format == BookFormat.md),
+    _Filter(
+      'article',
+      l.commonArticles,
+      (i) => i.book.format == BookFormat.article || i.book.format == BookFormat.html,
+    ),
+    _Filter('comic', l.libraryFilterComics, (i) => i.book.format.isComic),
+    _Filter('text', l.libraryFilterText, (i) => i.book.format == BookFormat.txt || i.book.format == BookFormat.md),
     for (final c in cols)
       _Filter(
         'col:${c.id}',
@@ -67,7 +72,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final c = t.colors;
     final items = ref.watch(libraryProvider).value ?? const <LibraryItem>[];
     final cols = ref.watch(collectionsProvider).value ?? const <Collection>[];
-    final filters = _filters(cols);
+    final l = context.l10n;
+    final filters = _filters(l, cols);
     final filter = filters.firstWhere((f) => f.id == _filter, orElse: () => filters.first);
     final q = _query.toLowerCase();
     final shown =
@@ -97,28 +103,28 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       Row(
         children: [
           Expanded(
-            child: Text('Bibliothek', style: t.text.display.copyWith(color: c.onCanvas)),
+            child: Text(l.libraryTitle, style: t.text.display.copyWith(color: c.onCanvas)),
           ),
           IconBtn(
             icon: LucideIcons.folderCog,
-            label: 'Sammlungen verwalten',
+            label: l.libraryManageCollections,
             onTap: () => showReadrSheet(context, (_) => const CollectionsSheet()),
           ),
           PopupMenuButton<_Sort>(
-            tooltip: 'Sortieren',
+            tooltip: l.librarySort,
             initialValue: _sort,
             icon: Icon(LucideIcons.arrowDownUp, color: c.onCanvas),
             onSelected: (s) => setState(() => _sort = s),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: _Sort.recent, child: Text('Zuletzt gelesen')),
-              PopupMenuItem(value: _Sort.added, child: Text('Zuletzt hinzugefügt')),
-              PopupMenuItem(value: _Sort.title, child: Text('Titel')),
-              PopupMenuItem(value: _Sort.author, child: Text('Autor*in')),
+            itemBuilder: (_) => [
+              PopupMenuItem(value: _Sort.recent, child: Text(l.librarySortRecent)),
+              PopupMenuItem(value: _Sort.added, child: Text(l.librarySortAdded)),
+              PopupMenuItem(value: _Sort.title, child: Text(l.librarySortTitle)),
+              PopupMenuItem(value: _Sort.author, child: Text(l.librarySortAuthor)),
             ],
           ),
           IconBtn(
             icon: _grid ? LucideIcons.list : LucideIcons.layoutGrid,
-            label: _grid ? 'Listenansicht' : 'Rasteransicht',
+            label: _grid ? l.libraryListView : l.libraryGridView,
             onTap: () => setState(() => _grid = !_grid),
           ),
         ],
@@ -127,7 +133,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       TextField(
         onChanged: (v) => setState(() => _query = v),
         decoration: InputDecoration(
-          hintText: 'Titel oder Autor*in suchen',
+          hintText: l.librarySearchHint,
           prefixIcon: Icon(LucideIcons.search, color: c.onSurfaceMuted),
         ),
       ),
@@ -171,12 +177,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         hasScrollBody: false,
         child: EmptyState(
           icon: LucideIcons.libraryBig,
-          title: 'Noch keine Titel',
-          message: 'Tippe auf + um Dateien hinzuzufügen.',
+          title: l.libraryEmptyTitle,
+          message: l.libraryEmptyMessage,
           action: FilledButton.icon(
             onPressed: () => runImport(context, ref),
             icon: const Icon(LucideIcons.plus),
-            label: const Text('Hinzufügen'),
+            label: Text(l.commonAdd),
           ),
         ),
       );
@@ -185,7 +191,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         child: Padding(
           padding: EdgeInsets.only(top: t.space.xxl),
           child: Text(
-            'Keine Treffer',
+            l.commonNoResults,
             textAlign: TextAlign.center,
             style: t.text.body.copyWith(color: c.onCanvasMuted),
           ),
@@ -356,7 +362,7 @@ class _ListItem extends StatelessWidget {
               ),
               IconBtn(
                 icon: LucideIcons.ellipsis,
-                label: 'Details',
+                label: context.l10n.commonDetails,
                 color: c.onSurfaceMuted,
                 onTap: () => showBookSheet(context, b.id),
               ),
@@ -378,6 +384,7 @@ class _SuggestionBanner extends ConsumerWidget {
     final t = context.tokens;
     final c = t.colors;
     final entry = suggestions.entries.reduce((a, b) => b.value.length > a.value.length ? b : a);
+    final l = context.l10n;
     return DecoratedBox(
       decoration: t.depth.decoration(color: c.card, radius: t.shape.cardRadius, level: 1),
       child: Padding(
@@ -388,7 +395,7 @@ class _SuggestionBanner extends ConsumerWidget {
             SizedBox(width: t.space.md),
             Expanded(
               child: Text(
-                'Sammlung „${entry.key}“ mit ${entry.value.length} Titeln anlegen?',
+                l.librarySuggestion(entry.value.length, entry.key),
                 style: t.text.label.copyWith(color: c.onCard),
               ),
             ),
@@ -400,9 +407,9 @@ class _SuggestionBanner extends ConsumerWidget {
                 for (final b in entry.value) {
                   repo.setInCollection(b, id, true);
                 }
-                toast(context, 'Sammlung „${entry.key}“ angelegt');
+                toast(context, l.libraryCollectionCreated(entry.key));
               },
-              child: const Text('Anlegen'),
+              child: Text(l.commonCreate),
             ),
           ],
         ),
@@ -422,13 +429,14 @@ class CollectionsSheet extends ConsumerWidget {
     final cols = ref.watch(collectionsProvider).value ?? const <Collection>[];
     final items = ref.watch(libraryProvider).value ?? const <LibraryItem>[];
     final repo = ref.read(libraryRepoProvider);
+    final l = context.l10n;
     return ListView(
       shrinkWrap: true,
       padding: EdgeInsets.fromLTRB(t.space.lg, 0, t.space.lg, t.space.xxl),
       children: [
-        Text('Sammlungen', style: t.text.headline.copyWith(color: c.onSurface)),
+        Text(l.collectionsTitle, style: t.text.headline.copyWith(color: c.onSurface)),
         SizedBox(height: t.space.sm),
-        Text('Sammlungen erscheinen als Reiter im Feed.', style: t.text.caption.copyWith(color: c.onSurfaceMuted)),
+        Text(l.collectionsHint, style: t.text.caption.copyWith(color: c.onSurfaceMuted)),
         SizedBox(height: t.space.lg),
         SettingsGroup(
           children: [
@@ -436,16 +444,16 @@ class CollectionsSheet extends ConsumerWidget {
               SettingsTile(
                 icon: LucideIcons.folder,
                 title: col.emoji == null ? col.name : '${col.emoji} ${col.name}',
-                subtitle: '${items.where((i) => i.book.collectionIds.contains(col.id)).length} Titel',
+                subtitle: l.commonTitleCount(items.where((i) => i.book.collectionIds.contains(col.id)).length),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconBtn(
                       icon: LucideIcons.pencil,
-                      label: 'Umbenennen',
+                      label: l.collectionsRename,
                       color: c.onSurfaceMuted,
                       onTap: () async {
-                        final name = await promptText(context, title: 'Umbenennen', initial: col.name);
+                        final name = await promptText(context, title: l.collectionsRename, initial: col.name);
                         if (name != null && name.trim().isNotEmpty) {
                           repo.updateCollection(col.id, {'name': name.trim()});
                         }
@@ -453,14 +461,14 @@ class CollectionsSheet extends ConsumerWidget {
                     ),
                     IconBtn(
                       icon: LucideIcons.trash2,
-                      label: 'Löschen',
+                      label: l.commonDelete,
                       color: c.danger,
                       onTap: () async {
                         final ok = await confirm(
                           context,
-                          title: 'Sammlung löschen?',
-                          message: 'Die Titel bleiben in deiner Bibliothek.',
-                          action: 'Löschen',
+                          title: l.collectionsDeleteTitle,
+                          message: l.collectionsDeleteMessage,
+                          action: l.commonDelete,
                         );
                         if (ok) repo.deleteCollection(col.id);
                       },
@@ -470,9 +478,9 @@ class CollectionsSheet extends ConsumerWidget {
               ),
             SettingsTile(
               icon: LucideIcons.folderPlus,
-              title: 'Neue Sammlung',
+              title: l.collectionsNew,
               onTap: () async {
-                final name = await promptText(context, title: 'Neue Sammlung', hint: 'z. B. Sci-Fi');
+                final name = await promptText(context, title: l.collectionsNew, hint: l.collectionsNewHint);
                 if (name != null && name.trim().isNotEmpty) repo.createCollection(name);
               },
             ),

@@ -27,7 +27,7 @@ class ReadrThemeSpec {
   final String id;
   final String name;
 
-  /// One-line German description shown in the theme picker.
+  /// One-line English description, shown in the design gallery.
   final String tagline;
   final ReadrTokens tokens;
 

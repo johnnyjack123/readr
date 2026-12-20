@@ -9,6 +9,7 @@ import '../../core/design/tokens.dart';
 import '../../core/util/format.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models/models.dart';
+import '../../l10n/l10n.dart';
 import '../common/cover.dart';
 import '../shell/app_shell.dart';
 
@@ -93,9 +94,6 @@ class ReadingStats {
   }
 }
 
-const _weekday = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-const _month = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
-
 class StatsScreen extends ConsumerWidget {
   const StatsScreen({super.key});
 
@@ -111,6 +109,7 @@ class StatsScreen extends ConsumerWidget {
     final days = stats.lastDays(7);
     final months = stats.months();
     final wide = MediaQuery.sizeOf(context).width >= 900;
+    final l = context.l10n;
 
     Widget card({required Widget child, EdgeInsets? padding}) => DecoratedBox(
       decoration: t.depth.decoration(color: c.surface, radius: t.shape.cardRadius, level: 1),
@@ -127,8 +126,8 @@ class StatsScreen extends ConsumerWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('${stats.todaySeconds ~/ 60}', style: t.text.numeric.copyWith(color: c.onSurface)),
-                Text('Min', style: t.text.caption.copyWith(color: c.onSurfaceMuted)),
+                Text(Fmt.number(stats.todaySeconds ~/ 60), style: t.text.numeric.copyWith(color: c.onSurface)),
+                Text(l.statsMinutesUnit, style: t.text.caption.copyWith(color: c.onSurfaceMuted)),
               ],
             ),
           ),
@@ -137,12 +136,12 @@ class StatsScreen extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('HEUTE', style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
+                Text(l.statsToday.toUpperCase(), style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
                 SizedBox(height: t.space.xs),
                 Text(
                   stats.todaySeconds >= goal
-                      ? 'Tagesziel erreicht!'
-                      : 'Noch ${Fmt.duration(goal - stats.todaySeconds)} bis zum Tagesziel',
+                      ? l.statsGoalReached
+                      : l.statsGoalRemaining(Fmt.duration(goal - stats.todaySeconds)),
                   style: t.text.title.copyWith(color: c.onSurface),
                 ),
                 SizedBox(height: t.space.md),
@@ -151,10 +150,7 @@ class StatsScreen extends ConsumerWidget {
                     Icon(LucideIcons.flame, size: 20, color: c.accent),
                     SizedBox(width: t.space.xs),
                     Flexible(
-                      child: Text(
-                        stats.streak == 1 ? '1 Tag in Folge' : '${stats.streak} Tage in Folge',
-                        style: t.text.label.copyWith(color: c.onSurface),
-                      ),
+                      child: Text(l.statsStreak(stats.streak), style: t.text.label.copyWith(color: c.onSurface)),
                     ),
                   ],
                 ),
@@ -169,17 +165,17 @@ class StatsScreen extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('LETZTE 7 TAGE', style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
+          Text(l.statsLast7Days.toUpperCase(), style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
           SizedBox(height: t.space.xs),
           Text(Fmt.duration(days.fold(0, (a, d) => a + d.$2)), style: t.text.headline.copyWith(color: c.onSurface)),
           SizedBox(height: t.space.lg),
           BarChart(
             height: 150,
             values: [for (final d in days) d.$2 / 60],
-            labels: [for (final d in days) _weekday[d.$1.weekday - 1]],
-            tooltips: [for (final d in days) '${_weekday[d.$1.weekday - 1]}, ${Fmt.date(d.$1)}: ${Fmt.duration(d.$2)}'],
+            labels: [for (final d in days) Fmt.weekday(d.$1)],
+            tooltips: [for (final d in days) '${Fmt.weekday(d.$1)}, ${Fmt.date(d.$1)}: ${Fmt.duration(d.$2)}'],
             reference: settings.dailyGoalMinutes.toDouble(),
-            referenceLabel: 'Ziel',
+            referenceLabel: l.statsGoal,
             highlightLast: true,
           ),
         ],
@@ -190,15 +186,18 @@ class StatsScreen extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('JAHRESZIEL ${DateTime.now().year}', style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
+          Text(
+            l.statsYearGoal('${DateTime.now().year}').toUpperCase(),
+            style: t.text.overline.copyWith(color: c.onSurfaceMuted),
+          ),
           SizedBox(height: t.space.xs),
           Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
-              Text('${stats.finishedThisYear.length}', style: t.text.numeric.copyWith(color: c.onSurface)),
+              Text(Fmt.number(stats.finishedThisYear.length), style: t.text.numeric.copyWith(color: c.onSurface)),
               SizedBox(width: t.space.sm),
-              Text('von ${settings.yearlyGoalBooks} Titeln', style: t.text.body.copyWith(color: c.onSurfaceMuted)),
+              Text(l.statsOfTitles(settings.yearlyGoalBooks), style: t.text.body.copyWith(color: c.onSurfaceMuted)),
             ],
           ),
           SizedBox(height: t.space.md),
@@ -223,13 +222,13 @@ class StatsScreen extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('LESEZEIT PRO MONAT', style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
+          Text(l.statsMonthly.toUpperCase(), style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
           SizedBox(height: t.space.lg),
           BarChart(
             height: 130,
             values: [for (final m in months) m.$2 / 3600],
-            labels: [for (final m in months) _month[m.$1 - 1].substring(0, 1)],
-            tooltips: [for (final m in months) '${_month[m.$1 - 1]}: ${Fmt.duration(m.$2)}'],
+            labels: [for (final m in months) Fmt.month(m.$1).characters.first],
+            tooltips: [for (final m in months) '${Fmt.month(m.$1)}: ${Fmt.duration(m.$2)}'],
             highlightIndex: DateTime.now().month - 1,
           ),
         ],
@@ -267,12 +266,12 @@ class StatsScreen extends ConsumerWidget {
       crossAxisSpacing: t.space.md,
       childAspectRatio: 1.5,
       children: [
-        tile(LucideIcons.clock, Fmt.duration(stats.totalSeconds), 'Gesamte Lesezeit'),
-        tile(LucideIcons.bookCheck, '${stats.finishedTotal}', 'Titel beendet'),
-        tile(LucideIcons.files, '${stats.pagesTurned}', 'Seiten umgeblättert'),
-        tile(LucideIcons.flame, '${stats.longestStreak} Tage', 'Längste Serie'),
-        tile(LucideIcons.timer, Fmt.duration(stats.avgPerDay30), 'Ø pro Tag (30 Tage)'),
-        tile(LucideIcons.bookOpen, '${stats.sessionCount}', 'Lesesitzungen'),
+        tile(LucideIcons.clock, Fmt.duration(stats.totalSeconds), l.statsTotalTime),
+        tile(LucideIcons.bookCheck, Fmt.number(stats.finishedTotal), l.statsFinished),
+        tile(LucideIcons.files, Fmt.number(stats.pagesTurned), l.statsPagesTurned),
+        tile(LucideIcons.flame, l.commonDayCount(stats.longestStreak), l.statsLongestStreak),
+        tile(LucideIcons.timer, Fmt.duration(stats.avgPerDay30), l.statsDailyAverage),
+        tile(LucideIcons.bookOpen, Fmt.number(stats.sessionCount), l.statsSessions),
       ],
     );
 
@@ -284,7 +283,7 @@ class StatsScreen extends ConsumerWidget {
             padding: EdgeInsets.fromLTRB(t.space.gutter, t.space.lg, t.space.gutter, navReserve(context)),
             sliver: SliverList.list(
               children: [
-                Text('Statistik', style: t.text.display.copyWith(color: c.onCanvas)),
+                Text(l.statsTitle, style: t.text.display.copyWith(color: c.onCanvas)),
                 SizedBox(height: t.space.xl),
                 if (wide)
                   Row(

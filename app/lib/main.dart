@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pdfrx/pdfrx.dart';
 
@@ -13,6 +12,7 @@ import 'app/sync.dart';
 import 'core/design/theme_spec.dart';
 import 'core/design/themes/registry.dart';
 import 'core/util/haptics.dart';
+import 'l10n/l10n.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,7 +27,7 @@ Future<void> main() async {
 
   LicenseRegistry.addLicense(() async* {
     final ofl = await rootBundle.loadString('assets/fonts/OFL.txt');
-    yield LicenseEntryWithLineBreaks(const ['Schriften (SIL Open Font License)'], ofl);
+    yield LicenseEntryWithLineBreaks([L10n.current.settingsFontLicense], ofl);
   });
 
   runApp(ProviderScope(overrides: [servicesProvider.overrideWithValue(services)], child: const ReadrApp()));
@@ -53,9 +53,10 @@ class ReadrApp extends ConsumerWidget {
       themeAnimationDuration: motion.slow,
       themeAnimationCurve: motion.standard,
       routerConfig: router,
-      locale: const Locale('de'),
-      supportedLocales: const [Locale('de'), Locale('en')],
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      locale: settings.locale,
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: L10n.delegates,
+      localeListResolutionCallback: L10n.resolve,
       scrollBehavior: const _ReadrScrollBehavior(),
     );
   }

@@ -10,7 +10,9 @@ import '../../core/design/tokens.dart';
 import '../../core/util/format.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/sync/api.dart';
+import '../../l10n/l10n.dart';
 import '../book/book_sheet.dart';
+import '../common/status_text.dart';
 import 'account_sheets.dart';
 import '../shell/app_shell.dart';
 
@@ -27,18 +29,21 @@ class ProfileScreen extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     ref.watch(localHashesProvider);
     final local = items.where((i) => i.isLocal).length;
+    final l = context.l10n;
+    final reason = sync.signOutReason;
+    final transfer = sync.transfer;
 
     final (IconData icon, String status) = switch (sync.phase) {
       SyncPhase.signedOut => (
-        sync.message == null ? LucideIcons.cloudOff : LucideIcons.triangleAlert,
-        sync.message ?? 'Nur auf diesem Gerät',
+        reason == null ? LucideIcons.cloudOff : LucideIcons.triangleAlert,
+        reason == null ? l.profileLocalOnly : signOutReasonText(l, reason),
       ),
-      SyncPhase.syncing => (LucideIcons.refreshCw, sync.transfer ?? 'Synchronisiere …'),
-      SyncPhase.offline => (LucideIcons.wifiOff, 'Offline – Änderungen werden später übertragen'),
-      SyncPhase.error => (LucideIcons.triangleAlert, sync.message ?? 'Fehler beim Synchronisieren'),
+      SyncPhase.syncing => (LucideIcons.refreshCw, transfer == null ? l.profileSyncing : transferText(l, transfer)),
+      SyncPhase.offline => (LucideIcons.wifiOff, l.profileOffline),
+      SyncPhase.error => (LucideIcons.triangleAlert, syncErrorText(l, sync.error)),
       SyncPhase.idle => (
         LucideIcons.cloudCheck,
-        sync.lastSync == null ? 'Bereit' : 'Synchronisiert ${Fmt.relative(sync.lastSync!)}',
+        sync.lastSync == null ? l.profileReady : l.profileSynced(Fmt.relative(sync.lastSync!)),
       ),
     };
 
@@ -50,9 +55,9 @@ class ProfileScreen extends ConsumerWidget {
           Row(
             children: [
               Expanded(
-                child: Text('Profil', style: t.text.display.copyWith(color: c.onCanvas)),
+                child: Text(l.profileTitle, style: t.text.display.copyWith(color: c.onCanvas)),
               ),
-              IconBtn(icon: LucideIcons.settings, label: 'Einstellungen', onTap: () => context.push('/settings')),
+              IconBtn(icon: LucideIcons.settings, label: l.commonSettings, onTap: () => context.push('/settings')),
             ],
           ),
           SizedBox(height: t.space.xl),
@@ -63,19 +68,17 @@ class ProfileScreen extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   SettingsGroup(
-                    title: 'Synchronisation',
-                    footer: sync.signedIn
-                        ? 'Alles funktioniert auch offline. Änderungen werden übertragen, sobald der Server erreichbar ist.'
-                        : 'Verbinde dich mit deinem readr-Server, um Bücher, Fortschritt und Markierungen auf allen Geräten zu haben.',
+                    title: l.profileSyncGroup,
+                    footer: sync.signedIn ? l.profileSyncFooter : l.profileSyncFooterSignedOut,
                     children: [
                       SettingsTile(
                         icon: icon,
-                        title: sync.signedIn ? sync.account!.username : 'Nicht verbunden',
+                        title: sync.signedIn ? sync.account!.username : l.profileNotConnected,
                         subtitle: sync.signedIn ? '${sync.account!.server}\n$status' : status,
                         trailing: sync.signedIn
                             ? IconBtn(
                                 icon: LucideIcons.refreshCw,
-                                label: 'Jetzt synchronisieren',
+                                label: l.profileSyncNow,
                                 color: c.onSurfaceMuted,
                                 onTap: sync.phase == SyncPhase.syncing
                                     ? null
@@ -86,49 +89,48 @@ class ProfileScreen extends ConsumerWidget {
                       if (!sync.signedIn)
                         SettingsTile(
                           icon: LucideIcons.logIn,
-                          title: 'Mit Server verbinden',
+                          title: l.profileConnect,
                           trailing: Icon(LucideIcons.chevronRight, color: c.onSurfaceMuted),
                           onTap: () => showReadrSheet(context, (_) => const SignInSheet()),
                         )
                       else ...[
                         SettingsTile(
                           icon: LucideIcons.monitorSmartphone,
-                          title: 'Geräte',
-                          subtitle: 'Angemeldete Geräte verwalten',
+                          title: l.profileDevices,
+                          subtitle: l.profileDevicesSubtitle,
                           trailing: Icon(LucideIcons.chevronRight, color: c.onSurfaceMuted),
                           onTap: () => showReadrSheet(context, (_) => const DevicesSheet()),
                         ),
                         SettingsTile(
                           icon: LucideIcons.link,
-                          title: 'Webseite speichern',
-                          subtitle: 'Artikel per Link hinzufügen',
+                          title: l.profileSaveWebPage,
+                          subtitle: l.profileSaveWebPageSubtitle,
                           onTap: () => saveArticleDialog(context, ref),
                         ),
                         SettingsTile(
                           icon: LucideIcons.keyRound,
-                          title: 'Passwort ändern',
+                          title: l.profileChangePassword,
                           trailing: Icon(LucideIcons.chevronRight, color: c.onSurfaceMuted),
                           onTap: () => showReadrSheet(context, (_) => const ChangePasswordSheet()),
                         ),
                         if (sync.account!.isAdmin)
                           SettingsTile(
                             icon: LucideIcons.usersRound,
-                            title: 'Benutzer verwalten',
-                            subtitle: 'Konten auf diesem Server',
+                            title: l.profileManageUsers,
+                            subtitle: l.profileManageUsersSubtitle,
                             trailing: Icon(LucideIcons.chevronRight, color: c.onSurfaceMuted),
                             onTap: () => showReadrSheet(context, (_) => const AdminUsersSheet()),
                           ),
                         SettingsTile(
                           icon: LucideIcons.logOut,
-                          title: 'Abmelden',
+                          title: l.profileSignOut,
                           danger: true,
                           onTap: () async {
                             final ok = await confirm(
                               context,
-                              title: 'Abmelden?',
-                              message:
-                                  'Deine Bibliothek bleibt auf diesem Gerät. Änderungen werden nicht mehr übertragen.',
-                              action: 'Abmelden',
+                              title: l.profileSignOutTitle,
+                              message: l.profileSignOutMessage,
+                              action: l.profileSignOut,
                             );
                             if (ok) await ref.read(syncProvider.notifier).signOut();
                           },
@@ -138,18 +140,18 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                   SizedBox(height: t.space.xl),
                   SettingsGroup(
-                    title: 'Speicher',
+                    title: l.profileStorage,
                     children: [
                       SettingsTile(
                         icon: LucideIcons.hardDrive,
                         title: Fmt.bytes(services.blobs.indexedBytes),
-                        subtitle: '$local von ${items.length} Titeln auf diesem Gerät',
+                        subtitle: l.profileStorageLocal(items.length, local),
                       ),
                       if (sync.signedIn && !kIsWeb)
                         SwitchTile(
                           icon: LucideIcons.download,
-                          title: 'Alle Titel offline verfügbar',
-                          subtitle: 'Sonst nur gemerkte und geöffnete Titel',
+                          title: l.profileDownloadAll,
+                          subtitle: l.profileDownloadAllSubtitle,
                           value: settings.downloadAll,
                           onChanged: (v) =>
                               ref.read(settingsProvider.notifier).update((s) => s.copyWith(downloadAll: v)),
@@ -158,12 +160,12 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                   SizedBox(height: t.space.xl),
                   SettingsGroup(
-                    title: 'Dieses Gerät',
+                    title: l.profileThisDevice,
                     children: [
                       SettingsTile(
                         icon: LucideIcons.smartphone,
                         title: services.deviceName,
-                        subtitle: 'Geräte-ID ${services.device}',
+                        subtitle: l.profileDeviceId(services.device),
                       ),
                     ],
                   ),
@@ -178,22 +180,15 @@ class ProfileScreen extends ConsumerWidget {
 }
 
 Future<void> saveArticleDialog(BuildContext context, WidgetRef ref) async {
-  final url = await promptText(context, title: 'Webseite speichern', hint: 'https://…');
+  final url = await promptText(context, title: context.l10n.profileSaveWebPage, hint: 'https://…');
   if (url == null || url.trim().isEmpty || !context.mounted) return;
   try {
     final r = await ref.read(syncProvider.notifier).saveArticle(url.trim());
     if (!context.mounted) return;
-    toast(context, r?['duplicate'] == true ? 'Diesen Artikel hast du schon gespeichert.' : 'Artikel gespeichert');
+    toast(context, r?['duplicate'] == true ? context.l10n.articleDuplicate : context.l10n.articleSaved);
   } on ApiException catch (e) {
     if (!context.mounted) return;
-    toast(context, switch (e.code) {
-      'blocked_address' =>
-        'Diese Adresse liegt in einem internen Netz und ist auf dem Server gesperrt. Speichere die Seite über die Browser-Erweiterung.',
-      'invalid_url' => 'Das ist keine gültige Webadresse.',
-      'fetch_failed' => 'Die Seite konnte nicht geladen werden.',
-      'extraction_failed' || 'unsupported_content' => 'Auf dieser Seite wurde kein lesbarer Artikel gefunden.',
-      _ => e.message,
-    });
+    toast(context, articleErrorText(context.l10n, e));
   }
 }
 
@@ -244,18 +239,9 @@ class _SignInSheetState extends ConsumerState<SignInSheet> {
       await ref.read(syncProvider.notifier).signIn(_server.text, _user.text.trim(), _pass.text, register: _register);
       if (mounted) Navigator.pop(context);
     } on ApiException catch (e) {
-      setState(
-        () => _error = switch (e.code) {
-          'invalid_credentials' => 'Benutzername oder Passwort stimmt nicht.',
-          'registration_closed' => 'Auf diesem Server sind keine neuen Konten erlaubt.',
-          'username_taken' => 'Dieser Benutzername ist vergeben.',
-          'rate_limited' => 'Zu viele Versuche. Bitte warte eine Minute.',
-          'offline' || 'timeout' => 'Server nicht erreichbar. Stimmt die Adresse?',
-          _ => e.message,
-        },
-      );
+      if (mounted) setState(() => _error = signInErrorText(context.l10n, e));
     } on FormatException {
-      setState(() => _error = 'Die Serveradresse ist ungültig.');
+      if (mounted) setState(() => _error = context.l10n.errorInvalidServerAddress);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -265,6 +251,7 @@ class _SignInSheetState extends ConsumerState<SignInSheet> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = t.colors;
+    final l = context.l10n;
     return Padding(
       padding: EdgeInsets.fromLTRB(t.space.xl, 0, t.space.xl, t.space.xl + MediaQuery.viewInsetsOf(context).bottom),
       child: AutofillGroup(
@@ -272,27 +259,33 @@ class _SignInSheetState extends ConsumerState<SignInSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(_register ? 'Konto anlegen' : 'Anmelden', style: t.text.headline.copyWith(color: c.onSurface)),
+            Text(
+              _register ? l.signInRegisterTitle : l.signInTitle,
+              style: t.text.headline.copyWith(color: c.onSurface),
+            ),
             SizedBox(height: t.space.lg),
             TextField(
               controller: _server,
               keyboardType: TextInputType.url,
               autocorrect: false,
-              decoration: const InputDecoration(labelText: 'Server', hintText: 'z. B. 192.168.1.10:8787'),
+              decoration: InputDecoration(labelText: l.signInServer, hintText: l.signInServerHint),
             ),
             SizedBox(height: t.space.md),
             TextField(
               controller: _user,
               autocorrect: false,
               autofillHints: const [AutofillHints.username],
-              decoration: const InputDecoration(labelText: 'Benutzername'),
+              decoration: InputDecoration(labelText: l.signInUsername),
             ),
             SizedBox(height: t.space.md),
             TextField(
               controller: _pass,
               obscureText: true,
               autofillHints: [_register ? AutofillHints.newPassword : AutofillHints.password],
-              decoration: InputDecoration(labelText: 'Passwort', helperText: _register ? 'Mindestens 8 Zeichen' : null),
+              decoration: InputDecoration(
+                labelText: l.signInPassword,
+                helperText: _register ? l.signInPasswordHelper : null,
+              ),
               onSubmitted: (_) => _submit(),
             ),
             AnimatedSize(
@@ -321,12 +314,12 @@ class _SignInSheetState extends ConsumerState<SignInSheet> {
                       dimension: 20,
                       child: CircularProgressIndicator(strokeWidth: 2.5, color: c.onAccent),
                     )
-                  : Text(_register ? 'Konto anlegen' : 'Anmelden'),
+                  : Text(_register ? l.signInRegisterTitle : l.signInTitle),
             ),
             SizedBox(height: t.space.sm),
             TextButton(
               onPressed: _busy ? null : () => setState(() => _register = !_register),
-              child: Text(_register ? 'Ich habe schon ein Konto' : 'Neues Konto anlegen'),
+              child: Text(_register ? l.signInHaveAccount : l.signInCreateAccount),
             ),
           ],
         ),
@@ -349,6 +342,7 @@ class _DevicesSheetState extends ConsumerState<DevicesSheet> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = t.colors;
+    final l = context.l10n;
     return Padding(
       padding: EdgeInsets.fromLTRB(t.space.lg, 0, t.space.lg, t.space.xl),
       child: FutureBuilder(
@@ -359,10 +353,10 @@ class _DevicesSheetState extends ConsumerState<DevicesSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Geräte', style: t.text.headline.copyWith(color: c.onSurface)),
+              Text(l.profileDevices, style: t.text.headline.copyWith(color: c.onSurface)),
               SizedBox(height: t.space.lg),
               if (snap.hasError)
-                Text('Geräteliste nicht verfügbar (offline?).', style: t.text.body.copyWith(color: c.onSurfaceMuted))
+                Text(l.devicesUnavailable, style: t.text.body.copyWith(color: c.onSurfaceMuted))
               else if (list == null)
                 const Skeleton(height: 120)
               else
@@ -371,15 +365,17 @@ class _DevicesSheetState extends ConsumerState<DevicesSheet> {
                     for (final s in list)
                       SettingsTile(
                         icon: LucideIcons.monitorSmartphone,
-                        title: '${s['deviceName'] ?? 'Gerät'}${s['current'] == true ? ' (dieses Gerät)' : ''}',
+                        title: s['current'] == true
+                            ? l.devicesCurrent(s['deviceName'] as String? ?? l.devicesUnknown)
+                            : s['deviceName'] as String? ?? l.devicesUnknown,
                         subtitle: s['lastSeenAt'] is num
-                            ? 'Zuletzt aktiv ${Fmt.relative((s['lastSeenAt']! as num).toInt())}'
+                            ? l.devicesLastActive(Fmt.relative((s['lastSeenAt']! as num).toInt()))
                             : null,
                         trailing: s['current'] == true
                             ? null
                             : IconBtn(
                                 icon: LucideIcons.x,
-                                label: 'Gerät abmelden',
+                                label: l.devicesSignOut,
                                 color: c.danger,
                                 onTap: () async {
                                   await ref.read(syncProvider.notifier).revoke(s['id']! as String);

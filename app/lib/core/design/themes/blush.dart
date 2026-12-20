@@ -8,7 +8,7 @@ import 'motion_presets.dart';
 final blushTheme = ReadrThemeSpec(
   id: 'blush',
   name: 'Blush',
-  tagline: 'Rosé & Waldgrün – der Originalentwurf',
+  tagline: 'Rosé & forest green – the original design',
   tokens: ReadrTokens(
     id: 'blush',
     brightness: Brightness.light,

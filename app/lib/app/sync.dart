@@ -56,12 +56,30 @@ class SyncAccount {
 
 enum SyncPhase { signedOut, idle, syncing, offline, error }
 
+/// Why this device was signed out by the server.
+enum SignOutReason { sessionExpired, sessionRevoked, sessionInvalid }
+
+enum TransferKind { upload, convert, download }
+
+/// A running upload, conversion or download; the UI words it.
+class SyncTransfer {
+  const SyncTransfer(this.kind, this.title, {this.index = 0, this.total = 0});
+
+  final TransferKind kind;
+  final String title;
+
+  /// Position in the current batch (uploads only).
+  final int index;
+  final int total;
+}
+
 class SyncStatus {
   const SyncStatus({
     required this.phase,
     this.account,
     this.lastSync,
-    this.message,
+    this.error,
+    this.signOutReason,
     this.transfer,
     this.converters = const {},
   });
@@ -69,10 +87,11 @@ class SyncStatus {
   final SyncPhase phase;
   final SyncAccount? account;
   final int? lastSync;
-  final String? message;
 
-  /// Human-readable description of a running up/download.
-  final String? transfer;
+  /// Cause of the last failed run ([ApiException] or any other error).
+  final Object? error;
+  final SignOutReason? signOutReason;
+  final SyncTransfer? transfer;
   final Map<String, bool> converters;
 
   bool get signedIn => account != null;
@@ -81,16 +100,17 @@ class SyncStatus {
     SyncPhase? phase,
     SyncAccount? account,
     int? lastSync,
-    String? message,
-    bool clearMessage = false,
-    String? transfer,
+    Object? error,
+    bool clearError = false,
+    SyncTransfer? transfer,
     bool clearTransfer = false,
     Map<String, bool>? converters,
   }) => SyncStatus(
     phase: phase ?? this.phase,
     account: account ?? this.account,
     lastSync: lastSync ?? this.lastSync,
-    message: clearMessage ? null : message ?? this.message,
+    error: clearError ? null : error ?? this.error,
+    signOutReason: signOutReason,
     transfer: clearTransfer ? null : transfer ?? this.transfer,
     converters: converters ?? this.converters,
   );
@@ -156,12 +176,12 @@ class SyncEngine extends Notifier<SyncStatus> {
   // ------------------------------------------------------------- account
 
   /// Logs in (or registers the first account) and starts syncing. Throws
-  /// [ApiException] with a German message on failure.
+  /// [ApiException] on failure; the UI words it by its code.
   Future<void> signIn(String server, String username, String password, {bool register = false}) async {
     final api = ReadrApi(server);
     final health = await api.health();
     if (health['name'] != 'readr') {
-      throw ApiException(0, 'not_readr', 'Unter dieser Adresse läuft kein readr-Server.');
+      throw ApiException(0, 'not_readr', 'No readr server at this address');
     }
     final auth = register
         ? await api.register(username, password, _s.deviceName)
@@ -204,10 +224,10 @@ class SyncEngine extends Notifier<SyncStatus> {
     _s.db.kvDelete(_accountKey);
     state = SyncStatus(
       phase: SyncPhase.signedOut,
-      message: switch (e.code) {
-        'session_expired' => 'Deine Anmeldung ist abgelaufen. Bitte melde dich neu an.',
-        'session_revoked' => 'Dieses Gerät wurde abgemeldet. Bitte melde dich neu an.',
-        _ => 'Diese Anmeldung ist nicht mehr gültig. Bitte melde dich neu an.',
+      signOutReason: switch (e.code) {
+        'session_expired' => SignOutReason.sessionExpired,
+        'session_revoked' => SignOutReason.sessionRevoked,
+        _ => SignOutReason.sessionInvalid,
       },
     );
   }
@@ -215,7 +235,7 @@ class SyncEngine extends Notifier<SyncStatus> {
   /// Runs an account call; a rejected token signs this device out.
   Future<T> withApi<T>(Future<T> Function(ReadrApi api) call) async {
     final api = _api;
-    if (api == null) throw ApiException(401, 'signed_out', 'Nicht angemeldet.');
+    if (api == null) throw ApiException(401, 'signed_out', 'Not signed in');
     try {
       return await call(api);
     } on ApiException catch (e) {
@@ -280,7 +300,7 @@ class SyncEngine extends Notifier<SyncStatus> {
       return;
     }
     _running = true;
-    state = state.copyWith(phase: SyncPhase.syncing, clearMessage: true);
+    state = state.copyWith(phase: SyncPhase.syncing, clearError: true);
     try {
       if (state.converters.isEmpty) {
         final h = await api.health();
@@ -309,15 +329,11 @@ class SyncEngine extends Notifier<SyncStatus> {
       if (e.unauthorized) {
         _expire(e);
       } else {
-        state = state.copyWith(
-          phase: e.offline ? SyncPhase.offline : SyncPhase.error,
-          message: e.message,
-          clearTransfer: true,
-        );
+        state = state.copyWith(phase: e.offline ? SyncPhase.offline : SyncPhase.error, error: e, clearTransfer: true);
       }
     } on Object catch (e) {
       debugPrint('Sync failed: $e');
-      state = state.copyWith(phase: SyncPhase.error, message: '$e', clearTransfer: true);
+      state = state.copyWith(phase: SyncPhase.error, error: e, clearTransfer: true);
     } finally {
       _running = false;
     }
@@ -348,7 +364,9 @@ class SyncEngine extends Notifier<SyncStatus> {
         final isBook = h == b.fileHash;
         final size = _s.blobs.sizeOf(h) ?? 0;
         n++;
-        state = state.copyWith(transfer: 'Lade hoch ($n/${missing.length}): ${b.title}');
+        state = state.copyWith(
+          transfer: SyncTransfer(TransferKind.upload, b.title, index: n, total: missing.length),
+        );
         final data = await _s.blobs.openRead(h);
         if (data == null) continue;
         await api.putFile(
@@ -390,7 +408,7 @@ class SyncEngine extends Notifier<SyncStatus> {
       final hash = b.fileHash;
       if (!b.format.needsConversion || b.convertedHash != null || hash == null || _noConvert.contains(hash)) continue;
       try {
-        state = state.copyWith(transfer: 'Wandle um: ${b.title}');
+        state = state.copyWith(transfer: SyncTransfer(TransferKind.convert, b.title));
         final res = await api.convert(hash, b.fileName);
         ref.read(libraryRepoProvider).update(b.id, {'convertedHash': res['hash'], 'convertedFormat': res['format']});
         _again = true;
@@ -412,7 +430,7 @@ class SyncEngine extends Notifier<SyncStatus> {
       if (readable == null || b.readableFormat.needsConversion) continue;
       final want = all || pinned.contains(b.id);
       if (want && !_s.blobs.isLocal(readable)) {
-        state = state.copyWith(transfer: 'Lade herunter: ${b.title}');
+        state = state.copyWith(transfer: SyncTransfer(TransferKind.download, b.title));
         await _fetch(api, readable, null);
       }
       final layer = b.textLayerHash;

@@ -70,7 +70,7 @@ extension/
 ├─ lib/                   gemeinsame Module (API, Erfassung, Einstellungen, i18n)
 ├─ styles/tokens.css      Design-Tokens (Themes „Blush“ hell und „Nocturne“ dunkel)
 ├─ styles/base.css        gemeinsame Bausteine (Buttons, Chips, Eingabefelder)
-├─ _locales/de/           alle Texte der Oberfläche
+├─ _locales/en/, de/      alle Texte der Oberfläche (Englisch ist Standard)
 ├─ fonts/                 Shrikhand und Archivo Narrow (SIL Open Font License, siehe OFL-*.txt)
 ├─ icons/                 SVG-Quellen und daraus erzeugte PNGs
 └─ tools/generate-icons.mjs

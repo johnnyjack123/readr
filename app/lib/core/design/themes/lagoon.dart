@@ -7,8 +7,8 @@ import 'motion_presets.dart';
 /// Bold deep-teal theme with sand cards and coral accents.
 final lagoonTheme = ReadrThemeSpec(
   id: 'lagoon',
-  name: 'Lagune',
-  tagline: 'Tiefes Petrol, Sand & Koralle',
+  name: 'Lagoon',
+  tagline: 'Deep teal, sand & coral',
   tokens: ReadrTokens(
     id: 'lagoon',
     brightness: Brightness.dark,

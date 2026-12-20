@@ -9,6 +9,7 @@ import '../../core/design/tokens.dart';
 import '../../core/util/format.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models/models.dart';
+import '../../l10n/l10n.dart';
 import '../document/doc_model.dart';
 import '../engine/reader_style.dart';
 
@@ -53,7 +54,12 @@ class ReaderChrome extends StatelessWidget {
               padding: EdgeInsets.all(t.space.xs),
               child: Row(
                 children: [
-                  IconBtn(icon: LucideIcons.chevronLeft, label: 'Zurück', color: c.onChrome, onTap: onBack),
+                  IconBtn(
+                    icon: LucideIcons.chevronLeft,
+                    label: context.l10n.commonBack,
+                    color: c.onChrome,
+                    onTap: onBack,
+                  ),
                   Expanded(
                     child: Text(
                       title,
@@ -97,7 +103,7 @@ class ReaderScrubber extends StatefulWidget {
   final String label;
   final ValueChanged<double> onSeek;
 
-  /// Label shown while dragging (e.g. "Seite 120").
+  /// Label shown while dragging (e.g. "Page 120").
   final String Function(double)? preview;
 
   @override
@@ -171,6 +177,7 @@ class _TocSheetState extends ConsumerState<TocSheet> {
     final c = t.colors;
     final bookmarks = ref.watch(bookmarksProvider(widget.bookId)).value ?? const [];
     final current = widget.toc.lastIndexWhere((e) => e.section <= widget.currentSection);
+    final l = context.l10n;
     return DraggableScrollableSheet(
       expand: false,
       initialChildSize: 0.7,
@@ -182,7 +189,7 @@ class _TocSheetState extends ConsumerState<TocSheet> {
             child: ChoicePills<int>(
               options: const [0, 1],
               value: _tab,
-              label: (i) => i == 0 ? 'Inhalt' : 'Lesezeichen (${bookmarks.length})',
+              label: (i) => i == 0 ? l.readerTocContents : l.readerTocBookmarks(bookmarks.length),
               onChanged: (i) => setState(() => _tab = i),
             ),
           ),
@@ -190,10 +197,10 @@ class _TocSheetState extends ConsumerState<TocSheet> {
           Expanded(
             child: _tab == 0
                 ? (widget.toc.isEmpty
-                      ? const EmptyState(
+                      ? EmptyState(
                           icon: LucideIcons.listTree,
-                          title: 'Kein Inhaltsverzeichnis',
-                          message: 'Dieses Dokument bringt keins mit.',
+                          title: l.readerTocEmptyTitle,
+                          message: l.readerTocEmptyMessage,
                           onCanvas: false,
                         )
                       : ListView.builder(
@@ -210,10 +217,10 @@ class _TocSheetState extends ConsumerState<TocSheet> {
                           },
                         ))
                 : (bookmarks.isEmpty
-                      ? const EmptyState(
+                      ? EmptyState(
                           icon: LucideIcons.bookmark,
-                          title: 'Noch keine Lesezeichen',
-                          message: 'Tippe oben auf das Lesezeichen-Symbol, um eine Seite zu merken.',
+                          title: l.readerBookmarksEmptyTitle,
+                          message: l.readerBookmarksEmptyMessage,
                           onCanvas: false,
                         )
                       : ListView.builder(
@@ -233,7 +240,7 @@ class _TocSheetState extends ConsumerState<TocSheet> {
                               onDismissed: (_) => ref.read(readingRepoProvider).removeBookmark(b.id),
                               child: SettingsTile(
                                 icon: LucideIcons.bookmark,
-                                title: b.label ?? (b.page != null ? 'Seite ${b.page}' : Fmt.percent(b.percent)),
+                                title: bookmarkTitle(l, b),
                                 subtitle: '${Fmt.percent(b.percent)} · ${Fmt.relative(b.createdAt)}',
                                 onTap: () => widget.onBookmark(b),
                               ),
@@ -245,6 +252,17 @@ class _TocSheetState extends ConsumerState<TocSheet> {
       ),
     );
   }
+}
+
+/// "Chapter 3 · p. 41", "Page 12" or a percentage. New bookmarks store only
+/// the chapter as label; older ones carry a German page suffix ("· S. 41")
+/// or are just "Seite 12", which is dropped in favour of [Bookmark.page].
+String bookmarkTitle(AppLocalizations l, Bookmark b) {
+  final legacy = RegExp(r'^Seite \d+$|\s·\s+S\.\s+(\d+|\?)$');
+  final label = b.label?.replaceFirst(legacy, '');
+  final page = b.page;
+  if (label != null && label.isNotEmpty) return page == null ? label : l.readerBookmarkAt(label, page);
+  return page != null ? l.commonPage(page) : Fmt.percent(b.percent);
 }
 
 extension on Widget {
@@ -261,7 +279,7 @@ const _readerFonts = [
   ('Lora', 'Lora'),
   (Fonts.inter, 'Inter'),
   (Fonts.atkinson, 'Atkinson'),
-  ('theme', 'Theme'),
+  ('theme', null),
 ];
 
 /// "Aa" sheet: typography, layout mode, paper and page-turn style.
@@ -276,11 +294,12 @@ class ReaderSettingsSheet extends ConsumerWidget {
     final c = t.colors;
     final s = ref.watch(settingsProvider);
     void set(AppSettings Function(AppSettings) f) => ref.read(settingsProvider.notifier).update(f);
+    final l = context.l10n;
     return ListView(
       shrinkWrap: true,
       padding: EdgeInsets.fromLTRB(t.space.lg, 0, t.space.lg, t.space.xxl),
       children: [
-        Text('PAPIER', style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
+        Text(l.readerPaper.toUpperCase(), style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
         SizedBox(height: t.space.sm),
         Row(
           children: [
@@ -297,12 +316,12 @@ class ReaderSettingsSheet extends ConsumerWidget {
         ),
         if (reflowable) ...[
           SizedBox(height: t.space.xl),
-          Text('SCHRIFT', style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
+          Text(l.readerFont.toUpperCase(), style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
           SizedBox(height: t.space.sm),
           ChoicePills<String>(
             options: [for (final f in _readerFonts) f.$1],
             value: s.readerFont,
-            label: (v) => _readerFonts.firstWhere((f) => f.$1 == v).$2,
+            label: (v) => _readerFonts.firstWhere((f) => f.$1 == v).$2 ?? l.readerFontTheme,
             onChanged: (v) => set((x) => x.copyWith(readerFont: v)),
           ),
           SizedBox(height: t.space.lg),
@@ -310,7 +329,7 @@ class ReaderSettingsSheet extends ConsumerWidget {
             children: [
               SliderTile(
                 icon: LucideIcons.aLargeSmall,
-                title: 'Schriftgröße',
+                title: l.readerFontSize,
                 value: s.fontSize,
                 min: 13,
                 max: 32,
@@ -320,51 +339,51 @@ class ReaderSettingsSheet extends ConsumerWidget {
               ),
               SliderTile(
                 icon: LucideIcons.rows3,
-                title: 'Zeilenabstand',
+                title: l.readerLineHeight,
                 value: s.lineHeight,
                 min: 1.2,
                 max: 2.0,
                 divisions: 16,
-                format: (v) => v.toStringAsFixed(2).replaceAll('.', ','),
+                format: (v) => Fmt.decimal(v, 2),
                 onChanged: (v) => set((x) => x.copyWith(lineHeight: v)),
               ),
               SliderTile(
                 icon: LucideIcons.panelLeftDashed,
-                title: 'Seitenränder',
+                title: l.readerMargins,
                 value: s.margin,
                 min: 0.5,
                 max: 2,
                 divisions: 6,
-                format: (v) => '${(v * 100).round()} %',
+                format: Fmt.percent,
                 onChanged: (v) => set((x) => x.copyWith(margin: v)),
               ),
               SwitchTile(
                 icon: LucideIcons.textAlignJustify,
-                title: 'Blocksatz',
+                title: l.readerJustify,
                 value: s.justify,
                 onChanged: (v) => set((x) => x.copyWith(justify: v)),
               ),
             ],
           ),
-          Text('LESEMODUS', style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
+          Text(l.settingsReaderMode.toUpperCase(), style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
           SizedBox(height: t.space.sm),
           ChoicePills<ReaderMode>(
             options: ReaderMode.values,
             value: s.readerMode,
-            label: (m) => m == ReaderMode.paged ? 'Blättern' : 'Scrollen',
+            label: (m) => m == ReaderMode.paged ? l.settingsReaderModePaged : l.settingsReaderModeScroll,
             onChanged: (m) => set((x) => x.copyWith(readerMode: m)),
           ),
           if (s.readerMode == ReaderMode.paged) ...[
             SizedBox(height: t.space.lg),
-            Text('BLÄTTERN', style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
+            Text(l.readerPageTurn.toUpperCase(), style: t.text.overline.copyWith(color: c.onSurfaceMuted)),
             SizedBox(height: t.space.sm),
             ChoicePills<PageTurn>(
               options: PageTurn.values,
               value: s.pageTurn,
               label: (p) => switch (p) {
-                PageTurn.slide => 'Schieben',
-                PageTurn.depth => 'Stapel',
-                PageTurn.fade => 'Überblenden',
+                PageTurn.slide => l.readerPageTurnSlide,
+                PageTurn.depth => l.readerPageTurnDepth,
+                PageTurn.fade => l.readerPageTurnFade,
               },
               onChanged: (p) => set((x) => x.copyWith(pageTurn: p)),
             ),
@@ -391,11 +410,11 @@ class _PaperSwatch extends StatelessWidget {
       onTap: onTap,
       radius: BorderRadius.circular(40),
       semanticLabel: switch (mode) {
-        PaperMode.theme => 'Papier wie Theme',
-        PaperMode.white => 'Weiß',
-        PaperMode.sepia => 'Sepia',
-        PaperMode.gray => 'Grau',
-        PaperMode.night => 'Nacht',
+        PaperMode.theme => context.l10n.readerPaperTheme,
+        PaperMode.white => context.l10n.readerPaperWhite,
+        PaperMode.sepia => context.l10n.readerPaperSepia,
+        PaperMode.gray => context.l10n.readerPaperGray,
+        PaperMode.night => context.l10n.readerPaperNight,
       },
       child: AnimatedContainer(
         duration: m.medium,

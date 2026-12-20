@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 enum ReaderMode { paged, scroll }
 
@@ -30,6 +30,7 @@ class AppSettings {
     this.yearlyGoalBooks = 12,
     this.haptics = true,
     this.downloadAll = true,
+    this.language = system,
   });
 
   factory AppSettings.fromJson(Map<String, Object?> j) {
@@ -55,6 +56,7 @@ class AppSettings {
       yearlyGoalBooks: (j['yearlyGoalBooks'] as num?)?.toInt() ?? d.yearlyGoalBooks,
       haptics: j['haptics'] as bool? ?? d.haptics,
       downloadAll: j['downloadAll'] as bool? ?? d.downloadAll,
+      language: j['language'] as String? ?? d.language,
     );
   }
 
@@ -87,6 +89,14 @@ class AppSettings {
   /// and books when they are opened). Covers are always downloaded.
   final bool downloadAll;
 
+  /// UI language code, or [system] to follow the device.
+  final String language;
+
+  static const system = 'system';
+
+  /// Explicit app locale; null follows the device languages.
+  Locale? get locale => language == system ? null : Locale(language);
+
   Map<String, Object?> toJson() => {
     'themeId': themeId,
     'autoDark': autoDark,
@@ -105,6 +115,7 @@ class AppSettings {
     'yearlyGoalBooks': yearlyGoalBooks,
     'haptics': haptics,
     'downloadAll': downloadAll,
+    'language': language,
   };
 
   AppSettings copyWith({
@@ -125,6 +136,7 @@ class AppSettings {
     int? yearlyGoalBooks,
     bool? haptics,
     bool? downloadAll,
+    String? language,
   }) => AppSettings(
     themeId: themeId ?? this.themeId,
     autoDark: autoDark ?? this.autoDark,
@@ -143,5 +155,6 @@ class AppSettings {
     yearlyGoalBooks: yearlyGoalBooks ?? this.yearlyGoalBooks,
     haptics: haptics ?? this.haptics,
     downloadAll: downloadAll ?? this.downloadAll,
+    language: language ?? this.language,
   );
 }
