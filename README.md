@@ -1,102 +1,238 @@
 # readr
 
-Eine Lese-App im Geiste von Apple Books: PDFs, E-Books, Comics, Textdateien und
-gespeicherte Webartikel an einem Ort. Die Bücher liegen in einem Reels-artigen
-Feed und einer klassischen Bibliothek. Lesefortschritt, Lesezeichen und
-Markierungen werden offline gespeichert und über einen eigenen kleinen Server
-auf alle Geräte synchronisiert.
+A reading app in the spirit of Apple Books. It keeps PDFs, e-books, comics,
+text files and saved web articles in one place. Books are shown in a
+reels-style feed and in a classic library. Reading progress, bookmarks and
+highlights are stored offline first and synced to all your devices through a
+small server that you host yourself.
 
-| Teil | Ordner | Technik |
+<p align="center">
+  <img src="docs/screenshots/feed.png" width="200" alt="Feed with a book card">
+  <img src="docs/screenshots/library.png" width="200" alt="Library grid">
+  <img src="docs/screenshots/reader.png" width="200" alt="E-book reader">
+  <img src="docs/screenshots/stats.png" width="200" alt="Reading statistics">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/annotations.png" width="820" alt="Marker, pen and toolbar on a two-column PDF">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/pdf-reflow.png" width="200" alt="The same PDF reflowed on a phone, with the highlight carried over">
+  <img src="docs/screenshots/feed-nocturne.png" width="200" alt="Feed in the Nocturne theme">
+  <img src="docs/screenshots/themes.png" width="200" alt="Theme picker">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/desktop-library.png" width="820" alt="Library on the desktop with side navigation">
+</p>
+
+The app UI is currently in German.
+
+| Part | Folder | Stack |
 |---|---|---|
 | App (Android, Windows, macOS, Linux, Web) | [`app/`](app) | Flutter 3.44 |
-| Server (Konten, Sync, Dateien, Artikel, OCR, Suche) | [`server/`](server) | Node 24, TypeScript, Fastify, SQLite, Docker |
-| Browser-Erweiterung (Webseiten speichern) | [`extension/`](extension) | Chrome Manifest V3 |
+| Server (accounts, sync, files, articles, OCR, search) | [`server/`](server) | Node 24, TypeScript, Fastify, SQLite, Docker |
+| Browser extension (save web pages) | [`extension/`](extension) | Chrome Manifest V3 |
 
-## Funktionen
+## Features
 
-### Formate und Lesen
+### Formats and reading
 
-- PDF, EPUB, CBZ/CBR, HTML, TXT, Markdown.
-- MOBI/AZW3 über Server-Konvertierung.
-- Der Lesefortschritt wird pro Gerät gespeichert. Beim Öffnen gibt es den Hinweis
-  „Auf Gerät X warst du bei N %“.
+- PDF, EPUB, CBZ/CBR, HTML, TXT and Markdown.
+- MOBI/AZW3 through conversion on the server.
+- Reading progress is kept per device. When you open a book, readr tells you
+  where you stopped on your other devices.
 
-### Reflow für Handys
+### Reflow for phones
 
-- Mehrspaltige PDFs (Magazin-Layout) werden auf schmalen Bildschirmen automatisch
-  als Fließtext geöffnet:
-  - Spalten-, Kopf- und Fußzeilenerkennung
-  - Silbentrennung wird zusammengefügt
-- Webartikel werden auf den Lesetext reduziert, Bilder verkleinert.
+- On narrow screens, multi-column PDFs (magazine layout) open as flowing text:
+  - columns, headers and footers are detected;
+  - hyphenated words are joined again.
+- Web articles are reduced to the readable text, and their images are scaled down.
 
-### Markieren und Zeichnen
+### Highlighting and drawing
 
-- Marker mit Zeilenführung: Er rastet auf den PDF-Text ein, bei Scans auf die OCR-Ebene.
-- Stift, Textfeld, Radierer, Rückgängig.
-- Im Fließtext: Text lange drücken und ziehen.
-- Markierungen erscheinen in Original- *und* Fließtextansicht.
+- The marker snaps to the words of the PDF. On scans it uses the OCR text layer.
+- Pen, text box, eraser, undo and redo.
+- In reflowed text, press and hold, then drag to select.
+- Highlights show up in both the original page and the reflowed text.
 
 ### Sync
 
-- Offline first.
-- Feldweise Zusammenführung mit hybriden logischen Uhren.
-- Echte Konflikte werden als zwei Versionen angezeigt. Details: [`docs/SYNC.md`](docs/SYNC.md).
+- Offline first: everything works without the server.
+- Changes are merged field by field using hybrid logical clocks.
+- Real conflicts are shown as two versions. Details: [`docs/SYNC.md`](docs/SYNC.md).
 
-### OCR und Suche
+### OCR and search
 
-- Gescannte PDFs bekommen auf dem Server eine Textebene (Tesseract). Das Original
-  bleibt unverändert.
-- Volltextsuche über alle Bücher.
+- The server adds a text layer to scanned PDFs (Tesseract). The original file
+  is never changed.
+- Full-text search across all books.
 
 ### Design
 
-- Vier Themes (Blush, Nocturne, Papier, Lagune), beliebig erweiterbar.
-- Wischgesten.
-- Statistiken mit Tages- und Jahreszielen.
+- Four themes (Blush, Nocturne, Papier, Lagune). New ones are easy to add.
+- Swipe gestures.
+- Statistics with daily and yearly goals.
 - Details: [`docs/DESIGN.md`](docs/DESIGN.md).
 
-## Builds herunterladen
+## Download
 
-Gebaut wird ausschließlich auf GitHub Actions:
+Every push to `main` is built on GitHub Actions. Each build publishes a release
+on the [Releases page](../../releases/latest):
 
-- **Bei jedem Push** auf `main`:
-  - Unter *Actions* → letzter Lauf von **App** liegen die Artefakte
-    `readr-android` (APK je Architektur), `readr-windows-x64`, `readr-linux-x64`,
-    `readr-macos` und `readr-web`.
-  - Unter **Extension** liegt `readr-extension`.
-- **Bei einem Tag** `v*`, z. B. `git tag v0.1.0 && git push --tags`:
-  - Es entsteht ein GitHub-Release mit allen Dateien.
+| Platform | File |
+|---|---|
+| Windows on ARM (e.g. Snapdragon) | `readr-<version>-windows-arm64.zip` |
+| Windows x64 | `readr-<version>-windows-x64.zip` |
+| Android (most phones) | `readr-<version>-android-arm64-v8a.apk` |
+| Android (older 32-bit phones / emulators) | `…-android-armeabi-v7a.apk` / `…-android-x86_64.apk` |
+| macOS | `readr-<version>-macos.zip` |
+| Linux x64 | `readr-<version>-linux-x64.tar.gz` |
+| Web (static files; the server image already serves them) | `readr-<version>-web.zip` |
+| Chrome extension | `readr-extension-<version>.zip` |
+| Server | `ghcr.io/johnnyjack123/readr-server:latest` (amd64 and arm64) |
 
-Die Android-APKs sind derzeit mit dem Debug-Schlüssel signiert. Für eine
-Veröffentlichung im Play Store braucht es einen eigenen Upload-Schlüssel als
-Repository-Secret.
+Notes:
 
-## Server betreiben
+- Unzip the Windows build and start `readr.exe`. The builds are not code-signed,
+  so Windows SmartScreen asks once whether to run them.
+- The macOS build is not notarised. Open it the first time with right-click →
+  *Open*.
+- The Android APKs are signed with a debug key that CI keeps in its cache, so a
+  new APK installs over the previous one. If an update ever refuses to install,
+  uninstall readr first; your library syncs back from the server. Publishing
+  to the Play Store would need a real upload key.
 
-Siehe [`server/README.md`](server/README.md). Kurzfassung:
+## Run the server
+
+The server image includes the web app, OCR (Tesseract) and the e-book converter
+(Calibre). It runs on any 64-bit Linux with Docker, including a Raspberry Pi 4
+or 5 with a 64-bit OS.
 
 ```bash
-cd server && mkdir -p data && docker compose up -d --build
+mkdir readr && cd readr
+curl -LO https://github.com/johnnyjack123/readr/releases/latest/download/docker-compose.yml
+mkdir data            # create it yourself so it belongs to your user, not root
+nano .env             # see below; every variable is optional
+docker compose up -d
+docker compose exec readr readr-admin user add alice --admin   # asks for a password
 ```
 
-## Erweiterung installieren
+Then open `http://<your-server>:8080` in a browser, or enter that address in the
+app under *Profil → Mit Server verbinden*.
 
-Siehe [`extension/README.md`](extension/README.md): `chrome://extensions` →
-Entwicklermodus → *Entpackte Erweiterung laden* → Ordner `extension/`.
+To update, run `docker compose pull && docker compose up -d`. Your data stays
+in `./data`, so back up that folder.
 
-## Entwicklung
+### `.env`
 
-- **App:**
+Put a `.env` file next to `docker-compose.yml`. Every line is optional; the
+values below are the defaults.
+
+```dotenv
+# Image tag: "latest" or a fixed version such as 1.0.12.
+READR_VERSION=latest
+
+# Host port the server listens on.
+READR_PORT=8080
+
+# User and group that own ./data on the host (`id -u`, `id -g`).
+READR_UID=1000
+READR_GID=1000
+
+# Let anyone who can reach the server create an account.
+# Keep this false and add accounts with readr-admin or in the app instead.
+ALLOW_REGISTRATION=false
+
+# Secret used to sign login tokens. Leave it empty: the server then creates a
+# random one in ./data/jwt-secret. Changing it signs out every device.
+JWT_SECRET=
+
+# Devices that have not synced for this many days must sign in again.
+SESSION_TTL_DAYS=180
+
+# Largest file you can upload, in megabytes.
+MAX_UPLOAD_MB=500
+
+# Tesseract languages for OCR, joined by "+". The image ships deu and eng.
+OCR_LANGS=deu+eng
+
+# Allow "save web page" to fetch addresses in private networks (192.168.x.x,
+# 10.x.x.x, localhost, ...). Off by default so the server cannot be used to
+# probe your home network. The browser extension does not need it.
+FETCH_ALLOW_PRIVATE=false
+
+# Set to true when a reverse proxy (Caddy, nginx, Traefik) sits in front of
+# readr, so rate limits see the real client address.
+TRUST_PROXY=false
+
+# fatal, error, warn, info, debug or trace.
+LOG_LEVEL=info
+```
+
+### User management
+
+Admins manage accounts in the app under *Profil → Benutzer verwalten*. They can
+add users, reset passwords, grant admin rights and delete accounts. Every user
+can change their own password under *Profil → Passwort ändern*; this signs out
+their other devices.
+
+On the server itself, `readr-admin` works even when nobody can sign in:
+
+```bash
+docker compose exec readr readr-admin user list
+docker compose exec readr readr-admin user add bob             # asks for a password
+docker compose exec readr readr-admin user passwd bob          # also signs bob out everywhere
+docker compose exec readr readr-admin user admin bob on        # or off
+docker compose exec readr readr-admin user delete bob
+```
+
+### Reaching it from outside your home
+
+Put readr behind a reverse proxy with HTTPS (for example Caddy), or use a VPN
+such as Tailscale or WireGuard. Do not expose plain HTTP to the internet:
+passwords and tokens would travel unencrypted. With a proxy, set
+`TRUST_PROXY=true`.
+
+More about the server: [`server/README.md`](server/README.md) and
+[`docs/SERVER.md`](docs/SERVER.md).
+
+## Browser extension
+
+1. Download `readr-extension-<version>.zip` from the release and unzip it.
+2. Open `chrome://extensions` and turn on *Developer mode*.
+3. Click *Load unpacked* and pick the unzipped folder.
+4. In the extension's options, enter your server address and sign in.
+
+The extension sends the page you are viewing, including pages behind a login, to
+your server. See [`extension/README.md`](extension/README.md).
+
+## Development
+
+Builds run only on GitHub Actions (`.github/workflows/build.yml`). All builds
+start in parallel; the image tags and the release are published only once every
+check has passed. Pull requests run the checks and builds without publishing.
+
+- **App**
   - Flutter 3.44.2.
-  - `cd app && flutter pub get && flutter run -d chrome` (oder `-d windows`).
-  - Prüfungen wie in der CI: `dart format --set-exit-if-changed lib test`,
+  - Run: `cd app && flutter pub get && flutter run -d chrome` (or `-d windows`).
+  - Checks as in CI: `dart format --set-exit-if-changed lib test`,
     `flutter analyze`, `flutter test`.
-- **Server:** `cd server && npm ci && npm run dev`. Tests mit `npm test`.
-- **Icons:** `node app/tool/generate_icons.mjs` erzeugt die App-Icons aus
+- **Server**
+  - Run: `cd server && npm ci && npm run dev`.
+  - Test: `npm test`.
+- **Icons:** `node app/tool/generate_icons.mjs` renders the app icons from
   `extension/icons/*.svg`.
 
-## Dokumentation
+## Documentation
 
-- [`docs/DESIGN.md`](docs/DESIGN.md): Design-System, Tokens, Themes, neues Theme anlegen.
-- [`docs/SYNC.md`](docs/SYNC.md): Sync-Protokoll und Datenmodell.
-- [`docs/SERVER.md`](docs/SERVER.md): Server-Interna.
+- [`docs/DESIGN.md`](docs/DESIGN.md): design system, tokens, themes, how to add a theme.
+- [`docs/SYNC.md`](docs/SYNC.md): sync protocol and data model.
+- [`docs/SERVER.md`](docs/SERVER.md): server internals and security.
+- [`docs/PROGRESS.md`](docs/PROGRESS.md): current state and next steps.
+
+## License
+
+No license has been chosen yet. Until one is added, all rights are reserved.

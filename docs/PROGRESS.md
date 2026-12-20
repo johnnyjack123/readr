@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-20 · All phases built; CI green on all platforms; annotations done_
+_Last updated: 2026-12-20 · Server hardened, admin UI, one parallel build+release workflow with Windows ARM64 and GHCR image_
 
 ## Where we are
 
@@ -22,11 +22,16 @@ _Last updated: 2026-12-20 · All phases built; CI green on all platforms; annota
 
 **Extension:** saves pages to the server.
 
-**Builds** run only on GitHub Actions; see the README.
+**Builds** run only on GitHub Actions (`.github/workflows/build.yml`):
+- Every push to `main` creates a release `v1.0.<run number>` with all app builds (including native Windows ARM64), the extension zip and `docker-compose.yml`.
+- It also pushes the multi-arch image `ghcr.io/johnnyjack123/readr-server` (`latest`, version and sha tags).
+- All build jobs start at once; only the image tags and the release wait for the checks.
+
+**Accounts:** sessions expire after `SESSION_TTL_DAYS` without sync; admins manage users in the app (*Profil → Benutzer verwalten*) or with `readr-admin` in the container. Expired or revoked sessions sign the app out locally with a message.
 
 ## Next step
 
-1. **Install the Android APK on a real device** (artifact `readr-android` from the latest *App* run) and test:
+1. **Install the Android APK on a real device** (`readr-<version>-android-arm64-v8a.apk` from the latest release) and test:
    - import
    - sign-in and sync
    - PDF reflow
@@ -35,7 +40,8 @@ _Last updated: 2026-12-20 · All phases built; CI green on all platforms; annota
 
    Android has been built in CI but never run.
 2. **Load `extension/` in real Chrome** and save an article to a running server.
-3. Pick from "Known issues" below. Most valuable:
+3. **Deploy the image on the Raspberry Pi** with the root `docker-compose.yml` and check OCR and Calibre on arm64.
+4. Pick from "Known issues" below. Most valuable:
    - an offline full-text index in the app
    - highlighting in reflow scroll mode
 
@@ -57,26 +63,23 @@ _Last updated: 2026-12-20 · All phases built; CI green on all platforms; annota
 - **The PDF marker snaps to whole words between stroke start and end**, like a text selection. A marker stroke that is not on text stays a free `ink` stroke.
 - **`FitWordsText` shrinks titles instead of hyphenating**, because Flutter has no hyphenation.
 - **Justified text is disabled below 26 em per line.** On phones, justified text without hyphenation produced large gaps.
+- **One workflow, release on every push to `main`.** The user tests from releases; versions are `1.0.<run number>` so they always increase.
+- **The server image bundles the web app** (`STATIC_DIR=/app/web`), so the Pi serves both the API and the browser UI on one port. On web, the sign-in form prefills the page's own origin.
+- **The Android debug keystore is kept in the Actions cache** so APK updates install over each other. A real upload key is still open (see below).
 - **Dart formatter page width is 120** (`analysis_options.yaml`). CI enforces it with `dart format --set-exit-if-changed`.
 
 ## Open questions for the user
 
 - Licence for the public repo (none yet means "all rights reserved").
 - Delete the global caches (~/.gradle 7.5 GB, npm-cache 2 GB, Pub 1.1 GB)? Other projects may use them.
-- Publish the server image to GHCR on every push to `main`? Currently it is only built, not pushed.
-- A real Android upload key (repository secret) for release signing. APKs currently use the debug key.
+- A real Android upload key (repository secret) for release signing. APKs currently use a cached debug key.
 
 ## Known issues / debt
 
-- **[high]** Server:
-  - no admin user management
-  - tokens never expire
-  - article fetch allows SSRF for logged-in users (see `docs/SERVER.md`)
-- **[high]** `server/.env.example` is missing. Writing it was blocked by local permission rules for `.env*`; create it by hand.
+- **[low]** There is no `server/.env.example` (writing `.env*` files is blocked by local permission rules). The README lists every variable with its default instead.
 - **[medium]** No offline full-text search in the app. Offline search only matches title, author and subjects; full text needs the server.
 - **[medium]** Reflow scroll mode: no highlighting (see "In flight"). Scroll mode itself was never verified visually.
 - **[low]** No hyphenation; justify is off on narrow screens.
-- **[low]** Windows builds are x64 only; they run on ARM64 via emulation. A `windows-11-arm` runner could add a native build.
 - **[low]** Not visually verified:
   - PDF annotations under night paper (double colour inversion)
   - the Lagune theme in readers
@@ -98,6 +101,12 @@ _Last updated: 2026-12-20 · All phases built; CI green on all platforms; annota
 ---
 
 ## Log
+
+### 2026-12-20 (2)
+- Server: session expiry, password change, admin API and `readr-admin` CLI, SSRF protection, web app served from the image.
+- App: change password, user management for admins, local sign-out on expired sessions, prefilled sign-in.
+- CI: single parallel "Build & release" workflow, Windows ARM64, per-ABI Android jobs, GHCR multi-arch image, release per push.
+- README in English with screenshots and the full `.env` reference; `docker-compose.yml` moved to the repo root and pulls the image.
 
 ### 2026-12-20
 - Built app, server and extension from an empty folder: design system with 4 themes, all readers, PDF reflow, sync engine, OCR, search and stats.
