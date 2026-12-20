@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../design/tokens.dart';
 import '../util/haptics.dart';
@@ -37,17 +38,35 @@ class _ChipBarState extends State<ChipBar> {
     }
   }
 
+  /// Scrolls just far enough that the selected chip is fully visible with
+  /// its neighbour peeking in, and not at all when it already is: centring
+  /// would cut off the first chips at start-up.
   void _reveal({bool animate = true}) {
     final ctx = _keys[widget.selected]?.currentContext;
     if (ctx == null || !mounted) return;
+    final box = ctx.findRenderObject();
+    final position = Scrollable.maybeOf(ctx)?.position;
+    if (box is! RenderBox || !box.attached || position == null) return;
+    final viewport = RenderAbstractViewport.of(box);
+    final t = context.tokens;
     final m = context.motion;
-    Scrollable.ensureVisible(
-      ctx,
-      alignment: 0.5,
-      alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
-      duration: animate ? m.medium : Duration.zero,
-      curve: m.standard,
-    );
+    final inset = t.space.gutter + t.space.xxxl;
+    final atStart = viewport.getOffsetToReveal(box, 0).offset;
+    final atEnd = viewport.getOffsetToReveal(box, 1).offset;
+    double? target;
+    if (position.pixels > atStart - inset) {
+      target = atStart - inset;
+    } else if (position.pixels < atEnd + inset) {
+      target = atEnd + inset;
+    }
+    if (target == null) return;
+    target = target.clamp(position.minScrollExtent, position.maxScrollExtent);
+    if ((target - position.pixels).abs() < 1) return;
+    if (animate) {
+      position.animateTo(target, duration: m.medium, curve: m.standard);
+    } else {
+      position.jumpTo(target);
+    }
   }
 
   @override

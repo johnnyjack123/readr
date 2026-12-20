@@ -126,9 +126,16 @@ class AppShell extends ConsumerWidget {
               duration: visible ? m.medium : m.exitOf(m.medium),
               curve: visible ? m.emphasized : m.exit,
               offset: visible ? Offset.zero : const Offset(0, 1.8),
-              child: Center(
-                heightFactor: 1,
-                child: _BottomNav(current: shell.currentIndex, onSelect: _go, onAdd: () => runImport(context, ref)),
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: t.space.sm),
+                child: Center(
+                  heightFactor: 1,
+                  // Very narrow phones shrink the bar rather than clip it.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: _BottomNav(current: shell.currentIndex, onSelect: _go, onAdd: () => runImport(context, ref)),
+                  ),
+                ),
               ),
             ),
           ),
