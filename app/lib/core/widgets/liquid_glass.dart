@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -95,17 +94,17 @@ abstract final class LiquidGlassShader {
 /// follows animations behind it (image fades, transitions) and the app goes
 /// idle again right after: the refresh frame itself triggers nothing.
 ///
-/// A change can also land in a refresh frame after the panes took their
-/// snapshot (an image that finishes decoding, a backdrop that repaints
-/// after the panes), and nothing would show it until the next change. So
-/// once the screen has been still for a moment, the panes refresh one last
-/// time.
+/// Within a frame, deeper render objects paint first, so a backdrop that
+/// repaints in a refresh frame (a PDF page image that just finished, say)
+/// does so after the panes took their snapshot. Such panes refresh once
+/// more; otherwise they would show the old backdrop until the next change.
 abstract final class _GlassFrames {
   static final _panes = <RenderLiquidGlass>{};
   static bool _hooked = false;
   static bool _refreshing = false;
-  static bool _settling = false;
-  static Timer? _settle;
+
+  /// Orders backdrop paints and pane snapshots within and across frames.
+  static int serial = 0;
 
   static void add(RenderLiquidGlass pane) {
     _panes.add(pane);
@@ -115,39 +114,29 @@ abstract final class _GlassFrames {
     }
   }
 
-  static void remove(RenderLiquidGlass pane) {
-    _panes.remove(pane);
-    if (_panes.isEmpty) {
-      _settle?.cancel();
-      _settle = null;
-    }
-  }
+  static void remove(RenderLiquidGlass pane) => _panes.remove(pane);
 
   static void _afterFrame(Duration _) {
     if (_panes.isEmpty) return;
+    var panes = _panes.toList();
     if (_refreshing) {
       _refreshing = false;
-      if (_settling) {
-        _settling = false;
-        return;
-      }
-    } else {
-      // Marking during the persistent-callback phase does not schedule a
-      // frame on its own, so ask for one explicitly.
-      SchedulerBinding.instance.addPostFrameCallback((_) => refreshAll());
+      panes = [
+        for (final p in panes)
+          if (p._missedBackdropPaint) p,
+      ];
+      if (panes.isEmpty) return;
     }
-    _settle?.cancel();
-    _settle = Timer(const Duration(milliseconds: 120), () {
-      _settle = null;
-      _settling = true;
-      refreshAll();
-      if (!_refreshing) _settling = false;
-    });
+    // Marking during the persistent-callback phase does not schedule a frame
+    // on its own, so ask for one explicitly.
+    SchedulerBinding.instance.addPostFrameCallback((_) => _refresh(panes));
   }
 
-  static void refreshAll() {
+  static void refreshAll() => _refresh(_panes.toList());
+
+  static void _refresh(List<RenderLiquidGlass> panes) {
     var any = false;
-    for (final p in _panes) {
+    for (final p in panes) {
       if (p.attached) {
         p.markNeedsPaint();
         any = true;
@@ -202,8 +191,17 @@ class RenderGlassBackdrop extends RenderProxyBox {
     if (attached) _stage._backdrop = this;
   }
 
+  /// When this boundary last painted, in [_GlassFrames.serial] order.
+  int _paintedAt = 0;
+
   @override
   bool get isRepaintBoundary => true;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    _paintedAt = ++_GlassFrames.serial;
+    super.paint(context, offset);
+  }
 
   OffsetLayer? get snapshotLayer => layer as OffsetLayer?;
 
@@ -297,6 +295,14 @@ class RenderLiquidGlass extends RenderProxyBox {
 
   ui.FragmentShader? _shader;
   ui.Image? _lastSnapshot;
+  RenderGlassBackdrop? _snappedFrom;
+  int _snappedAt = 0;
+
+  /// Whether the backdrop repainted after this pane took its snapshot.
+  bool get _missedBackdropPaint {
+    final b = _snappedFrom;
+    return attached && b != null && b.attached && b._paintedAt > _snappedAt;
+  }
 
   @override
   bool get isRepaintBoundary => true;
@@ -381,6 +387,9 @@ class RenderLiquidGlass extends RenderProxyBox {
       debugPrint('Liquid glass snapshot failed: $e');
       return false;
     }
+
+    _snappedFrom = backdrop;
+    _snappedAt = ++_GlassFrames.serial;
 
     final shader = _shader ??= program.fragmentShader();
     var i = 0;

@@ -136,7 +136,7 @@ A theme with `depth.liquid` renders `Glass` as refracting glass:
 - The rim has a quarter-circle profile, so the bend gathers at the very edge and the middle of a pane, where its labels sit, stays nearly flat.
 - The tint adapts: where the background contrasts with the glass (dark text under light glass), the flat middle takes more tint so the pane's labels stay legible.
 - This avoids Impeller-only backdrop filters, so it runs on the Windows and Linux release engines (Skia) and on the web.
-- Panes repaint once after any frame that changed something, on scroll, and once more when the screen has been still for 120 ms (a change can land after the panes took their snapshot). Then the app is idle again.
+- Panes repaint once after any frame that changed something and on scroll, then the app is idle again. A pane whose backdrop repainted after its snapshot in the same frame (deeper render objects paint first) repaints once more.
 - Use glass for floating chrome only (nav, reader bars). Content cards stay `surface`.
 
 ## 4. Layout rules
