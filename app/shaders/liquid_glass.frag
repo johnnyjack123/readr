@@ -76,12 +76,12 @@ void main() {
   // displaced a little differently (blue bends most, red least).
   vec3 col = vec3(0.0);
   float weight = 0.0;
-  for (int i = 0; i < 9; i++) {
+  for (int i = 0; i < 16; i++) {
     float fi = float(i);
-    float radius = uFrost * sqrt(fi / 8.0);
+    float radius = uFrost * sqrt(fi / 15.0);
     float angle = fi * 2.39996;
     vec2 o = vec2(cos(angle), sin(angle)) * radius;
-    float w = 1.0 - 0.5 * fi / 8.0;
+    float w = 1.0 - 0.5 * fi / 15.0;
     col.r += snapshot(p + o + shift * (1.0 - uDispersion)).r * w;
     col.g += snapshot(p + o + shift).g * w;
     col.b += snapshot(p + o + shift * (1.0 + uDispersion)).b * w;
@@ -91,7 +91,14 @@ void main() {
 
   float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
   col = mix(vec3(luma), col, uSaturation);
-  col = mix(col, uTint.rgb, uTint.a);
+
+  // Adaptive tint: where the background contrasts with the glass, such as
+  // dark text under light glass, the flat middle takes more tint so the
+  // pane's own labels stay legible. Soft backgrounds keep the plain tint,
+  // and the rim keeps showing the refraction.
+  float contrast = smoothstep(0.15, 0.8, length(col - uTint.rgb) * 0.57735);
+  float amount = uTint.a + (1.0 - uTint.a) * 0.6 * contrast * (1.0 - rim);
+  col = mix(col, uTint.rgb, amount);
 
   // Light: a crisp specular line along the rim (strong where the rim faces
   // the light, fainter on the opposite side), a soft glow inside the lit
