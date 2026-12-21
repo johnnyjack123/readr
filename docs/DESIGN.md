@@ -96,6 +96,7 @@ Paper theme (hairline).
 | **Blush** (default) | Shrikhand / Archivo Narrow | shadow | lively | 1.0 | Rosé & forest green; the original mockup |
 | **Nocturne** (dark) | Fraunces 800 / Manrope | fill | lively | 1.0 | Ink blue & apricot, for the night |
 | **Paper** | Instrument Serif / Inter | hairline | calm | 1.05 | Cream & terracotta, like a newspaper arts section |
+| **Paper Night** (dark) | Instrument Serif / Inter | hairline | calm | 1.05 | Paper after dark: warm umber, the terracotta lifted for contrast |
 | **Lagoon** | Syne / Space Grotesk | shadow | bouncy | 1.0 | Deep petrol, sand & coral |
 | **Liquid Glass** (light and dark) | Inter | hairline | lively | 1.0 | Refracting glass chrome over soft colour lights |
 
@@ -176,6 +177,10 @@ position) with the same height and shape as the top bar.
   - Page turns become a plain slide.
   - Staggered entrances are skipped.
 - Page turns in the reader are a reader setting: slide, depth or fade.
+- **Page transitions** (`app/lib/app/transitions.dart`). Every route is a `ReadrPage` with a `PageMotion`, and both halves of a transition use the theme's `slow` duration and `enter`/`exit` curves.
+  - `push` (Settings, design gallery): the new page slides in with an edge shadow. The page below drifts a third to the left and dims, through `ModalRoute.delegatedTransition`, so the two move as one.
+  - `zoom` (readers): the reader grows out of the tapped feed card or library cover, clipped to its corner radius, and shrinks back into it on the way out. The tap records the card's rect with `ReaderLaunch.from(context, radius:)`. Without one, the reader grows from the middle. The widget tree stays the same at every value, so the reader is not rebuilt when the animation ends.
+  - `fade` (search) and reduced motion: a cross-fade.
 - The feed card "breathes": it expands from a compact title card to the full card as it reaches the centre. The height follows the scroll position directly, with no implicit animation fighting the finger.
 
 ## 6. Components (`app/lib/core/widgets/`)
@@ -199,12 +204,13 @@ position) with the same height and shape as the top bar.
 | `FitWordsText` / `fitWordsStyle` | Shrinks a title until its longest word fits, because Flutter cannot hyphenate German compounds |
 | `CanvasBackground` | The theme's canvas gradient and glows |
 | `FocusRing` | Keyboard focus indicator from `focus` / `focusHalo` |
+| `FloatingPanel` | A panel the user drags anywhere by its grip, kept inside a margin (reader annotation toolbars) |
 
 Feature components are built from these:
 - `BookCover` / `GeneratedCover`
 - `BarChart`
 - `ReaderChrome`, `ReaderScrubber`, `ReaderSettingsSheet`
-- `AnnotationToolbar`
+- `AnnotationToolbar`: corners concentric with its round buttons (`ReadrShape.enclosing`), not a pill; floats in a `FloatingPanel`. The pen in the reader bar shows it is on and turns it off again.
 - feed cards
 
 ## 7. Checklist for every visual change
