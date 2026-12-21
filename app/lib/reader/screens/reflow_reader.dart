@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app/providers.dart';
+import '../../app/repositories.dart';
 import '../../app/settings.dart';
 import '../../core/design/tokens.dart';
 import '../../core/util/format.dart';
@@ -113,20 +114,25 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
   // highlights it touches. Null while reading.
   InkTool? _tool;
   Color _marker = DocumentInks.highlighters.first;
-  late final _history = AnnotationHistory(ref.read(readingRepoProvider));
+
+  /// Read once up front: saving on dispose must not touch `ref`, which
+  /// Riverpod forbids once the widget is unmounting.
+  late final ReadingRepo _repo;
+  late final _history = AnnotationHistory(_repo);
 
   ReaderMode get _mode => ref.read(settingsProvider).readerMode;
 
   @override
   void initState() {
     super.initState();
+    _repo = ref.read(readingRepoProvider);
     final loc = widget.initial;
     if (widget.pageLocators && loc.page != null) {
       _pos = _Pos((loc.page! - 1).clamp(0, widget.source.sectionCount - 1), 0);
     } else {
       _pos = _Pos((loc.section ?? 0).clamp(0, math.max(0, widget.source.sectionCount - 1)), loc.offset ?? 0);
     }
-    _session = SessionTracker(ref.read(readingRepoProvider), widget.book.id, () => _percent);
+    _session = SessionTracker(_repo, widget.book.id, () => _percent);
   }
 
   @override
@@ -146,9 +152,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
       widget.pageLocators ? Locator(page: _pos.section + 1) : Locator(section: _pos.section, offset: _pos.offset);
 
   void _saveProgress() {
-    ref
-        .read(readingRepoProvider)
-        .saveProgress(widget.book.id, _locator, percent: _percent, page: _pageNumber, pageCount: _pageTotal);
+    _repo.saveProgress(widget.book.id, _locator, percent: _percent, page: _pageNumber, pageCount: _pageTotal);
   }
 
   void _moved(_Pos p) {
@@ -462,7 +466,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
 
   void _toggleBookmark(List<Bookmark> marks) {
     final here = _bookmarkHere(marks);
-    final repo = ref.read(readingRepoProvider);
+    final repo = _repo;
     Haptics.medium();
     if (here != null) {
       repo.removeBookmark(here.id);
@@ -898,7 +902,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     final (s, start, end) = sel;
     final quote = _textBetween(s, start, end);
     Haptics.light();
-    final id = ref.read(readingRepoProvider).addAnnotation(widget.book.id, {
+    final id = _repo.addAnnotation(widget.book.id, {
       'kind': AnnotationKind.highlight.name,
       'color': colorToHex(color),
       'locator': {'section': s, 'start': start, 'end': end, 'quote': quote, if (widget.pageLocators) 'page': s + 1},
@@ -933,7 +937,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     if (_tool == InkTool.eraser) {
       if (hit != null) {
         Haptics.selection();
-        ref.read(readingRepoProvider).deleteAnnotation(hit.id);
+        _repo.deleteAnnotation(hit.id);
         _history.deleted(hit.id);
       }
       return;
@@ -942,7 +946,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
       showHighlightActions(
         context,
         annotation: hit,
-        repo: ref.read(readingRepoProvider),
+        repo: _repo,
         palette: DocumentInks.highlighters,
         history: _history,
       );

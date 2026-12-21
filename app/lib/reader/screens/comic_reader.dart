@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app/providers.dart';
+import '../../app/repositories.dart';
 import '../../core/design/tokens.dart';
 import '../../core/util/format.dart';
 import '../../core/widgets/widgets.dart';
@@ -52,13 +53,18 @@ class _ComicReaderState extends ConsumerState<ComicReader> {
   int get _count => widget.pages.length;
   double get _percent => _count <= 1 ? 1 : (_page - 1) / (_count - 1);
 
+  /// Read once up front: saving on dispose must not touch `ref`, which
+  /// Riverpod forbids once the widget is unmounting.
+  late final ReadingRepo _repo;
+
   @override
   void initState() {
     super.initState();
+    _repo = ref.read(readingRepoProvider);
     final hash = widget.book.readableHash!;
     _rtl = ref.read(servicesProvider).db.cacheGet(hash, 'comic.rtl') == '1';
     _pc = PageController(initialPage: _page - 1);
-    _session = SessionTracker(ref.read(readingRepoProvider), widget.book.id, () => _percent);
+    _session = SessionTracker(_repo, widget.book.id, () => _percent);
   }
 
   @override
@@ -71,15 +77,13 @@ class _ComicReaderState extends ConsumerState<ComicReader> {
     super.dispose();
   }
 
-  void _saveProgress() => ref
-      .read(readingRepoProvider)
-      .saveProgress(
-        widget.book.id,
-        Locator(page: _page),
-        percent: _percent,
-        page: _page,
-        pageCount: _count,
-      );
+  void _saveProgress() => _repo.saveProgress(
+    widget.book.id,
+    Locator(page: _page),
+    percent: _percent,
+    page: _page,
+    pageCount: _count,
+  );
 
   int _indexToPage(int i) => _spread ? i * 2 + 1 : i + 1;
   int _pageToIndex(int p) => _spread ? (p - 1) ~/ 2 : p - 1;
@@ -217,7 +221,7 @@ class _ComicReaderState extends ConsumerState<ComicReader> {
                     active: here != null,
                     activeColor: c.onChrome,
                     onTap: () {
-                      final repo = ref.read(readingRepoProvider);
+                      final repo = _repo;
                       if (here != null) {
                         repo.removeBookmark(here.id);
                       } else {

@@ -9,6 +9,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import '../../app/providers.dart';
+import '../../app/repositories.dart';
 import '../../core/design/tokens.dart';
 import '../../core/util/format.dart';
 import '../../core/widgets/widgets.dart';
@@ -72,7 +73,11 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
   final _toolColors = <InkTool, Color>{};
   final _live = ValueNotifier<LiveStroke?>(null);
   final _pageTexts = <int, Future<PageText>>{};
-  late final _history = AnnotationHistory(ref.read(readingRepoProvider));
+
+  /// Read once up front: saving on dispose must not touch `ref`, which
+  /// Riverpod forbids once the widget is unmounting.
+  late final ReadingRepo _repo;
+  late final _history = AnnotationHistory(_repo);
   List<Annotation> _annotations = const [];
   int? _activePointer;
   final _resolved = <String, List<Rect>>{};
@@ -95,6 +100,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     super.didChangeDependencies();
     if (!_decided) {
       _decided = true;
+      _repo = ref.read(readingRepoProvider);
       _decideReflow();
     }
   }
@@ -114,7 +120,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     if (reflow) await _enterReflow(remember: false);
     if (!mounted) return;
     if (!reflow) {
-      _session = SessionTracker(ref.read(readingRepoProvider), widget.book.id, () => _percent);
+      _session = SessionTracker(_repo, widget.book.id, () => _percent);
     }
     setState(() {});
     if (auto) {
@@ -138,7 +144,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
   void _leaveReflow(int page) {
     ref.read(servicesProvider).db.cacheSet(widget.book.readableHash!, _prefKey, '0');
     _page = page;
-    _session = SessionTracker(ref.read(readingRepoProvider), widget.book.id, () => _percent);
+    _session = SessionTracker(_repo, widget.book.id, () => _percent);
     setState(() => _reflow = false);
   }
 
@@ -161,15 +167,13 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     setState(() {});
   }
 
-  void _saveProgress() => ref
-      .read(readingRepoProvider)
-      .saveProgress(
-        widget.book.id,
-        Locator(page: _page),
-        percent: _percent,
-        page: _page,
-        pageCount: _count,
-      );
+  void _saveProgress() => _repo.saveProgress(
+    widget.book.id,
+    Locator(page: _page),
+    percent: _percent,
+    page: _page,
+    pageCount: _count,
+  );
 
   @override
   void dispose() {
@@ -193,7 +197,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
   void _toggleBookmark(List<Bookmark> marks) {
     Haptics.medium();
     final here = _bookmarkHere(marks);
-    final repo = ref.read(readingRepoProvider);
+    final repo = _repo;
     if (here != null) {
       repo.removeBookmark(here.id);
     } else {
@@ -290,7 +294,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     final l = _live.value;
     _live.value = null;
     if (l == null || l.tool == InkTool.eraser || l.points.isEmpty) return;
-    final repo = ref.read(readingRepoProvider);
+    final repo = _repo;
     final base = <String, Object?>{
       'locator': {'page': l.page},
       'page': l.page,
@@ -334,7 +338,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     final hit = hitAnnotation(_annotations.where((a) => a.page == page), p, rectsFor: _rectsOf);
     if (hit == null) return;
     Haptics.selection();
-    ref.read(readingRepoProvider).deleteAnnotation(hit.id);
+    _repo.deleteAnnotation(hit.id);
     _history.deleted(hit.id);
   }
 
@@ -347,7 +351,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     final text = await editTextbox(context);
     if (text == null || text.trim().isEmpty) return;
     _history.added(
-      ref.read(readingRepoProvider).addAnnotation(widget.book.id, {
+      _repo.addAnnotation(widget.book.id, {
         'kind': AnnotationKind.textbox.name,
         'locator': {'page': page.pageNumber},
         'page': page.pageNumber,
@@ -362,7 +366,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
   Future<void> _editTextbox(Annotation a) async {
     final text = await editTextbox(context, initial: a.text ?? '');
     if (text == null) return;
-    final repo = ref.read(readingRepoProvider);
+    final repo = _repo;
     if (text.trim().isEmpty) {
       repo.deleteAnnotation(a.id);
       _history.deleted(a.id);
@@ -388,7 +392,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
           showHighlightActions(
             context,
             annotation: hit,
-            repo: ref.read(readingRepoProvider),
+            repo: _repo,
             palette: DocumentInks.highlighters,
             history: _history,
           );
@@ -471,7 +475,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
             label: l.readerOriginalLayout,
             color: c.onChrome,
             onTap: () {
-              final p = ref.read(readingRepoProvider).myProgress(widget.book.id)?.locator.page ?? _page;
+              final p = _repo.myProgress(widget.book.id)?.locator.page ?? _page;
               _leaveReflow(p);
             },
           ),
