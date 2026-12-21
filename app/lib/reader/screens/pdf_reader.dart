@@ -400,10 +400,8 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     return true;
   }
 
-  void _setTool(InkTool? tool) {
-    setState(() => _tool = tool);
-    if (tool != null && _chrome) _setChrome(false);
-  }
+  // The bar stays as it is, so the pen in it shows that annotating is on.
+  void _setTool(InkTool? tool) => setState(() => _tool = tool);
 
   List<Widget> _pageOverlay(BuildContext context, Rect pageRect, PdfPage page, bool dark) {
     final items = _annotations.where((a) => a.page == page.pageNumber).toList();
@@ -513,6 +511,8 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
           },
           onGeneralTap: (context, controller, details) {
             if (details.type != PdfViewerGeneralTapType.tap || _tool != null) return false;
+            // Let the viewer clear a text selection; the tap does nothing else.
+            if (controller.textSelectionDelegate.hasSelectedText) return false;
             return _onTap(details);
           },
           pageOverlaysBuilder: (context, rect, page) => _pageOverlay(context, rect, page, dark),
@@ -578,7 +578,10 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                       icon: LucideIcons.penLine,
                       label: l.readerAnnotate,
                       color: c.onChrome,
-                      onTap: () => _setTool(InkTool.marker),
+                      active: tool != null,
+                      activeColor: c.onAccent,
+                      activeBackground: c.accent,
+                      onTap: () => _setTool(tool == null ? InkTool.marker : null),
                     ),
                     IconBtn(
                       icon: LucideIcons.wrapText,
@@ -618,28 +621,25 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                     onSeek: (v) => _ctrl.goToPage(pageNumber: (v * (_count - 1)).round() + 1),
                   ),
                 ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: MediaQuery.paddingOf(context).bottom + t.space.md,
-                  child: IgnorePointer(
-                    ignoring: tool == null,
-                    child: AnimatedSlide(
-                      duration: tool != null ? context.motion.medium : context.motion.exitOf(context.motion.medium),
-                      curve: tool != null ? context.motion.emphasized : context.motion.exit,
-                      offset: tool != null ? Offset.zero : const Offset(0, 1.6),
-                      child: Center(
-                        child: FittedBox(
-                          child: AnnotationToolbar(
-                            tool: tool ?? InkTool.marker,
-                            color: _colorFor(tool ?? InkTool.marker),
-                            onTool: _setTool,
-                            onColor: (col) => setState(() => _toolColors[tool ?? InkTool.marker] = col),
-                            onUndo: _history.canUndo ? () => setState(_history.undo) : null,
-                            onRedo: _history.canRedo ? () => setState(_history.redo) : null,
-                            onDone: () => _setTool(null),
-                          ),
-                        ),
+                Positioned.fill(
+                  child: FloatingPanel(
+                    visible: tool != null,
+                    margin: EdgeInsets.fromLTRB(
+                      t.space.md,
+                      ReaderChrome.reserve(context),
+                      t.space.md,
+                      MediaQuery.paddingOf(context).bottom + t.space.md,
+                    ),
+                    builder: (context, grip) => FittedBox(
+                      child: AnnotationToolbar(
+                        grip: grip,
+                        tool: tool ?? InkTool.marker,
+                        color: _colorFor(tool ?? InkTool.marker),
+                        onTool: _setTool,
+                        onColor: (col) => setState(() => _toolColors[tool ?? InkTool.marker] = col),
+                        onUndo: _history.canUndo ? () => setState(_history.undo) : null,
+                        onRedo: _history.canRedo ? () => setState(_history.redo) : null,
+                        onDone: () => _setTool(null),
                       ),
                     ),
                   ),

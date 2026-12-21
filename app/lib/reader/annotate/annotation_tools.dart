@@ -205,8 +205,15 @@ class AnnotationToolbar extends StatelessWidget {
     required this.onUndo,
     required this.onRedo,
     required this.onDone,
+    this.tools = InkTool.values,
+    this.grip,
   });
 
+  /// Tools offered; the reflow view has no page geometry for pen strokes.
+  final List<InkTool> tools;
+
+  /// Drag handle of the panel the toolbar floats in.
+  final Widget? grip;
   final InkTool tool;
   final Color color;
   final ValueChanged<InkTool> onTool;
@@ -228,8 +235,11 @@ class AnnotationToolbar extends StatelessWidget {
       (InkTool.marker, LucideIcons.highlighter, l.annotMarker),
       (InkTool.textbox, LucideIcons.type, l.annotTextbox),
       (InkTool.eraser, LucideIcons.eraser, l.annotEraser),
-    ];
+    ].where((x) => this.tools.contains(x.$1));
+    // Round buttons sit one small step inside the panel; the panel's corner
+    // shares their centre instead of turning the two-row panel into a pill.
     return Glass(
+      radius: BorderRadius.circular(ReadrShape.enclosing(t.space.hitTarget / 2, t.space.xs)),
       padding: EdgeInsets.all(t.space.xs),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -276,6 +286,7 @@ class AnnotationToolbar extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              ?grip,
               for (final (k, icon, label) in tools)
                 IconBtn(
                   icon: icon,

@@ -3,6 +3,7 @@ export 'canvas.dart';
 export 'chip_bar.dart';
 export 'feedback.dart';
 export 'fit_text.dart';
+export 'floating_panel.dart';
 export 'focus_ring.dart';
 export 'glass.dart';
 export 'icon_btn.dart';
