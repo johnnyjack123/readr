@@ -31,4 +31,38 @@ void main() {
     expect(paragraphs.length, lessThan(15));
     await doc.dispose();
   }, skip: path == null ? 'READR_TEST_PDF not set' : false);
+
+  // Needs the native PDFium library, which pdfrx downloads on first use.
+  test(
+    'magazine page keeps its pictures and joins its text',
+    () async {
+      await pdfrxInitialize(tmpPath: Directory.systemTemp.createTempSync('pdfrx').path);
+      final doc = await PdfDocument.openFile('test/fixtures/magazine.pdf');
+      final source = await PdfReflowSource.open(doc);
+      final blocks = (await source.section(0)).blocks;
+      final text = blocks.where((b) => b.isText).map((b) => b.text).join('\n');
+      final images = blocks.where((b) => b.kind == BlockKind.image).toList();
+
+      // The chart across both columns (with its labels) and the photo.
+      expect(images, hasLength(2));
+      expect(text, isNot(contains('2025')));
+      expect(text, isNot(contains('Watt\n')));
+      // The chart comes after the upper text and before its caption.
+      final chart = blocks.indexOf(images.first);
+      expect(blocks.indexWhere((b) => b.text.contains('Automatisierungen mit')), lessThan(chart));
+      expect(blocks[chart + 1].text, startsWith('Bild:'));
+      // Punctuation with odd glyph boxes no longer splits lines.
+      expect(text, contains('nur SFP+, DAC und Fiber'));
+      expect(text, contains('„Smart Home“'));
+      expect(text, contains('der c’t 15/2026'));
+      // The tinted info box is text, not a picture.
+      expect(text, contains('Matter wird bereits unterstützt'));
+
+      final bytes = await source.resource(images.last.src!);
+      expect(String.fromCharCodes(bytes!.sublist(0, 2)), 'BM');
+      expect(source.imageSize(images.last.src!), isNotNull);
+      await doc.dispose();
+    },
+    skip: Platform.environment['READR_PDFIUM'] == null ? 'READR_PDFIUM not set' : false,
+  );
 }

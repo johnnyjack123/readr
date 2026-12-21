@@ -156,6 +156,11 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     final s = await widget.source.section(i);
     for (final b in s.blocks) {
       if (b.kind == BlockKind.image && b.src != null && !_imageSizes.containsKey(b.src)) {
+        final known = widget.source.imageSize(b.src!);
+        if (known != null) {
+          _imageSizes[b.src!] = known;
+          continue;
+        }
         final bytes = await widget.source.resource(b.src!);
         _imageSizes[b.src!] = (bytes == null ? null : imageHeaderSize(bytes)) ?? const Size(4, 3);
       }

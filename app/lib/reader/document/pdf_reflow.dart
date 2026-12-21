@@ -1,10 +1,12 @@
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' show Rect, Size;
 
 import 'package:pdfrx/pdfrx.dart';
 
 import 'doc_model.dart';
+import 'pdf_figures.dart';
 
 /// One visual text line on a PDF page, in top-left page coordinates (points).
 class ReflowLine {
@@ -17,12 +19,14 @@ class ReflowLine {
   double b = -double.infinity;
   final _heights = <double>[];
   double _lastRight = -1;
-  double _lastCy = 0;
-  double _lastH = 0;
   double _maxH = 0;
   double _wSum = 0;
   int _wN = 0;
   bool _pendingSpace = false;
+  String _lastChar = '';
+
+  /// Resource key when this "line" is a figure (picture, chart) instead of text.
+  String? figure;
 
   String get text => _sb.toString().trim();
   bool get isEmpty => _sb.isEmpty;
@@ -43,21 +47,26 @@ class ReflowLine {
       // gap is judged against the line's average glyph width instead.
       final avgW = _wN == 0 ? h * 0.5 : _wSum / _wN;
       final wordGap = x0 - _lastRight > math.max(0.55 * avgW, 0.25 * math.max(_maxH, h));
-      if ((_pendingSpace || wordGap) && !_sb.toString().endsWith(' ')) _sb.write(' ');
+      // Punctuation has wide side bearings in some fonts; a gap next to it is
+      // no word gap (real spaces in the PDF still count).
+      final glued = _noSpaceBefore.contains(ch) || _noSpaceAfter.contains(_lastChar);
+      if ((_pendingSpace || (wordGap && !glued)) && _lastChar != ' ') {
+        _sb.write(' ');
+        _lastChar = ' ';
+      }
     }
     _maxH = math.max(_maxH, h);
     _wSum += x1 - x0;
     _wN++;
     _pendingSpace = false;
     _sb.write(ch);
+    _lastChar = ch;
     l = math.min(l, x0);
     r = math.max(r, x1);
     t = math.min(t, y0);
     b = math.max(b, y1);
     _heights.add(h);
     _lastRight = x1;
-    _lastCy = (y0 + y1) / 2;
-    _lastH = h;
   }
 
   /// Builds a line directly from an OCR text-layer line.
@@ -71,7 +80,21 @@ class ReflowLine {
     line._heights.add((b - t) * 0.8);
     return line;
   }
+
+  /// A figure placed in the reading order like a (tall) line.
+  factory ReflowLine.figure(String key, Rect r) {
+    final line = ReflowLine.fromBox('', r.left, r.top, r.right, r.bottom);
+    line.figure = key;
+    return line;
+  }
 }
+
+const _noSpaceBefore = '.,;:!?)]}%’”“';
+const _noSpaceAfter = '([{„‘“’/';
+
+/// Characters that render as boxes: private use (symbol fonts, icons),
+/// lone surrogates and replacement characters.
+bool _isJunk(int u) => (u >= 0xE000 && u <= 0xF8FF) || (u >= 0xD800 && u <= 0xDFFF) || u >= 0xFFFD;
 
 /// Groups the characters PDFium reports into visual lines.
 ///
@@ -100,13 +123,18 @@ List<ReflowLine> linesFromChars(String text, List<PdfRect> rects, double pageHei
       cur?._pendingSpace = true;
       continue;
     }
+    if (_isJunk(ch.codeUnitAt(0))) continue;
     final y0 = pageHeight - rect.top;
     final y1 = pageHeight - rect.bottom;
-    final cy = (y0 + y1) / 2;
     final c = cur;
     if (c != null) {
-      final ref = math.max(h, c._lastH);
-      final sameLine = (cy - c._lastCy).abs() < ref * 0.6;
+      final ref = math.max(h, c._maxH);
+      // Glyph boxes are tight, so punctuation sits high (’ “ +) or low (, „)
+      // and the centres of neighbouring glyphs are not comparable. A glyph
+      // belongs to the line when it overlaps the line's vertical band; small
+      // marks may sit just outside it.
+      final overlap = math.min(y1, c.b) - math.max(y0, c.t);
+      final sameLine = overlap > 0 || (h < ref * 0.5 && overlap > -ref * 0.25);
       final gap = rect.left - c._lastRight;
       if (!sameLine || gap > 1.6 * ref || gap < -ref * 2) close();
     }
@@ -202,7 +230,7 @@ List<List<ReflowLine>> xyCut(List<ReflowLine> lines, double pageWidth, double bo
 /// is measured between neighbouring lines instead of derived from the font
 /// size – otherwise every interline gap would look like a region break.
 double paragraphGap(List<ReflowLine> lines, double bodySize) {
-  final ys = [...lines]..sort((a, b) => a.t.compareTo(b.t));
+  final ys = [...lines.where((l) => l.figure == null)]..sort((a, b) => a.t.compareTo(b.t));
   final gaps = <double>[];
   for (var i = 0; i < ys.length; i++) {
     final a = ys[i];
@@ -218,7 +246,7 @@ double paragraphGap(List<ReflowLine> lines, double bodySize) {
   if (gaps.length < 3) return bodySize * 0.5;
   // Gaps between glyph boxes vary by the ascenders and descenders present,
   // so the margin scales with the line box height, not with the gap.
-  return _median(gaps) + 0.6 * _median(lines.map((l) => l.b - l.t));
+  return _median(gaps) + 0.6 * _median(ys.map((l) => l.b - l.t));
 }
 
 const _keepHyphenBefore = {'und', 'oder', 'bis', 'sowie', 'als', 'wie', 'and', 'or', 'to'};
@@ -246,8 +274,12 @@ List<DocBlock> _paragraphs(List<ReflowLine> region, double bodySize) {
     final dy = a.t - b.t;
     return dy.abs() > math.min(a.size, b.size) * 0.5 ? dy.sign.toInt() : a.l.compareTo(b.l);
   });
-  final left = region.map((l) => l.l).reduce(math.min);
-  final right = region.map((l) => l.r).reduce(math.max);
+  final textLines = region.where((l) => l.figure == null).toList();
+  if (textLines.isEmpty) {
+    return [for (final f in region) DocBlock(kind: BlockKind.image, src: f.figure)];
+  }
+  final left = textLines.map((l) => l.l).reduce(math.min);
+  final right = textLines.map((l) => l.r).reduce(math.max);
   final out = <DocBlock>[];
   var text = '';
   var size = 0.0;
@@ -270,13 +302,20 @@ List<DocBlock> _paragraphs(List<ReflowLine> region, double bodySize) {
   // larger gaps separate paragraphs (glyph boxes are too tight to judge the
   // gap against the font size).
   final gaps = <double>[
-    for (var i = 1; i < region.length; i++)
-      if (region[i].t >= region[i - 1].b - bodySize * 0.2) math.max(0, region[i].t - region[i - 1].b),
+    for (var i = 1; i < textLines.length; i++)
+      if (textLines[i].t >= textLines[i - 1].b - bodySize * 0.2) math.max(0, textLines[i].t - textLines[i - 1].b),
   ];
   final lineGap = gaps.length >= 2 ? _median(gaps) : bodySize * 0.3;
-  final lineBox = _median(region.map((l) => l.b - l.t));
+  final lineBox = _median(textLines.map((l) => l.b - l.t));
 
   for (final line in region) {
+    if (line.figure != null) {
+      emit();
+      text = '';
+      prev = null;
+      out.add(DocBlock(kind: BlockKind.image, src: line.figure));
+      continue;
+    }
     final s = line.size;
     var newPara = prev == null;
     if (prev != null) {
@@ -305,23 +344,29 @@ final _furniture = RegExp(r'^(\d{1,4}|[ivxlcdm]{1,6}|seite \d+.*|page \d+.*|\d+ 
 List<DocBlock> reflowLines(List<ReflowLine> lines, double pageWidth, double pageHeight, int page) {
   // Drop running headers/footers and page numbers in the outer 6 %.
   final body = lines.where((l) {
+    if (l.figure != null) return true;
     final edge = l.b < pageHeight * 0.06 || l.t > pageHeight * 0.94;
     return !(edge && (l.text.length < 40 || _furniture.hasMatch(l.text)));
   }).toList();
   final blocks = <DocBlock>[DocBlock(kind: BlockKind.pageMarker, page: page)];
   if (body.isEmpty) return blocks;
-  // Body size = median size weighted by text length.
-  final weighted = <double>[];
-  for (final l in body) {
-    for (var i = 0; i < math.max(1, l.text.length ~/ 20); i++) {
-      weighted.add(l.size);
-    }
-  }
-  final bodySize = _median(weighted);
+  final bodySize = _bodySize(body);
   for (final region in xyCut(body, pageWidth, bodySize)) {
     if (region.isNotEmpty) blocks.addAll(_paragraphs(region, bodySize));
   }
   return blocks;
+}
+
+/// Body text size: the median line size weighted by text length.
+double _bodySize(List<ReflowLine> lines) {
+  final weighted = <double>[];
+  for (final l in lines) {
+    if (l.figure != null) continue;
+    for (var i = 0; i < math.max(1, l.text.length ~/ 20); i++) {
+      weighted.add(l.size);
+    }
+  }
+  return _median(weighted);
 }
 
 /// True when the page's text is laid out in two or more columns.
@@ -411,6 +456,7 @@ class PdfReflowSource extends ReflowSource {
   final List<TocEntry> toc;
   final _cache = <int, DocSection>{};
   final _order = <int>[];
+  final _images = <String, Uint8List>{};
 
   @override
   int get sectionCount => doc.pages.length;
@@ -425,8 +471,8 @@ class PdfReflowSource extends ReflowSource {
   Future<DocSection> section(int index) async {
     final cached = _cache[index];
     if (cached != null) return cached;
-    final lines = await pageLines(index + 1);
     final page = doc.pages[index];
+    final lines = await withFigures(page, await pageLines(index + 1));
     final blocks = reflowLines(lines, page.width, page.height, index + 1);
     final s = DocSection(index: index, blocks: blocks);
     _cache[index] = s;
@@ -450,8 +496,105 @@ class PdfReflowSource extends ReflowSource {
     return lines;
   }
 
+  /// Adds the page's pictures and drawings as figure lines and drops the
+  /// text that belongs to them (labels inside a chart, lettering on a photo).
+  Future<List<ReflowLine>> withFigures(PdfPage page, List<ReflowLine> lines) async {
+    final scale = math.min(300 / page.width, 600 / page.height);
+    final w = math.max(1, (page.width * scale).round());
+    final h = math.max(1, (page.height * scale).round());
+    PdfImage? image;
+    try {
+      image = await page.render(
+        width: w,
+        height: h,
+        fullWidth: w.toDouble(),
+        fullHeight: h.toDouble(),
+        backgroundColor: 0xFFFFFFFF,
+        annotationRenderingMode: PdfAnnotationRenderingMode.none,
+      );
+    } on Object {
+      return lines;
+    }
+    if (image == null) return lines;
+    final bodySize = _bodySize(lines);
+    final List<(Rect, List<int>)> found;
+    try {
+      found = findFigureRegions(
+        bgra: image.pixels,
+        width: image.width,
+        height: image.height,
+        scale: image.width / page.width,
+        textBoxes: [for (final l in lines) Rect.fromLTRB(l.l, l.t, l.r, l.b)],
+        textChars: [for (final l in lines) l.text.length],
+        prose: [for (final l in lines) l.text.length >= 15 && l.size >= bodySize * 0.85],
+      );
+    } finally {
+      image.dispose();
+    }
+    if (found.isEmpty) return lines;
+    final drop = {for (final (_, inside) in found) ...inside};
+    return [
+      for (var i = 0; i < lines.length; i++)
+        if (!drop.contains(i)) lines[i],
+      for (final (r, _) in found) ReflowLine.figure(_figureKey(page.pageNumber, r), r),
+    ];
+  }
+
+  static String _figureKey(int page, Rect r) =>
+      'fig:$page:${[r.left, r.top, r.right, r.bottom].map((v) => v.toStringAsFixed(1)).join(',')}';
+
+  static (int, Rect)? _parseFigure(String key) {
+    final parts = key.split(':');
+    if (parts.length != 3 || parts[0] != 'fig') return null;
+    final page = int.tryParse(parts[1]);
+    final v = parts[2].split(',').map(double.tryParse).toList();
+    if (page == null || v.length != 4 || v.contains(null)) return null;
+    return (page, Rect.fromLTRB(v[0]!, v[1]!, v[2]!, v[3]!));
+  }
+
+  /// Figures show at up to twice their size in points, like a 144 dpi image.
   @override
-  Future<Uint8List?> resource(String key) async => null;
+  Size? imageSize(String key) {
+    final f = _parseFigure(key);
+    return f == null ? null : Size(f.$2.width * 2, f.$2.height * 2);
+  }
+
+  /// Renders a figure's area of its page.
+  @override
+  Future<Uint8List?> resource(String key) async {
+    final cached = _images.remove(key);
+    if (cached != null) return _images[key] = cached;
+    final f = _parseFigure(key);
+    if (f == null || f.$1 < 1 || f.$1 > doc.pages.length) return null;
+    final page = doc.pages[f.$1 - 1];
+    final r = f.$2;
+    // Sharp on a phone held upright, without rendering huge bitmaps.
+    final scale = math.min(3.0, 1400 / math.max(1, r.width));
+    final w = math.max(1, (r.width * scale).round());
+    final h = math.max(1, (r.height * scale).round());
+    try {
+      final image = await page.render(
+        x: (r.left * scale).round(),
+        y: (r.top * scale).round(),
+        width: w,
+        height: h,
+        fullWidth: page.width * scale,
+        fullHeight: page.height * scale,
+        backgroundColor: 0xFFFFFFFF,
+        annotationRenderingMode: PdfAnnotationRenderingMode.none,
+      );
+      if (image == null) return null;
+      final bytes = bmpFromBgra(image.pixels, image.width, image.height);
+      image.dispose();
+      _images[key] = bytes;
+      while (_images.length > 3) {
+        _images.remove(_images.keys.first);
+      }
+      return bytes;
+    } on Object {
+      return null;
+    }
+  }
 }
 
 /// Samples a few pages to decide whether reflow helps and is possible.

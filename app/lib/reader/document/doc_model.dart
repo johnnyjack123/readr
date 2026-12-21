@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' show Size;
 
 /// Kinds of blocks the reflow engine knows how to lay out.
 enum BlockKind { paragraph, heading, quote, pre, listItem, caption, image, divider, pageMarker }
@@ -131,6 +132,10 @@ abstract class ReflowSource {
 
   /// Raw bytes of an image referenced by [DocBlock.src].
   Future<Uint8List?> resource(String key);
+
+  /// Intrinsic size of an image when the source knows it without loading
+  /// the image (layout then needs no bytes).
+  Size? imageSize(String key) => null;
 
   /// Original page count for sources derived from fixed layouts (PDF reflow).
   int? get fixedPageCount => null;
