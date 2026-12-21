@@ -53,6 +53,8 @@ void main() {
       expect(blocks[chart + 1].text, startsWith('Bild:'));
       // Punctuation with odd glyph boxes no longer splits lines.
       expect(text, contains('nur SFP+, DAC und Fiber'));
+      // The info box no longer cuts "Unterschied" in two.
+      expect(text, contains('ist der Unterschied zu 1G'));
       expect(text, contains('„Smart Home“'));
       expect(text, contains('der c’t 15/2026'));
       // The tinted info box is text, not a picture.

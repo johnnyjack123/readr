@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdfrx/pdfrx.dart';
+import 'package:readr/reader/document/doc_model.dart';
 import 'package:readr/reader/document/pdf_figures.dart';
 import 'package:readr/reader/document/pdf_reflow.dart';
 
@@ -131,5 +132,60 @@ void main() {
     expect(String.fromCharCodes(bmp.sublist(0, 2)), 'BM');
     expect(ByteData.view(bmp.buffer).getInt32(22, Endian.little), -3);
     expect(bmp.length, 54 + 24);
+  });
+
+  group('paragraph stitching', () {
+    DocBlock p(String t) => DocBlock(kind: BlockKind.paragraph, text: t);
+    List<String> texts(List<DocBlock> b) => [for (final x in b) x.kind == BlockKind.image ? '[img]' : x.text];
+
+    test('a box inside a hyphenated word moves behind the joined paragraph', () {
+      final out = stitchParagraphs([
+        DocBlock(kind: BlockKind.pageMarker, page: 1),
+        p('Auch wenn die Komponenten heute weniger heiß werden, ist der Untersch-'),
+        p('Info: Die Fritzbox 7690 kann Zigbee und DECT.'),
+        DocBlock(kind: BlockKind.image, src: 'fig:0:1,2,3,4'),
+        p('ied zu 1G immer noch bemerkenswert.'),
+        p('Neuer Absatz.'),
+      ]);
+      expect(texts(out), [
+        '',
+        'Auch wenn die Komponenten heute weniger heiß werden, ist der Unterschied zu 1G immer noch bemerkenswert.',
+        'Info: Die Fritzbox 7690 kann Zigbee und DECT.',
+        '[img]',
+        'Neuer Absatz.',
+      ]);
+    });
+
+    test('a column break after a comma joins the next column', () {
+      expect(texts(stitchParagraphs([p('Die Box regelt Thermostate,'), p('Steckdosen und Lampen.')])), [
+        'Die Box regelt Thermostate, Steckdosen und Lampen.',
+      ]);
+    });
+
+    test('finished paragraphs, decks and new articles stay apart', () {
+      final deck = [
+        p('Einfache Smart-Home-Funktionen, die erstaunlich weit tragen'),
+        p('Die Fritzbox kann mehr als Internet.'),
+        p('Für den Test haben wir Geräte angeschlossen.'),
+      ];
+      expect(texts(stitchParagraphs(deck)), texts(deck));
+      final article = [
+        p('Hier endet ein Artikel mitten im'),
+        DocBlock(kind: BlockKind.heading, text: 'Neuer Artikel', level: 1),
+        p('und hier geht es nicht weiter.'),
+        p('Ein ganzer Satz.'),
+        p('iOS 18 bringt Neues.'),
+      ];
+      expect(texts(stitchParagraphs(article)), texts(article));
+      final far = [p('Abgebrochen mitten im'), p('Kasten eins.'), p('Kasten zwei.'), p('satz weiter.')];
+      expect(texts(stitchParagraphs(far)), texts(far));
+    });
+
+    test('compounds broken at their hyphen keep it', () {
+      expect(joinLine('die Smart-', 'Home-Zentrale'), 'die Smart-Home-Zentrale');
+      expect(joinLine('ist der Untersch-', 'ied'), 'ist der Unterschied');
+      expect(joinLine('Ein-', 'und Ausgang'), 'Ein- und Ausgang');
+      expect(joinLine('Preis 10 -', 'Euro'), 'Preis 10 - Euro');
+    });
   });
 }

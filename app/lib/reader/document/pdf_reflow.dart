@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show Rect, Size;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'package:pdfrx/pdfrx.dart';
 
 import 'doc_model.dart';
@@ -253,19 +255,58 @@ const _keepHyphenBefore = {'und', 'oder', 'bis', 'sowie', 'als', 'wie', 'and', '
 final _lowerStart = RegExp(r'^[a-zäöüß]');
 final _sentenceEnd = RegExp(r'[.!?:;"“”»«)]$');
 
+bool _isLetter(String c) => c.toLowerCase() != c.toUpperCase();
+
 /// Joins wrapped lines, undoing end-of-line hyphenation.
-String _joinLine(String acc, String next) {
+@visibleForTesting
+String joinLine(String acc, String next) {
   if (acc.isEmpty) return next;
-  if (acc.endsWith('-') && acc.length > 1 && _lowerStart.hasMatch(next)) {
-    final before = acc[acc.length - 2];
+  if (acc.endsWith('-') && acc.length > 1 && _isLetter(acc[acc.length - 2]) && next.isNotEmpty) {
     final firstWord = next.split(' ').first.toLowerCase();
-    final isLetter = before.toLowerCase() != before.toUpperCase();
-    if (isLetter && !_keepHyphenBefore.contains(firstWord)) {
-      return acc.substring(0, acc.length - 1) + next;
+    if (_lowerStart.hasMatch(next)) {
+      return _keepHyphenBefore.contains(firstWord) ? '$acc $next' : acc.substring(0, acc.length - 1) + next;
     }
-    return '$acc $next';
+    // A compound broken at its own hyphen ("Smart-" / "Home").
+    if (_isLetter(next[0])) return acc + next;
   }
   return '$acc $next';
+}
+
+final _midSentence = RegExp(r'[\p{L}\p{N},]$|\p{L}-$', unicode: true);
+
+/// Puts paragraphs back together that a column break or an inserted box,
+/// picture or caption cut off mid-sentence; the inserts follow the joined
+/// paragraph. The continuation must start in lower case, which a new
+/// paragraph practically never does, or follow right after a comma: decks
+/// and bylines often end without a full stop. At most one paragraph (the
+/// box) is skipped, so body text is never pulled across other body text.
+@visibleForTesting
+List<DocBlock> stitchParagraphs(List<DocBlock> blocks) {
+  final out = [...blocks];
+  for (var i = 0; i < out.length; i++) {
+    while (out[i].kind == BlockKind.paragraph && _midSentence.hasMatch(out[i].text)) {
+      final next = _continuation(out, i);
+      if (next == null) break;
+      final joined = DocBlock(kind: BlockKind.paragraph, text: joinLine(out[i].text, out[next].text));
+      out
+        ..removeAt(next)
+        ..[i] = joined;
+    }
+  }
+  return out;
+}
+
+int? _continuation(List<DocBlock> blocks, int i) {
+  var skipped = 0;
+  for (var j = i + 1; j < blocks.length && j <= i + 4; j++) {
+    final b = blocks[j];
+    if (b.kind == BlockKind.pageMarker || (b.kind == BlockKind.heading && b.level < 3)) return null;
+    if (b.kind != BlockKind.paragraph) continue;
+    if (_lowerStart.hasMatch(b.text)) return j;
+    if (j == i + 1 && blocks[i].text.endsWith(',')) return j;
+    if (++skipped > 1) return null;
+  }
+  return null;
 }
 
 /// Turns one region's lines into paragraph blocks.
@@ -330,7 +371,7 @@ List<DocBlock> _paragraphs(List<ReflowLine> region, double bodySize) {
       text = line.text;
       size = s;
     } else {
-      text = _joinLine(text, line.text);
+      text = joinLine(text, line.text);
     }
     prev = line;
   }
@@ -354,7 +395,7 @@ List<DocBlock> reflowLines(List<ReflowLine> lines, double pageWidth, double page
   for (final region in xyCut(body, pageWidth, bodySize)) {
     if (region.isNotEmpty) blocks.addAll(_paragraphs(region, bodySize));
   }
-  return blocks;
+  return stitchParagraphs(blocks);
 }
 
 /// Body text size: the median line size weighted by text length.
