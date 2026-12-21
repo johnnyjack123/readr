@@ -102,12 +102,20 @@ class Paginator {
         BlockKind.image => imageDisplaySize(b, maxHeightFraction: 0.8).height,
         BlockKind.divider => style.fontSize * 2,
         BlockKind.pageMarker => pageMarkerHeight,
-        _ => (_painter(b, 0, contentSize.width - style.indentFor(b))..dispose()).height,
+        _ => _textHeight(b),
       };
       heights.add(spacing + h);
       prev = b;
     }
     return heights;
+  }
+
+  double _textHeight(DocBlock b) {
+    final tp = _painter(b, 0, contentSize.width - style.indentFor(b));
+    // A disposed painter has no layout left to ask.
+    final h = tp.height;
+    tp.dispose();
+    return h;
   }
 
   List<PageSlice> paginate(DocSection section) {
