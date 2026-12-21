@@ -13,6 +13,7 @@ final List<ReadrThemeSpec> readrThemes = [
   blushTheme,
   nocturneTheme,
   paperTheme,
+  paperNightTheme,
   lagoonTheme,
   liquidTheme,
   liquidDarkTheme,
