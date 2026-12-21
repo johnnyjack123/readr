@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app/providers.dart';
+import '../../app/transitions.dart';
 import '../../app/settings.dart';
 import '../../app/sync.dart';
 import '../../core/design/tokens.dart';
@@ -184,15 +185,28 @@ class FeedCard extends ConsumerWidget {
       ),
     );
 
+    // The reader grows out of this card and shrinks back into it.
+    late BuildContext cardContext;
     return Pressable(
-      onTap: onOpen,
+      onTap: () {
+        ReaderLaunch.from(cardContext, radius: t.shape.card);
+        onOpen();
+      },
       onLongPress: onDetails,
       radius: t.shape.cardRadius,
       semanticLabel: book.author == null
           ? l.feedCardOpen(book.title)
           : l.feedCardOpenByAuthor(book.title, book.author!),
       pressedScale: 0.985,
-      child: FractionallySizedBox(widthFactor: lerpDouble(0.8, 1, e), child: card),
+      child: FractionallySizedBox(
+        widthFactor: lerpDouble(0.8, 1, e),
+        child: Builder(
+          builder: (context) {
+            cardContext = context;
+            return card;
+          },
+        ),
+      ),
     );
   }
 }

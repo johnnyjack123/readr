@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app/providers.dart';
+import '../../app/transitions.dart';
 import '../../app/sync.dart';
 import '../../core/design/tokens.dart';
 import '../../core/util/format.dart';
@@ -275,35 +276,45 @@ class _GridItem extends StatelessWidget {
     final t = context.tokens;
     final c = t.colors;
     final b = item.book;
+    // The reader grows out of the cover.
+    late BuildContext coverContext;
     return Pressable(
-      onTap: () => _openItem(context, item),
+      onTap: () {
+        ReaderLaunch.from(coverContext, radius: t.shape.cover);
+        _openItem(context, item);
+      },
       onLongPress: () => showBookSheet(context, b.id),
       radius: t.shape.coverRadius,
       semanticLabel: b.title,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AspectRatio(
-            aspectRatio: 2 / 3,
-            child: DecoratedBox(
-              decoration: BoxDecoration(borderRadius: t.shape.coverRadius, boxShadow: t.depth.shadows(1)),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Cover(book: b),
-                  if (item.isFinished)
-                    Positioned(
-                      right: t.space.xs,
-                      top: t.space.xs,
-                      child: CircleAvatar(
-                        radius: 12,
-                        backgroundColor: c.success,
-                        child: Icon(LucideIcons.check, size: 14, color: c.onSuccess),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+          Builder(
+            builder: (context) {
+              coverContext = context;
+              return AspectRatio(
+                aspectRatio: 2 / 3,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(borderRadius: t.shape.coverRadius, boxShadow: t.depth.shadows(1)),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Cover(book: b),
+                      if (item.isFinished)
+                        Positioned(
+                          right: t.space.xs,
+                          top: t.space.xs,
+                          child: CircleAvatar(
+                            radius: 12,
+                            backgroundColor: c.success,
+                            child: Icon(LucideIcons.check, size: 14, color: c.onSuccess),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
           SizedBox(height: t.space.sm),
           ProgressLine(value: item.percent, height: 3, track: c.onCanvas.withValues(alpha: 0.12), color: c.onCanvas),
@@ -333,7 +344,10 @@ class _ListItem extends StatelessWidget {
     final c = t.colors;
     final b = item.book;
     return Pressable(
-      onTap: () => _openItem(context, item),
+      onTap: () {
+        ReaderLaunch.from(context, radius: t.shape.card);
+        _openItem(context, item);
+      },
       onLongPress: () => showBookSheet(context, b.id),
       radius: t.shape.cardRadius,
       pressedScale: 0.99,
