@@ -105,9 +105,10 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
   int _selTo = 0;
   final _quoteRanges = <String, (int, int)?>{};
 
-  /// Where the selection bar points (reader-local) while a finished
-  /// selection waits for an action.
-  Offset? _barAt;
+  /// The span the selecting drag covered (reader-local), which the selection
+  /// bar keeps clear of while a finished selection waits for an action.
+  Rect? _barAt;
+  Offset _dragFrom = Offset.zero;
   Offset _dragAt = Offset.zero;
 
   // Annotating: the marker turns drags into highlights, the eraser removes
@@ -857,6 +858,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
   }
 
   void _selectStart(Offset local) {
+    _dragFrom = local;
     _dragAt = local;
     final h = _hitText(local);
     if (h == null || h.wordEnd <= h.wordStart) return;
@@ -890,7 +892,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
       setState(() => _sel = null);
       return;
     }
-    setState(() => _barAt = _dragAt);
+    setState(() => _barAt = Rect.fromPoints(_dragFrom, _dragAt));
   }
 
   void _clearSelection() => setState(() {
@@ -1174,12 +1176,13 @@ class _PageTurnTransform extends StatelessWidget {
   }
 }
 
-/// Places the selection bar above the point where the selection ended, or
-/// below it when there is no room above, and keeps it on screen.
+/// Places the selection bar above the selected span, or below it when there
+/// is no room above, centred on it and kept on screen.
 class _AnchorLayout extends SingleChildLayoutDelegate {
   _AnchorLayout(this.anchor, this.margin);
 
-  final Offset anchor;
+  /// From the drag's first to its last point; both sit mid-line.
+  final Rect anchor;
   final EdgeInsets margin;
 
   @override
@@ -1187,12 +1190,12 @@ class _AnchorLayout extends SingleChildLayoutDelegate {
 
   @override
   Offset getPositionForChild(Size size, Size child) {
-    const gap = 28.0;
-    var y = anchor.dy - gap - child.height;
-    if (y < margin.top) y = anchor.dy + gap;
+    const gap = 24.0;
+    var y = anchor.top - gap - child.height;
+    if (y < margin.top) y = anchor.bottom + gap;
     final maxX = math.max(margin.left, size.width - child.width - margin.right);
     final maxY = math.max(margin.top, size.height - child.height - margin.bottom);
-    return Offset((anchor.dx - child.width / 2).clamp(margin.left, maxX), y.clamp(margin.top, maxY));
+    return Offset((anchor.center.dx - child.width / 2).clamp(margin.left, maxX), y.clamp(margin.top, maxY));
   }
 
   @override
