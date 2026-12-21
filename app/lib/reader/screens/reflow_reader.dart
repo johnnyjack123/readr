@@ -974,10 +974,14 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
   Widget _gestures(Widget child) {
     final selecting = _tool != InkTool.eraser;
     // The app lets a mouse drag pagers like a finger; here it selects text
-    // instead, and pages turn by click, keys, wheel or trackpad.
+    // instead, and pages turn by click, keys, wheel or trackpad. With the
+    // marker every drag highlights, and only wheel and trackpad move the text.
     final behavior = ScrollConfiguration.of(context);
+    final scrollBy = _tool == InkTool.marker
+        ? behavior.dragDevices.intersection(const {PointerDeviceKind.trackpad})
+        : ({...behavior.dragDevices}..remove(PointerDeviceKind.mouse));
     child = ScrollConfiguration(
-      behavior: behavior.copyWith(dragDevices: {...behavior.dragDevices}..remove(PointerDeviceKind.mouse)),
+      behavior: behavior.copyWith(dragDevices: scrollBy),
       child: child,
     );
     return GestureDetector(
@@ -1009,7 +1013,6 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
         PageView.builder(
           key: _pagerKey,
           controller: controller,
-          physics: _tool == null ? null : const NeverScrollableScrollPhysics(),
           itemCount: _flat.length,
           onPageChanged: _onPageChanged,
           itemBuilder: (context, i) {
@@ -1102,7 +1105,6 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
         controller: controller,
         child: CustomScrollView(
           controller: controller,
-          physics: _tool == null ? null : const NeverScrollableScrollPhysics(),
           center: _centerKey,
           slivers: [
             for (final s in _scrollSections) sectionSliver(s),
