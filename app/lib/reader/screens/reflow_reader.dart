@@ -971,6 +971,13 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
   /// marker every drag highlights (the view does not scroll meanwhile).
   Widget _gestures(Widget child) {
     final selecting = _tool != InkTool.eraser;
+    // The app lets a mouse drag pagers like a finger; here it selects text
+    // instead, and pages turn by click, keys, wheel or trackpad.
+    final behavior = ScrollConfiguration.of(context);
+    child = ScrollConfiguration(
+      behavior: behavior.copyWith(dragDevices: {...behavior.dragDevices}..remove(PointerDeviceKind.mouse)),
+      child: child,
+    );
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onLongPressStart: _tool == null ? (d) => _selectStart(d.localPosition) : null,
