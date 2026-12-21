@@ -57,6 +57,14 @@ class ReaderChrome extends StatelessWidget {
     return MediaQuery.paddingOf(context).top + t.space.sm + _barHeight(t) + t.space.sm;
   }
 
+  /// Space the bottom bar takes from the bottom of the reader while it shows,
+  /// so panels that float above the page keep clear of it.
+  static double reserveBottom(BuildContext context, {required bool visible}) {
+    final t = context.tokens;
+    final base = MediaQuery.paddingOf(context).bottom + t.space.md;
+    return visible ? base + _barHeight(t) + t.space.sm : base;
+  }
+
   static double _barHeight(ReadrTokens t) => t.space.hitTarget + 2 * t.space.xs;
 
   @override

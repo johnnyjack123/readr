@@ -673,7 +673,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
                         t.space.md,
                         ReaderChrome.reserve(context),
                         t.space.md,
-                        MediaQuery.paddingOf(context).bottom + t.space.md,
+                        ReaderChrome.reserveBottom(context, visible: _chrome),
                       ),
                       builder: (context, grip) => FittedBox(
                         child: AnnotationToolbar(
