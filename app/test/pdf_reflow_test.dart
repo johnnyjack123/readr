@@ -98,4 +98,24 @@ void main() {
     },
     skip: Platform.environment['READR_PDFIUM'] == null ? 'READR_PDFIUM not set' : false,
   );
+
+  test(
+    'a list of contact labels is not set as headings',
+    () async {
+      await pdfrxInitialize(tmpPath: Directory.systemTemp.createTempSync('pdfrx').path);
+      final doc = await PdfDocument.openFile('test/fixtures/magazine.pdf');
+      final source = await PdfReflowSource.open(doc);
+      final blocks = (await source.section(1)).blocks;
+      DocBlock block(String text) => blocks.firstWhere((b) => b.text == text);
+      expect(block('Leserforum').kind, BlockKind.heading);
+      for (final label in ['redaktion@ct.de', 'c’t Magazin', 'ct_magazin', '@ct_Magazin']) {
+        expect(block(label).kind, BlockKind.listItem, reason: label);
+      }
+      // A deck under a title stays a heading.
+      final first = (await source.section(0)).blocks;
+      expect(first.firstWhere((b) => b.text.startsWith('Einfache Smart-Home')).kind, BlockKind.heading);
+      await doc.dispose();
+    },
+    skip: Platform.environment['READR_PDFIUM'] == null ? 'READR_PDFIUM not set' : false,
+  );
 }

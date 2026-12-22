@@ -392,6 +392,31 @@ List<DocBlock> _paragraphs(List<ReflowLine> region, double bodySize) {
   return out;
 }
 
+/// Short lines in a row, two or more of them set like small headings, are a
+/// list of labels (contacts, specs), not headings: a heading leads into text.
+/// They become list items, which keeps them on their own lines when
+/// paragraphs are stitched.
+List<DocBlock> _labelLists(List<DocBlock> blocks) {
+  bool short(DocBlock b) =>
+      (b.kind == BlockKind.paragraph || (b.kind == BlockKind.heading && b.level == 3)) &&
+      b.text.length < 48 &&
+      !_sentenceEnd.hasMatch(b.text);
+  for (var i = 0; i < blocks.length; i++) {
+    var j = i;
+    while (j < blocks.length && short(blocks[j])) {
+      j++;
+    }
+    final run = blocks.sublist(i, j);
+    if (run.length >= 3 && run.where((b) => b.kind == BlockKind.heading).length >= 2) {
+      for (var k = i; k < j; k++) {
+        blocks[k] = DocBlock(kind: BlockKind.listItem, text: blocks[k].text, level: 1, marker: '•');
+      }
+    }
+    i = math.max(i, j - 1);
+  }
+  return blocks;
+}
+
 final _furniture = RegExp(r'^(\d{1,4}|[ivxlcdm]{1,6}|seite \d+.*|page \d+.*|\d+ ?/ ?\d+)$', caseSensitive: false);
 
 /// Reflows a PDF page (or OCR text-layer page) into blocks.
@@ -408,7 +433,7 @@ List<DocBlock> reflowLines(List<ReflowLine> lines, double pageWidth, double page
   for (final region in xyCut(body, pageWidth, bodySize)) {
     if (region.isNotEmpty) blocks.addAll(_paragraphs(region, bodySize));
   }
-  return stitchParagraphs(blocks);
+  return stitchParagraphs(_labelLists(blocks));
 }
 
 /// Body text size: the median line size weighted by text length.
