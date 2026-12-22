@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' show Rect;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdfrx/pdfrx.dart';
@@ -63,6 +64,36 @@ void main() {
       final bytes = await source.resource(images.last.src!);
       expect(String.fromCharCodes(bytes!.sublist(0, 2)), 'BM');
       expect(source.imageSize(images.last.src!), isNotNull);
+      await doc.dispose();
+    },
+    skip: Platform.environment['READR_PDFIUM'] == null ? 'READR_PDFIUM not set' : false,
+  );
+
+  test(
+    'a picture never takes a slice of the text beside it',
+    () async {
+      await pdfrxInitialize(tmpPath: Directory.systemTemp.createTempSync('pdfrx').path);
+      final doc = await PdfDocument.openFile('test/fixtures/magazine.pdf');
+      final source = await PdfReflowSource.open(doc);
+      for (final page in doc.pages) {
+        final lines = await source.withFigures(page, await source.pageLines(page.pageNumber));
+        for (final f in lines.where((l) => l.figure != null)) {
+          final crop = Rect.fromLTRB(f.l, f.t, f.r, f.b);
+          for (final t in lines.where((l) => l.figure == null)) {
+            final cut = crop.intersect(Rect.fromLTRB(t.l, t.t, t.r, t.b));
+            expect(
+              cut.width > 0.5 && cut.height > 0.5,
+              isFalse,
+              reason: 'page ${page.pageNumber}: "${t.text}" is partly inside the picture $crop',
+            );
+          }
+        }
+      }
+      final text = (await source.section(1)).blocks.where((b) => b.isText).map((b) => b.text).join('\n');
+      expect(text, contains('Zeitkind'));
+      expect(text, contains('Mehr zur Fritzbox im Heft'));
+      expect(text, contains('Ausgewählte Zuschriften'));
+      expect(text, contains('der oft gespart wird'));
       await doc.dispose();
     },
     skip: Platform.environment['READR_PDFIUM'] == null ? 'READR_PDFIUM not set' : false,

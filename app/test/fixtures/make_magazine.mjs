@@ -1,6 +1,7 @@
-// Generates a magazine-like test PDF: two columns, quotes, a tinted info
-// box, a chart across both columns with labels, a photo in one column and a
-// column rule. Usage: node make_magazine.mjs magazine.pdf
+// Generates a magazine-like test PDF. Page 1: two columns, quotes, a tinted
+// info box, a chart across both columns with labels, a photo in one column
+// and a column rule. Page 2: an article ending beside a pale contact box with
+// icons. Usage: node make_magazine.mjs magazine.pdf
 import { writeFileSync } from 'node:fs';
 
 const W = 595, H = 842, M = 50, GUT = 18;
@@ -125,6 +126,52 @@ ops += `q ${COLW} 0 0 110 ${X2} ${H - 690} cm /Im1 Do Q\n`;
 text('F1', 7.5, X2, 694, 'Foto: Die Fritzbox im Testlabor');
 rest = flow(rest, X2, 710, 790);
 
+const page1 = ops;
+ops = '';
+
+// Page 2: the end of an article beside a pale contact box. The left column
+// closes with a signature and a small end mark (a drawing); the box holds
+// icons (drawings) with short labels and rules, then running text. Nothing
+// here may be cut out as a picture together with the article text.
+const more = [
+  'Die Messwerte zeigen, dass sich die Unterschiede zwischen den Modellen vor allem im Leerlauf bemerkbar machen. Unter Last liegen alle Geräte nah beieinander und die Lüfter bleiben leise.',
+  'Mittlerweile ergibt der Umstieg auf 2,5 Gigabit auch zu Hause einen Mehrwert für alle, die große Dateien zwischen Rechner und NAS kopieren. Mehr als 3 Watt für einen Port verlangt aber nach einem Lüfter, der oft gespart wird, und dann heizen sich die Geräte auf.',
+];
+text('F1', 7, M, 28, 'c’t 14/2026');
+rest = flow(more, X1, 70, 300);
+// Signature with its end mark at the end of the column.
+text('F1', 9, X1 + COLW - 16 - 8 * 5.4, 306, 'Zeitkind');
+rect([0, 0, 0], X1 + COLW - 13, 306, 11, 7);
+ops += `0 0 0 rg ${X1 + COLW - 11} ${H - 313} m ${X1 + COLW - 8} ${H - 317} l ${X1 + COLW - 6} ${H - 313} l f\n`;
+text('F2', 9, X1, 340, 'Mehr zur Fritzbox im Heft');
+
+const BX = X2 - 6, BT = 70, BW = COLW + 12;
+rect([0.9, 0.9, 0.91], BX, BT, BW, 380);
+text('F2', 12, X2, BT + 10, 'Leserforum');
+const contacts = ['redaktion@ct.de', 'c’t Forum', 'c’t Magazin', 'ct_magazin', '@ct_Magazin', 'c’t magazin'];
+contacts.forEach((label, i) => {
+  const top = BT + 40 + i * 34;
+  rect([0, 0, 0], X2 + 2, top, 14, 12);
+  text('F2', 11, X2 + 40, top, label);
+  ops += `0.6 w ${X2} ${H - top - 22} m ${X2 + COLW} ${H - top - 22} l S\n`;
+});
+flow(
+  ['Ausgewählte Zuschriften veröffentlichen wir ohne weitere Angaben und behalten uns Kürzungen vor. Antworten der Redaktion sind kursiv gesetzt.'],
+  X2, BT + 40 + 6 * 34 + 4, BT + 375,
+);
+flow(
+  [
+    'Unter dem Kasten geht es mit dem nächsten Beitrag weiter. Er beginnt in der linken Spalte und läuft über die ganze Seite, ohne Bilder oder Kästen dazwischen.',
+    'Auch hier bleibt der Text in zwei Spalten, damit die Seite wie ein Magazin aussieht und die Erkennung echte Spalten sieht.',
+  ],
+  X1, 470, 790,
+);
+flow(
+  ['Die rechte Spalte schließt die Seite ab. Sie enthält nur Fließtext, damit der Kasten darüber das einzige Element mit Fläche bleibt.'],
+  X2, 470, 790,
+);
+const page2 = ops;
+
 // 48x32 RGB gradient image.
 const IW = 48, IH = 32;
 const px = Buffer.alloc(IW * IH * 3);
@@ -133,15 +180,18 @@ for (let y = 0; y < IH; y++) for (let x = 0; x < IW; x++) {
   px[o] = 40 + x * 4; px[o + 1] = 60 + y * 5; px[o + 2] = 160 - x * 2;
 }
 
-const content = Buffer.from(ops, 'latin1');
+const resources = '/Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 7 0 R >> /XObject << /Im1 8 0 R >> >>';
+const streams = { 4: Buffer.from(page1, 'latin1'), 10: Buffer.from(page2, 'latin1') };
 const objs = [
   '<< /Type /Catalog /Pages 2 0 R >>',
-  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-  `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 7 0 R >> /XObject << /Im1 8 0 R >> >> /Contents 4 0 R >>`,
+  '<< /Type /Pages /Kids [3 0 R 9 0 R] /Count 2 >>',
+  `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] ${resources} /Contents 4 0 R >>`,
   null,
   '<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>',
   '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
   '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+  null,
+  `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] ${resources} /Contents 10 0 R >>`,
   null,
 ];
 const parts = [Buffer.from('%PDF-1.4\n', 'latin1')];
@@ -151,9 +201,9 @@ const push = (b) => { parts.push(b); len += b.length; };
 objs.forEach((o, i) => {
   offsets.push(len);
   const n = i + 1;
-  if (n === 4) {
-    push(Buffer.from(`4 0 obj\n<< /Length ${content.length} >>\nstream\n`, 'latin1'));
-    push(content);
+  if (streams[n]) {
+    push(Buffer.from(`${n} 0 obj\n<< /Length ${streams[n].length} >>\nstream\n`, 'latin1'));
+    push(streams[n]);
     push(Buffer.from('\nendstream\nendobj\n', 'latin1'));
   } else if (n === 8) {
     push(Buffer.from(`8 0 obj\n<< /Type /XObject /Subtype /Image /Width ${IW} /Height ${IH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length ${px.length} >>\nstream\n`, 'latin1'));

@@ -14,8 +14,11 @@ import 'dart:ui' show Rect;
 /// [bgra] is the page rendered at [scale] pixels per point. [textBoxes] are
 /// text lines in top-left page points, [textChars] their lengths and
 /// [prose] marks lines of running text (body size, sentence length).
+/// [symbols] are glyphs that carry no text (icon fonts, end marks): they are
+/// masked like text, so an icon next to a word does not seed a picture.
 /// Returns figure rectangles in page points, each with the indices of the
-/// text boxes that belong to it (labels, lettering on a picture).
+/// text boxes that belong to it (labels, lettering on a picture). A
+/// rectangle never covers part of a text line that stays text.
 List<(Rect, List<int>)> findFigureRegions({
   required Uint8List bgra,
   required int width,
@@ -24,6 +27,7 @@ List<(Rect, List<int>)> findFigureRegions({
   required List<Rect> textBoxes,
   required List<int> textChars,
   required List<bool> prose,
+  List<Rect> symbols = const [],
 }) {
   const cell = 4;
   final gw = (width + cell - 1) ~/ cell;
@@ -49,9 +53,10 @@ List<(Rect, List<int>)> findFigureRegions({
   final bgG = ((bg >> 4) & 15) * 16 + 8;
   final bgR = (bg & 15) * 16 + 8;
 
-  // Cells covered by text, with a little room for anti-aliasing.
+  // Cells covered by text (1) or by symbol glyphs only (2), with a little
+  // room for anti-aliasing.
   final text = Uint8List(gw * gh);
-  for (final r in textBoxes) {
+  void mask(Rect r, int kind) {
     final pad = 1.5 + 0.2 * r.height;
     final x0 = (((r.left - pad) * scale) / cell).floor().clamp(0, gw - 1);
     final x1 = (((r.right + pad) * scale) / cell).floor().clamp(0, gw - 1);
@@ -59,9 +64,16 @@ List<(Rect, List<int>)> findFigureRegions({
     final y1 = (((r.bottom + pad) * scale) / cell).floor().clamp(0, gh - 1);
     for (var y = y0; y <= y1; y++) {
       for (var x = x0; x <= x1; x++) {
-        text[y * gw + x] = 1;
+        if (text[y * gw + x] == 0) text[y * gw + x] = kind;
       }
     }
+  }
+
+  for (final r in textBoxes) {
+    mask(r, 1);
+  }
+  for (final r in symbols) {
+    mask(r, 2);
   }
 
   // Ink per cell, and the tight pixel box of the ink in each cell.
@@ -78,7 +90,7 @@ List<(Rect, List<int>)> findFigureRegions({
       final o = (y * width + x) * 4;
       final d = math.max((bgra[o] - bgB).abs(), math.max((bgra[o + 1] - bgG).abs(), (bgra[o + 2] - bgR).abs()));
       if (d <= 48) continue;
-      if (text[c] == 1) {
+      if (text[c] != 0) {
         filled[c]++;
         continue;
       }
@@ -95,17 +107,25 @@ List<(Rect, List<int>)> findFigureRegions({
   }
 
   // Drop rules between columns and under headings: long runs of cells whose
-  // ink does not touch the ink of the cells beside them. A rule that runs
-  // past a picture is still a rule; the picture keeps its own cells.
+  // ink is no thicker than a line, also where it crosses into the next row
+  // of cells. A rule that runs past a picture is still a rule; the picture
+  // keeps its own cells.
+  const ruleWidth = 3; // pixels
   bool isOn(int x, int y) => x >= 0 && y >= 0 && x < gw && y < gh && on[y * gw + x] == 1;
   bool joinedX(int x, int y) {
     final c = y * gw + x;
-    return (isOn(x - 1, y) && maxX[c - 1] >= minX[c] - 2) || (isOn(x + 1, y) && minX[c + 1] <= maxX[c] + 2);
+    var left = minX[c], right = maxX[c];
+    if (isOn(x - 1, y) && maxX[c - 1] >= minX[c] - 2) left = minX[c - 1];
+    if (isOn(x + 1, y) && minX[c + 1] <= maxX[c] + 2) right = maxX[c + 1];
+    return right - left >= ruleWidth;
   }
 
   bool joinedY(int x, int y) {
     final c = y * gw + x;
-    return (isOn(x, y - 1) && maxY[c - gw] >= minY[c] - 2) || (isOn(x, y + 1) && minY[c + gw] <= maxY[c] + 2);
+    var top = minY[c], bottom = maxY[c];
+    if (isOn(x, y - 1) && maxY[c - gw] >= minY[c] - 2) top = minY[c - gw];
+    if (isOn(x, y + 1) && minY[c + gw] <= maxY[c] + 2) bottom = maxY[c + gw];
+    return bottom - top >= ruleWidth;
   }
 
   final drop = <int>[];
@@ -220,7 +240,21 @@ List<(Rect, List<int>)> findFigureRegions({
   // Parts of one drawing (the bars of a chart, a photo with its frame) lie
   // close together; running text between two parts keeps them apart.
   final reach = 3 * cell / scale;
-  final parts = [for (final (r, n) in regions) (r, n)];
+  // A small mark right beside a line of text (an end mark, a bullet, an
+  // icon in the text) belongs to that line; as a picture part it would
+  // reach across the gutter to a picture in the next column.
+  bool inline(Rect r) =>
+      r.width < 24 &&
+      r.height < 24 &&
+      textBoxes.any((t) {
+        final rowOverlap = math.min(t.bottom, r.bottom) - math.max(t.top, r.top);
+        final gap = math.max(r.left - t.right, t.left - r.right);
+        return rowOverlap > 0.4 * math.min(t.height, r.height) && gap < math.max(6, t.height);
+      });
+  final parts = [
+    for (final (r, n) in regions)
+      if (!inline(r)) (r, n),
+  ];
   bool proseBetween(Rect a, Rect b) {
     final span = a.expandToInclude(b);
     for (var i = 0; i < textBoxes.length; i++) {
@@ -246,6 +280,26 @@ List<(Rect, List<int>)> findFigureRegions({
     }
   }
 
+  /// Bounds of the picture ink inside [r], in page points.
+  Rect? inkWithin(Rect r) {
+    final l = r.left * scale, t = r.top * scale, rr = r.right * scale, b = r.bottom * scale;
+    var x0 = double.infinity, y0 = double.infinity, x1 = -1.0, y1 = -1.0;
+    for (var y = (t / cell).floor().clamp(0, gh - 1); y <= (b / cell).floor().clamp(0, gh - 1); y++) {
+      for (var x = (l / cell).floor().clamp(0, gw - 1); x <= (rr / cell).floor().clamp(0, gw - 1); x++) {
+        final c = y * gw + x;
+        if (on[c] != 1) continue;
+        final cx0 = math.max(minX[c].toDouble(), l), cx1 = math.min(maxX[c] + 1.0, rr);
+        final cy0 = math.max(minY[c].toDouble(), t), cy1 = math.min(maxY[c] + 1.0, b);
+        if (cx1 <= cx0 || cy1 <= cy0) continue;
+        x0 = math.min(x0, cx0);
+        y0 = math.min(y0, cy0);
+        x1 = math.max(x1, cx1);
+        y1 = math.max(y1, cy1);
+      }
+    }
+    return x1 < 0 ? null : Rect.fromLTRB(x0 / scale, y0 / scale, x1 / scale, y1 / scale);
+  }
+
   final pageW = width / scale;
   final pageH = height / scale;
   final pageArea = pageW * pageH;
@@ -256,7 +310,9 @@ List<(Rect, List<int>)> findFigureRegions({
     // Big enough to matter, and filled enough not to be stray specks.
     if (f.width < 40 || f.height < 30 || f.width * f.height < pageArea * 0.01) continue;
     if (n * cellArea < f.width * f.height * 0.12) continue;
-    // Short labels at the edge belong to the drawing (axis labels, units).
+    // Short labels at the edge belong to the drawing (axis labels, units),
+    // unless taking one in would reach over running text: a signature at
+    // the end of the next column is no label.
     var box = f;
     var grown = true;
     while (grown) {
@@ -264,10 +320,15 @@ List<(Rect, List<int>)> findFigureRegions({
       for (var i = 0; i < textBoxes.length; i++) {
         final t = textBoxes[i];
         if (prose[i] || textChars[i] > 12 || box.contains(t.center)) continue;
-        if (box.inflate(math.max(12, t.height * 1.5)).overlaps(t)) {
-          box = box.expandToInclude(t);
-          grown = true;
-        }
+        if (!box.inflate(math.max(12, t.height * 1.5)).overlaps(t)) continue;
+        final next = box.expandToInclude(t);
+        final reachesProse = [
+          for (var k = 0; k < textBoxes.length; k++)
+            if (prose[k] && !box.overlaps(textBoxes[k]) && _cuts(next, textBoxes[k])) k,
+        ].isNotEmpty;
+        if (reachesProse) continue;
+        box = next;
+        grown = true;
       }
     }
     final inside = [
@@ -282,10 +343,65 @@ List<(Rect, List<int>)> findFigureRegions({
       box = box.expandToInclude(textBoxes[i]);
     }
     // A little air, so lettering at the edge is not cut.
-    out.add((box.inflate(3).intersect(Rect.fromLTWH(0, 0, pageW, pageH)), inside));
+    box = box.inflate(3).intersect(Rect.fromLTWH(0, 0, pageW, pageH));
+    final outside = [
+      for (var i = 0; i < textBoxes.length; i++)
+        if (!inside.contains(i)) textBoxes[i],
+    ];
+    final clear = _clearOf(box, f, outside);
+    if (clear == null) continue;
+    // Edges moved past text end up right beside that text; drawn back to
+    // the ink they hold, they leave the gutter free, so columns stay
+    // columns in the reading order.
+    final keep = [
+      for (final i in inside)
+        if (clear.contains(textBoxes[i].center)) i,
+    ];
+    final ink = inkWithin(clear);
+    if (ink == null) continue;
+    var tight = ink;
+    for (final i in keep) {
+      tight = tight.expandToInclude(textBoxes[i]);
+    }
+    final fig = tight.inflate(3).intersect(clear);
+    if (fig.width < 40 || fig.height < 30) continue;
+    out.add((fig, keep));
     if (out.length == 12) break;
   }
   return out;
+}
+
+/// True when [a] covers a visible part of text line [t].
+bool _cuts(Rect a, Rect t) {
+  final o = a.intersect(t);
+  return o.width > 0.5 && o.height > 0.5;
+}
+
+/// Shrinks [box] until no line of [text] is partly inside it, moving one
+/// edge at a time past the line in the way. Each step keeps as much of the
+/// drawing's own ink area [core] as possible; null when the text runs
+/// across the middle of the drawing, where no edge can move.
+Rect? _clearOf(Rect box, Rect core, List<Rect> text) {
+  for (var step = 0; step < 24; step++) {
+    final hit = text.where((t) => _cuts(box, t)).firstOrNull;
+    if (hit == null) return box;
+    const gap = 1.0;
+    final options = [
+      Rect.fromLTRB(hit.right + gap, box.top, box.right, box.bottom),
+      Rect.fromLTRB(box.left, box.top, hit.left - gap, box.bottom),
+      Rect.fromLTRB(box.left, hit.bottom + gap, box.right, box.bottom),
+      Rect.fromLTRB(box.left, box.top, box.right, hit.top - gap),
+    ].where((r) => r.width > 0 && r.height > 0);
+    double kept(Rect r) {
+      final k = r.intersect(core);
+      return k.width <= 0 || k.height <= 0 ? 0 : k.width * k.height;
+    }
+
+    final best = options.fold<Rect?>(null, (a, r) => a == null || kept(r) > kept(a) ? r : a);
+    if (best == null || kept(best) < core.width * core.height * 0.5) return null;
+    box = best;
+  }
+  return null;
 }
 
 /// Wraps BGRA pixels in a BMP container, which every image decoder reads

@@ -26,6 +26,7 @@ class ReflowLine {
   int _wN = 0;
   bool _pendingSpace = false;
   String _lastChar = '';
+  String _beforeLast = '';
 
   /// Resource key when this "line" is a figure (picture, chart) instead of text.
   String? figure;
@@ -51,9 +52,14 @@ class ReflowLine {
       final wordGap = x0 - _lastRight > math.max(0.55 * avgW, 0.25 * math.max(_maxH, h));
       // Punctuation has wide side bearings in some fonts; a gap next to it is
       // no word gap (real spaces in the PDF still count).
-      final glued = _noSpaceBefore.contains(ch) || _noSpaceAfter.contains(_lastChar);
+      final glued =
+          _noSpaceBefore.contains(ch) ||
+          _noSpaceAfter.contains(_lastChar) ||
+          // A decimal or thousands separator: "2,5", "1.000".
+          ((_lastChar == ',' || _lastChar == '.') && _isDigit(_beforeLast) && _isDigit(ch));
       if ((_pendingSpace || (wordGap && !glued)) && _lastChar != ' ') {
         _sb.write(' ');
+        _beforeLast = _lastChar;
         _lastChar = ' ';
       }
     }
@@ -62,6 +68,7 @@ class ReflowLine {
     _wN++;
     _pendingSpace = false;
     _sb.write(ch);
+    _beforeLast = _lastChar;
     _lastChar = ch;
     l = math.min(l, x0);
     r = math.max(r, x1);
@@ -92,6 +99,8 @@ class ReflowLine {
 }
 
 const _noSpaceBefore = '.,;:!?)]}%’”“';
+
+bool _isDigit(String c) => c.length == 1 && c.codeUnitAt(0) >= 0x30 && c.codeUnitAt(0) <= 0x39;
 const _noSpaceAfter = '([{„‘“’/';
 
 /// Characters that render as boxes: private use (symbol fonts, icons),
@@ -102,8 +111,9 @@ bool _isJunk(int u) => (u >= 0xE000 && u <= 0xF8FF) || (u >= 0xD800 && u <= 0xDF
 ///
 /// PDFium already emits line breaks, but some producers write rows across
 /// several columns in one go; a large horizontal jump therefore also starts
-/// a new line so columns can be separated later.
-List<ReflowLine> linesFromChars(String text, List<PdfRect> rects, double pageHeight) {
+/// a new line so columns can be separated later. Glyphs without text (icon
+/// fonts) are left out; their boxes go to [symbols] when given.
+List<ReflowLine> linesFromChars(String text, List<PdfRect> rects, double pageHeight, {List<Rect>? symbols}) {
   final lines = <ReflowLine>[];
   ReflowLine? cur;
   final n = math.min(text.length, rects.length);
@@ -125,7 +135,10 @@ List<ReflowLine> linesFromChars(String text, List<PdfRect> rects, double pageHei
       cur?._pendingSpace = true;
       continue;
     }
-    if (_isJunk(ch.codeUnitAt(0))) continue;
+    if (_isJunk(ch.codeUnitAt(0))) {
+      symbols?.add(Rect.fromLTRB(rect.left, pageHeight - rect.top, rect.right, pageHeight - rect.bottom));
+      continue;
+    }
     final y0 = pageHeight - rect.top;
     final y1 = pageHeight - rect.bottom;
     final c = cur;
@@ -513,7 +526,8 @@ class PdfReflowSource extends ReflowSource {
     final cached = _cache[index];
     if (cached != null) return cached;
     final page = doc.pages[index];
-    final lines = await withFigures(page, await pageLines(index + 1));
+    final symbols = <Rect>[];
+    final lines = await withFigures(page, await pageLines(index + 1, symbols: symbols), symbols: symbols);
     final blocks = reflowLines(lines, page.width, page.height, index + 1);
     final s = DocSection(index: index, blocks: blocks);
     _cache[index] = s;
@@ -523,10 +537,13 @@ class PdfReflowSource extends ReflowSource {
   }
 
   /// Lines of a page from the PDF text layer, or from OCR when it has none.
-  Future<List<ReflowLine>> pageLines(int pageNumber) async {
+  /// Boxes of icon glyphs go to [symbols] when given.
+  Future<List<ReflowLine>> pageLines(int pageNumber, {List<Rect>? symbols}) async {
     final page = doc.pages[pageNumber - 1];
     final raw = await page.loadText();
-    var lines = raw == null ? <ReflowLine>[] : linesFromChars(raw.fullText, raw.charRects, page.height);
+    var lines = raw == null
+        ? <ReflowLine>[]
+        : linesFromChars(raw.fullText, raw.charRects, page.height, symbols: symbols);
     final ocr = textLayer?.pages[pageNumber];
     if (lines.length < 2 && ocr != null) {
       lines = [
@@ -539,7 +556,7 @@ class PdfReflowSource extends ReflowSource {
 
   /// Adds the page's pictures and drawings as figure lines and drops the
   /// text that belongs to them (labels inside a chart, lettering on a photo).
-  Future<List<ReflowLine>> withFigures(PdfPage page, List<ReflowLine> lines) async {
+  Future<List<ReflowLine>> withFigures(PdfPage page, List<ReflowLine> lines, {List<Rect> symbols = const []}) async {
     final scale = math.min(300 / page.width, 600 / page.height);
     final w = math.max(1, (page.width * scale).round());
     final h = math.max(1, (page.height * scale).round());
@@ -568,6 +585,7 @@ class PdfReflowSource extends ReflowSource {
         textBoxes: [for (final l in lines) Rect.fromLTRB(l.l, l.t, l.r, l.b)],
         textChars: [for (final l in lines) l.text.length],
         prose: [for (final l in lines) l.text.length >= 15 && l.size >= bodySize * 0.85],
+        symbols: symbols,
       );
     } finally {
       image.dispose();
