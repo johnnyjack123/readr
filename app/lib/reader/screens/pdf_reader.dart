@@ -33,6 +33,14 @@ const _smartInvert = ColorFilter.matrix([
   0, 0, 0, 1, 0,
 ]);
 
+/// A PDF page as a bookmark preview, on the page's own white paper.
+Widget pdfPagePreview(PdfDocument doc, int page) => PdfPageView(
+  document: doc,
+  pageNumber: page.clamp(1, doc.pages.length),
+  maximumDpi: 96,
+  decoration: const BoxDecoration(color: Colors.white),
+);
+
 /// PDF reader with original-layout and reflow views of the same document.
 class PdfReaderScreen extends ConsumerStatefulWidget {
   const PdfReaderScreen({
@@ -292,6 +300,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
           Navigator.pop(context);
           _ctrl.goToPage(pageNumber: b.locator.page ?? 1);
         },
+        preview: (b) => pdfPagePreview(widget.document, b.locator.page ?? b.page ?? 1),
       ),
     );
   }
@@ -534,6 +543,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
         pageLocators: true,
         onClose: widget.onClose,
         onShowOriginal: _leaveReflow,
+        bookmarkPreview: (b) => pdfPagePreview(widget.document, b.locator.page ?? b.page ?? 1),
         extraActions: [
           IconBtn(
             icon: LucideIcons.fileText,

@@ -277,3 +277,92 @@ class ReflowPage extends StatelessWidget {
     );
   }
 }
+
+/// A page in miniature, for a bookmark: the text from [offset] on, set the
+/// way the reader sets it and scaled down. Pictures show as a tinted area,
+/// which reads the same at this size and loads nothing.
+class PagePreview extends StatefulWidget {
+  const PagePreview({super.key, required this.load, required this.offset, required this.style, required this.width});
+
+  final Future<DocSection> Function() load;
+  final int offset;
+  final ReaderStyle style;
+
+  /// Text width of the reader's pages.
+  final double width;
+
+  @override
+  State<PagePreview> createState() => _PagePreviewState();
+}
+
+class _PagePreviewState extends State<PagePreview> {
+  late final Future<DocSection> _section = widget.load();
+
+  @override
+  Widget build(BuildContext context) {
+    final style = widget.style;
+    return FutureBuilder(
+      future: _section,
+      builder: (context, snap) {
+        final s = snap.data;
+        if (s == null || s.blocks.isEmpty) return ColoredBox(color: style.paper);
+        final margin = style.fontSize * 1.5;
+        final w = widget.width + 2 * margin;
+        final first = s.blockAt(widget.offset);
+        final children = <Widget>[];
+        var chars = 0;
+        DocBlock? prev;
+        // About a page of text; the rest would be clipped anyway.
+        for (var i = first; i < s.blocks.length && chars < 2500; i++) {
+          final b = s.blocks[i];
+          final start = i == first ? (widget.offset - b.offset).clamp(0, b.length) : 0;
+          if (prev != null) children.add(SizedBox(height: style.spacingBefore(b, prev)));
+          children.add(switch (b.kind) {
+            BlockKind.image => SizedBox(
+              height: widget.width * 0.6,
+              child: ColoredBox(color: style.ink.withValues(alpha: 0.08)),
+            ),
+            BlockKind.divider || BlockKind.pageMarker => SizedBox(height: style.fontSize * 2),
+            _ => BlockFrame(
+              block: b,
+              style: style,
+              firstFragment: start == 0,
+              child: RichText(
+                text: style.span(b, start, b.text.length),
+                textAlign: style.alignFor(b),
+                textScaler: TextScaler.noScaling,
+              ),
+            ),
+          });
+          chars += b.length - start;
+          prev = b;
+        }
+        return FittedBox(
+          fit: BoxFit.cover,
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            width: w,
+            height: w * 4 / 3,
+            child: ColoredBox(
+              color: style.paper,
+              child: Padding(
+                padding: EdgeInsets.all(margin),
+                child: ClipRect(
+                  child: OverflowBox(
+                    alignment: Alignment.topLeft,
+                    maxHeight: double.infinity,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: children,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

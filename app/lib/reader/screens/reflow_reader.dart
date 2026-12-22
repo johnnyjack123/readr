@@ -40,6 +40,7 @@ class ReflowReader extends ConsumerStatefulWidget {
     this.pageLocators = false,
     this.onShowOriginal,
     this.extraActions = const [],
+    this.bookmarkPreview,
   });
 
   final Book book;
@@ -51,6 +52,10 @@ class ReflowReader extends ConsumerStatefulWidget {
   final bool pageLocators;
   final ValueChanged<int>? onShowOriginal;
   final List<Widget> extraActions;
+
+  /// Preview for a bookmark in place of the reflowed page (the original PDF
+  /// page, say).
+  final Widget Function(Bookmark)? bookmarkPreview;
 
   @override
   ConsumerState<ReflowReader> createState() => _ReflowReaderState();
@@ -763,7 +768,23 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
           final l = b.locator;
           _jump(widget.pageLocators ? _Pos((l.page ?? 1) - 1, 0) : _Pos(l.section ?? 0, l.offset ?? 0));
         },
+        preview: _previewOf,
       ),
+    );
+  }
+
+  Widget _previewOf(Bookmark b) {
+    final custom = widget.bookmarkPreview;
+    final style = _style;
+    if (custom != null) return custom(b);
+    if (style == null || _viewport == null) return const SizedBox();
+    final l = b.locator;
+    final s = (l.section ?? 0).clamp(0, math.max(0, widget.source.sectionCount - 1)).toInt();
+    return PagePreview(
+      load: () => _sections[s] != null ? Future.value(_sections[s]!) : widget.source.section(s),
+      offset: l.offset ?? 0,
+      style: style,
+      width: _contentSize.width,
     );
   }
 

@@ -285,6 +285,7 @@ class TocSheet extends ConsumerStatefulWidget {
     required this.currentSection,
     required this.onToc,
     required this.onBookmark,
+    this.preview,
   });
 
   final String bookId;
@@ -292,6 +293,9 @@ class TocSheet extends ConsumerStatefulWidget {
   final int currentSection;
   final ValueChanged<TocEntry> onToc;
   final ValueChanged<Bookmark> onBookmark;
+
+  /// Small picture of the page a bookmark points to.
+  final Widget Function(Bookmark)? preview;
 
   @override
   ConsumerState<TocSheet> createState() => _TocSheetState();
@@ -369,6 +373,7 @@ class _TocSheetState extends ConsumerState<TocSheet> {
                               onDismissed: (_) => ref.read(readingRepoProvider).removeBookmark(b.id),
                               child: SettingsTile(
                                 icon: LucideIcons.bookmark,
+                                leading: widget.preview == null ? null : BookmarkThumb(child: widget.preview!(b)),
                                 title: bookmarkTitle(l, b),
                                 subtitle: '${Fmt.percent(b.percent)} · ${Fmt.relative(b.createdAt)}',
                                 onTap: () => widget.onBookmark(b),
@@ -677,6 +682,32 @@ class ReaderSearchBar extends StatelessWidget {
           IconBtn(icon: LucideIcons.x, label: l.readerSearchClose, color: c.onChrome, onTap: onClose),
         ],
       ),
+    );
+  }
+}
+
+/// Frame for a bookmark's page preview: page-shaped, with a hairline edge
+/// so white pages stand off a white sheet.
+class BookmarkThumb extends StatelessWidget {
+  const BookmarkThumb({super.key, required this.child});
+
+  final Widget child;
+
+  static const width = 48.0;
+  static const height = 64.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final radius = BorderRadius.circular(t.space.xxs);
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        border: Border.all(color: t.colors.divider),
+      ),
+      child: ClipRRect(borderRadius: radius, child: child),
     );
   }
 }

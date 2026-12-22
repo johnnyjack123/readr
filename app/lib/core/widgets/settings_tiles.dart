@@ -57,6 +57,7 @@ class SettingsTile extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.icon,
+    this.leading,
     this.trailing,
     this.onTap,
     this.danger = false,
@@ -66,6 +67,9 @@ class SettingsTile extends StatelessWidget {
   final String title;
   final String? subtitle;
   final IconData? icon;
+
+  /// Shown in place of [icon], e.g. a small preview picture.
+  final Widget? leading;
   final Widget? trailing;
   final VoidCallback? onTap;
   final bool danger;
@@ -82,7 +86,10 @@ class SettingsTile extends StatelessWidget {
     const iconSize = 22.0;
     Widget row({required bool withTrailing}) => Row(
       children: [
-        if (icon != null) ...[
+        if (leading != null) ...[
+          leading!,
+          SizedBox(width: t.space.md),
+        ] else if (icon != null) ...[
           Icon(icon, size: iconSize, color: danger ? c.danger : c.onSurfaceMuted),
           SizedBox(width: t.space.md),
         ],
