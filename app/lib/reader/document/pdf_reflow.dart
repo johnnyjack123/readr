@@ -539,6 +539,19 @@ class PdfReflowSource extends ReflowSource {
     return s;
   }
 
+  /// The page's text without rendering it for pictures, which is what
+  /// makes [section] slow; their labels stay in the text here.
+  @override
+  Future<DocSection> searchSection(int index) async {
+    final cached = _cache[index];
+    if (cached != null) return cached;
+    final page = doc.pages[index];
+    return DocSection(
+      index: index,
+      blocks: reflowLines(await pageLines(index + 1), page.width, page.height, index + 1),
+    );
+  }
+
   /// Lines of a page from the PDF text layer, or from OCR when it has none.
   /// Boxes of icon glyphs go to [symbols] when given.
   Future<List<ReflowLine>> pageLines(int pageNumber, {List<Rect>? symbols}) async {

@@ -1036,6 +1036,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String get readerAddNote => 'Add note';
 
   @override
+  String get readerSearch => 'Search in this book';
+
+  @override
+  String get readerSearchNone => 'No matches';
+
+  @override
+  String readerSearchCount(int current, int total) {
+    return '$current of $total';
+  }
+
+  @override
+  String get readerSearchPrevious => 'Previous match';
+
+  @override
+  String get readerSearchNext => 'Next match';
+
+  @override
+  String get readerSearchClose => 'Close search';
+
+  @override
+  String get readerMoreActions => 'More';
+
+  @override
   String get readerReflowedNotice => 'Multi-column PDF opened as reflowed text';
 
   @override

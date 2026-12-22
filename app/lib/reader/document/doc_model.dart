@@ -130,6 +130,11 @@ abstract class ReflowSource {
 
   Future<DocSection> section(int index);
 
+  /// A section's text for find-in-book. Sources may skip work only the
+  /// display needs (finding pictures), so offsets can differ a little from
+  /// [section]; the reader matches again once it shows the section.
+  Future<DocSection> searchSection(int index) => section(index);
+
   /// Raw bytes of an image referenced by [DocBlock.src].
   Future<Uint8List?> resource(String key);
 

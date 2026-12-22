@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -67,6 +70,39 @@ class ReaderChrome extends StatelessWidget {
 
   static double _barHeight(ReadrTokens t) => t.space.hitTarget + 2 * t.space.xs;
 
+  /// [actions] for [fit] slots. When they do not all fit, the first ones
+  /// move into a "more" menu, except a tool that is switched on, which stays
+  /// in view so it can be switched off where it shows.
+  List<Widget> _fitActions(BuildContext context, int fit) {
+    if (actions.length <= fit) return actions;
+    var toHide = actions.length - math.max(0, fit - 1);
+    final hidden = <IconBtn>{};
+    for (final a in actions) {
+      if (toHide == 0) break;
+      if (a is IconBtn && !a.active) {
+        hidden.add(a);
+        toHide--;
+      }
+    }
+    if (hidden.isEmpty) return actions;
+    final t = context.tokens;
+    final c = t.colors;
+    final more = MenuAnchor(
+      alignmentOffset: Offset(0, t.space.xs),
+      menuChildren: [
+        for (final a in hidden)
+          MenuItemButton(leadingIcon: Icon(a.icon, size: 18), onPressed: a.onTap, child: Text(a.label)),
+      ],
+      builder: (context, menu, _) => IconBtn(
+        icon: LucideIcons.ellipsis,
+        label: context.l10n.readerMoreActions,
+        color: c.onChrome,
+        onTap: () => menu.isOpen ? menu.close() : menu.open(),
+      ),
+    );
+    return [more, ...actions.where((a) => !hidden.contains(a))];
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
@@ -102,27 +138,40 @@ class ReaderChrome extends StatelessWidget {
                     ),
                     SizedBox(width: t.space.xs),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: t.text.label.copyWith(color: c.onChrome, fontWeight: FontWeight.w600),
-                          ),
-                          if (subtitle != null)
-                            Text(
-                              subtitle!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: t.text.caption.copyWith(color: c.onChromeMuted),
-                            ),
-                        ],
+                      child: LayoutBuilder(
+                        builder: (context, box) {
+                          // The title keeps room for a few words; tools that
+                          // do not fit beside it move into a menu.
+                          final fit = ((box.maxWidth - 6 * t.space.lg) / t.space.hitTarget).floor();
+                          return Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: t.text.label.copyWith(color: c.onChrome, fontWeight: FontWeight.w600),
+                                    ),
+                                    if (subtitle != null)
+                                      Text(
+                                        subtitle!,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: t.text.caption.copyWith(color: c.onChromeMuted),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              ..._fitActions(context, fit),
+                            ],
+                          );
+                        },
                       ),
                     ),
-                    ...actions,
                   ],
                 ),
               ),
@@ -508,6 +557,125 @@ class _PaperSwatch extends StatelessWidget {
         ),
         alignment: Alignment.center,
         child: Text('Aa', style: t.text.label.copyWith(color: ink)),
+      ),
+    );
+  }
+}
+
+/// Find in the open book: the query, where the shown match is among all of
+/// them, and steps between matches. Enter goes to the next match,
+/// Shift+Enter to the previous one, Escape closes; the field keeps focus.
+class ReaderSearchBar extends StatelessWidget {
+  const ReaderSearchBar({
+    super.key,
+    required this.controller,
+    required this.focusNode,
+    required this.onChanged,
+    required this.onNext,
+    required this.onPrevious,
+    required this.onClose,
+    this.current,
+    this.total = 0,
+    this.searching = false,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onNext;
+  final VoidCallback onPrevious;
+  final VoidCallback onClose;
+
+  /// Index of the shown match, if one is shown.
+  final int? current;
+  final int total;
+
+  /// Still going through the book; [total] can grow.
+  final bool searching;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final c = t.colors;
+    final l = context.l10n;
+    final query = controller.text.trim();
+    final status = total > 0
+        ? l.readerSearchCount((current ?? -1) + 1, total)
+        : (query.isNotEmpty && !searching ? l.readerSearchNone : null);
+    return Glass(
+      radius: t.shape.chipRadius,
+      padding: EdgeInsets.all(t.space.xs),
+      child: Row(
+        children: [
+          SizedBox(width: t.space.sm),
+          Icon(LucideIcons.search, size: 20, color: c.onChromeMuted),
+          SizedBox(width: t.space.sm),
+          Expanded(
+            // The reader turns pages with Space and the arrow keys; here
+            // they belong to the text field again.
+            child: DefaultTextEditingShortcuts(
+              child: Focus(
+                canRequestFocus: false,
+                skipTraversal: true,
+                onKeyEvent: (node, e) {
+                  if (e is KeyUpEvent) return KeyEventResult.ignored;
+                  final key = e.logicalKey;
+                  if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
+                    HardwareKeyboard.instance.isShiftPressed ? onPrevious() : onNext();
+                    return KeyEventResult.handled;
+                  }
+                  if (key == LogicalKeyboardKey.escape) {
+                    onClose();
+                    return KeyEventResult.handled;
+                  }
+                  return KeyEventResult.ignored;
+                },
+                child: TextField(
+                  controller: controller,
+                  focusNode: focusNode,
+                  autofocus: true,
+                  onChanged: onChanged,
+                  // Keeps the keyboard open on phones, where this is the
+                  // search key.
+                  onEditingComplete: onNext,
+                  textInputAction: TextInputAction.search,
+                  cursorColor: c.accent,
+                  style: t.text.label.copyWith(color: c.onChrome),
+                  decoration: InputDecoration.collapsed(
+                    hintText: l.readerSearch,
+                    hintStyle: t.text.label.copyWith(color: c.onChromeMuted),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (searching)
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: t.space.xs),
+              child: SizedBox.square(
+                dimension: 14,
+                child: CircularProgressIndicator(strokeWidth: 2, color: c.onChromeMuted),
+              ),
+            ),
+          if (status != null)
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: t.space.xs),
+              child: Text(status, style: t.text.caption.copyWith(color: c.onChromeMuted)),
+            ),
+          IconBtn(
+            icon: LucideIcons.chevronUp,
+            label: l.readerSearchPrevious,
+            color: c.onChrome,
+            onTap: total > 0 ? onPrevious : null,
+          ),
+          IconBtn(
+            icon: LucideIcons.chevronDown,
+            label: l.readerSearchNext,
+            color: c.onChrome,
+            onTap: total > 0 ? onNext : null,
+          ),
+          IconBtn(icon: LucideIcons.x, label: l.readerSearchClose, color: c.onChrome, onTap: onClose),
+        ],
       ),
     );
   }

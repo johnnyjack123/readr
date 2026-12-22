@@ -1820,6 +1820,48 @@ abstract class AppLocalizations {
   /// **'Add note'**
   String get readerAddNote;
 
+  /// No description provided for @readerSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search in this book'**
+  String get readerSearch;
+
+  /// No description provided for @readerSearchNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No matches'**
+  String get readerSearchNone;
+
+  /// Position in the list of search matches.
+  ///
+  /// In en, this message translates to:
+  /// **'{current} of {total}'**
+  String readerSearchCount(int current, int total);
+
+  /// No description provided for @readerSearchPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous match'**
+  String get readerSearchPrevious;
+
+  /// No description provided for @readerSearchNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next match'**
+  String get readerSearchNext;
+
+  /// No description provided for @readerSearchClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close search'**
+  String get readerSearchClose;
+
+  /// No description provided for @readerMoreActions.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get readerMoreActions;
+
   /// No description provided for @readerReflowedNotice.
   ///
   /// In en, this message translates to:

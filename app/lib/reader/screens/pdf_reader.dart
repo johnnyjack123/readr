@@ -82,6 +82,16 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
   int? _activePointer;
   final _resolved = <String, List<Rect>>{};
 
+  // Find in document; the searcher needs a ready viewer, so it comes later.
+  PdfTextSearcher? _searcher;
+  bool _searchOpen = false;
+  final _searchText = TextEditingController();
+  final _searchFocus = FocusNode();
+  int _searchShown = -1;
+
+  /// The reader's keys take focus back when the search closes.
+  final _keys = FocusNode(debugLabel: 'pdf reader');
+
   List<Rect> _rectsOf(Annotation a) =>
       a.points.isNotEmpty ? AnnotationPainter.rectsOf(a) : (_resolved[a.id] ?? const []);
 
@@ -134,6 +144,9 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
   }
 
   Future<void> _enterReflow({bool remember = true}) async {
+    _closeSearch();
+    _searcher?.dispose();
+    _searcher = null;
     _session?.end(_percent);
     _session = null;
     _reflowSource ??= await PdfReflowSource.open(widget.document, textLayer: widget.textLayer);
@@ -177,6 +190,10 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
 
   @override
   void dispose() {
+    _searcher?.dispose();
+    _searchText.dispose();
+    _searchFocus.dispose();
+    _keys.dispose();
     _live.dispose();
     _save?.cancel();
     if (!_reflow) {
@@ -208,6 +225,54 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
         page: _page,
       );
     }
+  }
+
+  // ------------------------------------------------------------ find
+
+  void _openSearch() {
+    if (_reflow || !_ctrl.isReady) return;
+    _searcher ??= PdfTextSearcher(_ctrl)..addListener(_searchUpdated);
+    if (!_searchOpen) setState(() => _searchOpen = true);
+    _searchText.selection = TextSelection(baseOffset: 0, extentOffset: _searchText.text.length);
+    _searchFocus.requestFocus();
+  }
+
+  void _closeSearch() {
+    if (!_searchOpen) return;
+    _searcher?.resetTextSearch();
+    setState(() => _searchOpen = false);
+    _keys.requestFocus();
+  }
+
+  void _searchChanged(String text) {
+    final q = text.trim();
+    if (q.isEmpty) {
+      _searcher?.resetTextSearch();
+    } else {
+      _searcher?.startTextSearch(q, goToFirstMatch: false);
+    }
+  }
+
+  /// Shows the first match on or after the current page as soon as the
+  /// search finds one, instead of jumping back to the start.
+  void _searchUpdated() {
+    final s = _searcher;
+    if (s == null || !mounted) return;
+    if (s.currentIndex == null && s.matches.isNotEmpty && _searchShown != s.searchSession) {
+      final next = s.matches.indexWhere((m) => m.pageNumber >= _page);
+      if (next >= 0 || !s.isSearching) {
+        _searchShown = s.searchSession;
+        s.goToMatchOfIndex(math.max(0, next));
+      }
+    }
+    setState(() {});
+  }
+
+  void _stepHit(int dir) {
+    final s = _searcher;
+    if (s == null || s.matches.isEmpty) return;
+    s.goToMatchOfIndex(((s.currentIndex ?? (dir > 0 ? -1 : 0)) + dir) % s.matches.length);
+    setState(() {});
   }
 
   Future<void> _openToc() async {
@@ -509,6 +574,9 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
           // About six rendered pages at desktop size; pdfrx re-renders the
           // rest on demand.
           maxImageBytesCachedOnMemory: 24 * 1024 * 1024,
+          matchTextColor: c.accent.withValues(alpha: 0.22),
+          activeMatchTextColor: c.accent.withValues(alpha: 0.5),
+          pagePaintCallbacks: [if (_searchOpen && _searcher != null) _searcher!.pageTextMatchPaintCallback],
           calculateInitialPageNumber: (_, _) => _page,
           onPageChanged: (n) {
             if (n != null) _pageChanged(n);
@@ -529,12 +597,23 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
 
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): () => _tool != null ? _setTool(null) : widget.onClose(),
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (_searchOpen) {
+            _closeSearch();
+          } else if (_tool != null) {
+            _setTool(null);
+          } else {
+            widget.onClose();
+          }
+        },
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true): _openSearch,
+        const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _openSearch,
         const SingleActivator(LogicalKeyboardKey.keyZ, control: true): () => setState(_history.undo),
         const SingleActivator(LogicalKeyboardKey.keyY, control: true): () => setState(_history.redo),
       },
       child: Focus(
         autofocus: true,
+        focusNode: _keys,
         child: GlassStage(
           child: ColoredBox(
             color: paper,
@@ -578,6 +657,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                   subtitle: l.commonPageOf(_page, _count),
                   onBack: widget.onClose,
                   actions: [
+                    IconBtn(icon: LucideIcons.search, label: l.readerSearch, color: c.onChrome, onTap: _openSearch),
                     IconBtn(
                       icon: LucideIcons.penLine,
                       label: l.readerAnnotate,
@@ -648,6 +728,31 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                     ),
                   ),
                 ),
+                if (_searchOpen)
+                  Positioned(
+                    top: pinned || _chrome
+                        ? ReaderChrome.reserve(context)
+                        : MediaQuery.paddingOf(context).top + t.space.sm,
+                    left: t.space.md,
+                    right: t.space.md,
+                    child: Align(
+                      alignment: Alignment.topRight,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 520),
+                        child: ReaderSearchBar(
+                          controller: _searchText,
+                          focusNode: _searchFocus,
+                          onChanged: _searchChanged,
+                          onNext: () => _stepHit(1),
+                          onPrevious: () => _stepHit(-1),
+                          onClose: _closeSearch,
+                          current: _searcher?.currentIndex,
+                          total: _searcher?.matches.length ?? 0,
+                          searching: _searcher?.isSearching ?? false,
+                        ),
+                      ),
+                    ),
+                  ),
                 Positioned(
                   top: inset,
                   right: 24,

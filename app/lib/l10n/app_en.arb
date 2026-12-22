@@ -983,6 +983,24 @@
   "readerHighlight": "Highlight",
   "readerCopy": "Copy",
   "readerAddNote": "Add note",
+  "readerSearch": "Search in this book",
+  "readerSearchNone": "No matches",
+  "readerSearchCount": "{current} of {total}",
+  "@readerSearchCount": {
+    "description": "Position in the list of search matches.",
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "readerSearchPrevious": "Previous match",
+  "readerSearchNext": "Next match",
+  "readerSearchClose": "Close search",
+  "readerMoreActions": "More",
   "readerReflowedNotice": "Multi-column PDF opened as reflowed text",
   "readerOriginal": "Original",
   "@readerOriginal": {

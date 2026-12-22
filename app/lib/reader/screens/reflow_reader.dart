@@ -129,6 +129,25 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
   late final ReadingRepo _repo;
   late final _history = AnnotationHistory(_repo);
 
+  // Find in book: matches as (section, start, end), in reading order.
+  bool _searchOpen = false;
+  final _searchText = TextEditingController();
+  final _searchFocus = FocusNode();
+
+  /// The reader's own keys (page turns, shortcuts) take focus back when the
+  /// search closes.
+  final _keys = FocusNode(debugLabel: 'reader');
+  RegExp? _searchPattern;
+  List<(int, int, int)> _hits = [];
+  int? _hit;
+  bool _searching = false;
+  int _searchRun = 0;
+  Timer? _searchDelay;
+
+  /// Sections whose matches come from the text as shown, not from the
+  /// quicker search text ([ReflowSource.searchSection]).
+  final _hitsChecked = <int>{};
+
   ReaderMode get _mode => ref.read(settingsProvider).readerMode;
 
   @override
@@ -146,6 +165,11 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
 
   @override
   void dispose() {
+    _searchRun++;
+    _searchDelay?.cancel();
+    _searchText.dispose();
+    _searchFocus.dispose();
+    _keys.dispose();
     _saveTimer?.cancel();
     _saveProgress();
     _session.end(_percent);
@@ -179,6 +203,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     final cached = _sections[i];
     if (cached != null) return cached;
     final s = await widget.source.section(i);
+    _checkHits(i, s);
     for (final b in s.blocks) {
       if (b.kind == BlockKind.image && b.src != null && !_imageSizes.containsKey(b.src)) {
         final known = widget.source.imageSize(b.src!);
@@ -358,7 +383,9 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
 
   // ----------------------------------------------------------- scroll mode
 
-  Future<void> _buildScroll(int center) async {
+  /// [lead] keeps that much room above the position, so a match does not
+  /// land right under the top bar.
+  Future<void> _buildScroll(int center, {double lead = 0}) async {
     final heights = await _measure(center);
     final section = _sections[center]!;
     final block = section.blockAt(_pos.offset);
@@ -384,7 +411,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
       _scrollSections.insert(0, center - 1);
     }
     final old = _scroll;
-    _scroll = ScrollController(initialScrollOffset: offset)..addListener(_onScroll);
+    _scroll = ScrollController(initialScrollOffset: offset - lead)..addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
   }
 
@@ -444,7 +471,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
 
   // ------------------------------------------------------------ navigation
 
-  Future<void> _jump(_Pos p) async {
+  Future<void> _jump(_Pos p, {double lead = 0}) async {
     _pos = p;
     _saveProgress();
     setState(() => _ready = false);
@@ -454,7 +481,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
       await _buildWindow(p.section, keepPos: true);
     } else {
       _heights.removeWhere((k, _) => (k - p.section).abs() > 1);
-      await _buildScroll(p.section);
+      await _buildScroll(p.section, lead: lead);
     }
     if (mounted) setState(() => _ready = true);
   }
@@ -495,6 +522,190 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
       orElse: () => const TocEntry(title: '', section: 0),
     );
     return e.title.isEmpty ? widget.book.title : e.title;
+  }
+
+  // ---------------------------------------------------------- find in book
+
+  void _openSearch() {
+    if (!_searchOpen) setState(() => _searchOpen = true);
+    _searchText.selection = TextSelection(baseOffset: 0, extentOffset: _searchText.text.length);
+    _searchFocus.requestFocus();
+  }
+
+  void _closeSearch() {
+    _searchRun++;
+    _searchDelay?.cancel();
+    setState(() {
+      _searchOpen = false;
+      _searchPattern = null;
+      _hits = [];
+      _hit = null;
+      _searching = false;
+    });
+    _keys.requestFocus();
+  }
+
+  void _searchChanged(String text) {
+    _searchDelay?.cancel();
+    _searchDelay = Timer(const Duration(milliseconds: 300), () => _search(text));
+  }
+
+  /// Goes through the book from the reading position to the end, then from
+  /// the start, and shows the first match after the position as soon as it
+  /// turns up.
+  Future<void> _search(String text) async {
+    final run = ++_searchRun;
+    final words = text.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).map(RegExp.escape).toList();
+    _hitsChecked.clear();
+    if (words.isEmpty) {
+      setState(() {
+        _searchPattern = null;
+        _hits = [];
+        _hit = null;
+        _searching = false;
+      });
+      return;
+    }
+    // Words may be split by a line's soft hyphen or any whitespace.
+    final pattern = RegExp(words.join(r'[\s\u00AD]+'), caseSensitive: false, unicode: true);
+    setState(() {
+      _searchPattern = pattern;
+      _hits = [];
+      _hit = null;
+      _searching = true;
+    });
+    final n = widget.source.sectionCount;
+    final from = _pos.section;
+    var shown = false;
+    for (var k = 0; k < n; k++) {
+      final s = (from + k) % n;
+      final shownSection = _sections[s];
+      final section = shownSection ?? await widget.source.searchSection(s);
+      if (run != _searchRun || !mounted) return;
+      if (shownSection != null) {
+        _hitsChecked.add(s);
+      } else {
+        _hitsChecked.remove(s);
+      }
+      final found = _matchesIn(s, section, pattern);
+      if (found.isNotEmpty) {
+        // Sections after the wrap come first in reading order.
+        final at = s < from ? _hits.indexWhere((h) => h.$1 >= from) : _hits.length;
+        _hits.insertAll(at < 0 ? _hits.length : at, found);
+        if (_hit != null && at >= 0 && at <= _hit!) _hit = _hit! + found.length;
+      }
+      if (!shown) {
+        final next = _hits.indexWhere((h) => h.$1 > from || (h.$1 == from && h.$2 >= _pos.offset));
+        if (next >= 0) {
+          shown = true;
+          _showHit(next);
+        }
+      }
+      if (k % 4 == 3 || k == n - 1) setState(() {});
+      // Lets the reader paint between sections.
+      await Future<void>.delayed(Duration.zero);
+      if (_hits.length >= 5000) break;
+    }
+    if (run != _searchRun || !mounted) return;
+    setState(() => _searching = false);
+    if (!shown && _hits.isNotEmpty) _showHit(0);
+  }
+
+  static List<(int, int, int)> _matchesIn(int s, DocSection section, RegExp pattern) => [
+    for (final b in section.blocks)
+      if (b.isText)
+        for (final m in pattern.allMatches(b.text)) (s, b.offset + m.start, b.offset + m.end),
+  ];
+
+  /// Section [s] is about to be shown: take its matches from the text as
+  /// shown, which can differ from the quicker search text.
+  void _checkHits(int s, DocSection section) {
+    final pattern = _searchPattern;
+    if (pattern == null || !_hitsChecked.add(s)) return;
+    final first = _hits.indexWhere((h) => h.$1 == s);
+    if (first < 0) return;
+    final count = _hits.lastIndexWhere((h) => h.$1 == s) - first + 1;
+    final found = _matchesIn(s, section, pattern);
+    _hits.replaceRange(first, first + count, found);
+    final hit = _hit;
+    if (hit != null && hit >= first) {
+      _hit = hit < first + count
+          ? first + math.min(hit - first, math.max(0, found.length - 1))
+          : hit - count + found.length;
+      if (_hits.isEmpty) _hit = null;
+    }
+  }
+
+  void _stepHit(int dir) {
+    if (_hits.isEmpty) return;
+    _showHit(((_hit ?? (dir > 0 ? -1 : 0)) + dir) % _hits.length);
+  }
+
+  Future<void> _showHit(int i) async {
+    if (i < 0 || i >= _hits.length) return;
+    setState(() => _hit = i);
+    final s = _hits[i].$1;
+    // Loading the section can correct the match, so read it again after.
+    await _section(s);
+    if (!mounted || _hit == null || _hit! >= _hits.length) return;
+    final (hs, start, _) = _hits[_hit!];
+    if (hs != s) return;
+    await _reveal(s, start);
+  }
+
+  /// Brings ([s], [offset]) into view: within the laid-out pages or scroll
+  /// range directly, anything further away through a fresh layout.
+  Future<void> _reveal(int s, int offset) async {
+    final lead = (_viewport?.height ?? 600) * 0.3;
+    if (_mode == ReaderMode.paged) {
+      final c = _pager;
+      if (c != null && c.hasClients) {
+        for (var i = 0; i < _flat.length; i++) {
+          for (final (ps, p) in _flat[i]) {
+            final slice = _pages[ps]?[p];
+            if (ps == s && slice != null && offset >= slice.startOffset && offset < slice.endOffset) {
+              if (i != (c.page ?? -1).round()) c.jumpToPage(i);
+              setState(() {});
+              return;
+            }
+          }
+        }
+      }
+      await _jump(_Pos(s, offset));
+      return;
+    }
+    final c = _scroll;
+    final hs = _heights[s];
+    final section = _sections[s];
+    final loaded = [
+      for (var k = math.min(s, _scrollCenter); k <= math.max(s, _scrollCenter); k++)
+        _scrollSections.contains(k) && _heights.containsKey(k),
+    ];
+    if (c == null || !c.hasClients || hs == null || section == null || loaded.contains(false)) {
+      await _jump(_Pos(s, offset), lead: lead);
+      return;
+    }
+    var y = 0.0;
+    if (s >= _scrollCenter) {
+      for (var k = _scrollCenter; k < s; k++) {
+        y += _total(k);
+      }
+    } else {
+      for (var k = s; k < _scrollCenter; k++) {
+        y -= _total(k);
+      }
+    }
+    final bi = section.blockAt(offset);
+    for (var k = 0; k < bi && k < hs.length; k++) {
+      y += hs[k];
+    }
+    final b = section.blocks[bi];
+    if (bi < hs.length && b.length > 0) y += hs[bi] * ((offset - b.offset) / b.length).clamp(0.0, 1.0);
+    await c.animateTo(
+      (y - lead).clamp(c.position.minScrollExtent, c.position.maxScrollExtent),
+      duration: context.motion.medium,
+      curve: context.motion.standard,
+    );
   }
 
   // -------------------------------------------------------------- bookmarks
@@ -619,8 +830,12 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
             const SingleActivator(LogicalKeyboardKey.keyC, meta: true): _copySelection,
             const SingleActivator(LogicalKeyboardKey.keyZ, control: true): () => setState(_history.undo),
             const SingleActivator(LogicalKeyboardKey.keyY, control: true): () => setState(_history.redo),
+            const SingleActivator(LogicalKeyboardKey.keyF, control: true): _openSearch,
+            const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _openSearch,
             const SingleActivator(LogicalKeyboardKey.escape): () {
-              if (_sel != null) {
+              if (_searchOpen) {
+                _closeSearch();
+              } else if (_sel != null) {
                 _clearSelection();
               } else if (_tool != null) {
                 setState(() => _tool = null);
@@ -631,6 +846,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
           },
           child: Focus(
             autofocus: true,
+            focusNode: _keys,
             child: GlassStage(
               child: Stack(
                 children: [
@@ -687,6 +903,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
                     ].join(' · '),
                     onBack: widget.onClose,
                     actions: [
+                      IconBtn(icon: LucideIcons.search, label: l.readerSearch, color: c.onChrome, onTap: _openSearch),
                       IconBtn(
                         icon: LucideIcons.penLine,
                         label: l.readerAnnotate,
@@ -729,6 +946,31 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
                       onSeek: _seekPercent,
                     ),
                   ),
+                  if (_searchOpen)
+                    Positioned(
+                      top: pinned || _chrome
+                          ? ReaderChrome.reserve(context)
+                          : MediaQuery.paddingOf(context).top + t.space.sm,
+                      left: t.space.md,
+                      right: t.space.md,
+                      child: Align(
+                        alignment: Alignment.topRight,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 520),
+                          child: ReaderSearchBar(
+                            controller: _searchText,
+                            focusNode: _searchFocus,
+                            onChanged: _searchChanged,
+                            onNext: () => _stepHit(1),
+                            onPrevious: () => _stepHit(-1),
+                            onClose: _closeSearch,
+                            current: _hit,
+                            total: _hits.length,
+                            searching: _searching,
+                          ),
+                        ),
+                      ),
+                    ),
                   // Reflowed text has no fixed page geometry, so only tools
                   // anchored to the text itself make sense here.
                   Positioned.fill(
@@ -777,6 +1019,12 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
       // Dark paper needs a lighter wash to keep light ink readable.
       final fill = c.withValues(alpha: math.min(c.a, ReaderPalettes.isDark(style.paper) ? 0.3 : 0.45));
       ranges.add((r.$1, r.$2, fill));
+    }
+    if (_searchOpen) {
+      for (var i = 0; i < _hits.length; i++) {
+        final (hs, start, end) = _hits[i];
+        if (hs == s) ranges.add((start, end, style.accent.withValues(alpha: i == _hit ? 0.45 : 0.16)));
+      }
     }
     final sel = _sel;
     if (sel != null && sel.$1 == s) ranges.add((sel.$2, sel.$3, style.selection));

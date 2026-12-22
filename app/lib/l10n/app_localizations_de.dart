@@ -1046,6 +1046,29 @@ class AppLocalizationsDe extends AppLocalizations {
   String get readerAddNote => 'Notiz hinzufügen';
 
   @override
+  String get readerSearch => 'In diesem Buch suchen';
+
+  @override
+  String get readerSearchNone => 'Keine Treffer';
+
+  @override
+  String readerSearchCount(int current, int total) {
+    return '$current von $total';
+  }
+
+  @override
+  String get readerSearchPrevious => 'Vorheriger Treffer';
+
+  @override
+  String get readerSearchNext => 'Nächster Treffer';
+
+  @override
+  String get readerSearchClose => 'Suche schließen';
+
+  @override
+  String get readerMoreActions => 'Mehr';
+
+  @override
   String get readerReflowedNotice => 'Mehrspaltiges PDF – als Fließtext geöffnet';
 
   @override
