@@ -39,6 +39,10 @@ class PageSlice {
   /// Section-relative character range covered by this page.
   final int startOffset;
   final int endOffset;
+
+  /// Lowest point taken on the page, which is where a following section
+  /// can run on.
+  double get bottom => items.fold(0.0, (y, i) => math.max(y, i.top + i.height));
 }
 
 /// Reads image dimensions from file headers without decoding pixels.
@@ -55,7 +59,8 @@ Size? imageHeaderSize(Uint8List bytes) {
 
 /// Measures blocks with [TextPainter] exactly the way they are painted, then
 /// breaks them into pages. Paragraph parts are split at line boundaries with
-/// widow/orphan control; headings keep with the following text.
+/// widow/orphan control; headings keep with the following text; a picture
+/// that would leave a large gap shrinks into it instead.
 class Paginator {
   Paginator(this.style, this.contentSize, this.imageSizes);
 
@@ -118,11 +123,15 @@ class Paginator {
     return h;
   }
 
-  List<PageSlice> paginate(DocSection section) {
+  /// Breaks [section] into pages. With [startY] the first page begins that
+  /// far down, below the end of the section before it on the same page.
+  List<PageSlice> paginate(DocSection section, {double startY = 0}) {
     final pages = <PageSlice>[];
     final pageH = contentSize.height;
     var items = <PageItem>[];
-    var y = 0.0;
+    var y = startY;
+    // Something is above on this page, from this section or the one before.
+    bool occupied() => items.isNotEmpty || y > 0;
     DocBlock? prev;
     var pageStart = 0;
 
@@ -138,13 +147,20 @@ class Paginator {
       final b = section.blocks[bi];
       switch (b.kind) {
         case BlockKind.image || BlockKind.divider || BlockKind.pageMarker:
-          final size = b.kind == BlockKind.image
+          var size = b.kind == BlockKind.image
               ? imageDisplaySize(b)
               : Size(contentSize.width, b.kind == BlockKind.divider ? style.fontSize * 2 : pageMarkerHeight);
-          var spacing = items.isEmpty ? 0.0 : style.spacingBefore(b, prev);
-          if (y + spacing + size.height > pageH && items.isNotEmpty) {
-            newPage(b.offset);
-            spacing = 0;
+          var spacing = occupied() ? style.spacingBefore(b, prev ?? b) : 0.0;
+          final room = pageH - y - spacing;
+          if (size.height > room && occupied()) {
+            // Moving the picture on would leave the rest of this page empty;
+            // a somewhat smaller picture is the better trade.
+            if (b.kind == BlockKind.image && room >= math.max(size.height * 0.6, pageH * 0.25)) {
+              size = Size(size.width * room / size.height, room);
+            } else {
+              newPage(b.offset);
+              spacing = 0;
+            }
           }
           items.add(
             PageItem(
@@ -162,7 +178,7 @@ class Paginator {
           var start = 0;
           while (start < b.text.length) {
             final tp = _painter(b, start, width);
-            var spacing = items.isEmpty ? 0.0 : style.spacingBefore(b, start == 0 ? prev : b);
+            var spacing = occupied() ? style.spacingBefore(b, start == 0 ? (prev ?? b) : b) : 0.0;
             if (start > 0) spacing = 0;
             final avail = pageH - y - spacing;
             // Headings need room for at least two lines of following text.
@@ -175,7 +191,7 @@ class Paginator {
             }
             if (b.kind == BlockKind.heading) {
               tp.dispose();
-              if (items.isEmpty) {
+              if (!occupied()) {
                 // A heading taller than a page: place it anyway.
                 items.add(
                   PageItem(block: bi, start: start, end: b.text.length, top: 0, height: math.min(tp.height, pageH)),
@@ -199,7 +215,7 @@ class Paginator {
             // Widow: never carry a single last line to the next page.
             if (fit > 1 && lines.length - fit == 1) fit--;
             if (fit == 0) {
-              if (items.isNotEmpty) {
+              if (occupied()) {
                 tp.dispose();
                 newPage(b.offset + start);
                 continue;

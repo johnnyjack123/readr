@@ -140,6 +140,11 @@ abstract class ReflowSource {
   /// Original page count for sources derived from fixed layouts (PDF reflow).
   int? get fixedPageCount => null;
 
+  /// Sections are pieces of one running text (the pages of a PDF), so paged
+  /// reading runs on from one into the next instead of starting each on a
+  /// fresh page.
+  bool get continuous => false;
+
   void dispose() {}
 
   int get totalChars => sectionChars.fold(0, (a, b) => a + b);

@@ -182,31 +182,37 @@ class BlockFrame extends StatelessWidget {
   }
 }
 
+/// One section's share of a page. Usually a page shows one section; the
+/// reflowed pages of a PDF run on, so a page can end one and begin the next.
+class PagePart {
+  const PagePart({required this.slice, required this.section, this.highlights = const {}});
+
+  final PageSlice slice;
+  final DocSection section;
+
+  /// Block index → highlight ranges (block-relative).
+  final Map<int, List<(int, int, Color)>> highlights;
+}
+
 /// A whole page of the paged reflow reader.
 class ReflowPage extends StatelessWidget {
   const ReflowPage({
     super.key,
-    required this.slice,
-    required this.section,
+    required this.parts,
     required this.style,
     required this.source,
     required this.padding,
     required this.header,
     required this.footer,
-    this.highlights = const {},
     this.onPageMarker,
   });
 
-  final PageSlice slice;
-  final DocSection section;
+  final List<PagePart> parts;
   final ReaderStyle style;
   final ReflowSource source;
   final EdgeInsets padding;
   final String header;
   final String footer;
-
-  /// Block index → highlight ranges (block-relative).
-  final Map<int, List<(int, int, Color)>> highlights;
   final ValueChanged<int>? onPageMarker;
 
   @override
@@ -236,7 +242,9 @@ class ReflowPage extends StatelessWidget {
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                for (final item in slice.items) Positioned(left: 0, right: 0, top: item.top, child: _item(item)),
+                for (final part in parts)
+                  for (final item in part.slice.items)
+                    Positioned(left: 0, right: 0, top: item.top, child: _item(part, item)),
               ],
             ),
           ),
@@ -245,8 +253,8 @@ class ReflowPage extends StatelessWidget {
     );
   }
 
-  Widget _item(PageItem item) {
-    final b = section.blocks[item.block];
+  Widget _item(PagePart part, PageItem item) {
+    final b = part.section.blocks[item.block];
     final Widget content = switch (b.kind) {
       BlockKind.image => Center(
         child: SourceImage(source: source, src: b.src!, size: item.imageSize!, alt: b.alt),
@@ -257,7 +265,7 @@ class ReflowPage extends StatelessWidget {
         start: item.start,
         height: item.height,
         style: style,
-        highlights: highlights[item.block] ?? const [],
+        highlights: part.highlights[item.block] ?? const [],
       ),
     };
     return BlockFrame(

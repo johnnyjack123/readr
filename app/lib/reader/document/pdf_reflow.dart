@@ -522,6 +522,9 @@ class PdfReflowSource extends ReflowSource {
   int? get fixedPageCount => doc.pages.length;
 
   @override
+  bool get continuous => true;
+
+  @override
   Future<DocSection> section(int index) async {
     final cached = _cache[index];
     if (cached != null) return cached;

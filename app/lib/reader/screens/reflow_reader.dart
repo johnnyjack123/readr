@@ -80,9 +80,17 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
   final _imageSizes = <String, Size>{};
   late _Pos _pos;
 
-  // Paged mode.
+  // Paged mode. A screen shows one page slice, or (continuous sources) the
+  // end of one section and the start of the next.
   final _pages = <int, List<PageSlice>>{};
-  List<(int, int)> _flat = const [];
+  List<List<(int, int)>> _flat = const [];
+
+  /// Continuous sources: where each section's first page begins (0 on a
+  /// fresh page) and where its last page ends. The chain starts fresh at
+  /// [_anchor], the section the layout was built from.
+  final _startY = <int, double>{};
+  final _ends = <int, double>{};
+  int _anchor = 0;
   PageController? _pager;
   Key _pagerKey = UniqueKey();
   int _windowCenter = -1;
@@ -192,10 +200,30 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
   Future<List<PageSlice>> _paginate(int i) async {
     final cached = _pages[i];
     if (cached != null) return cached;
+    final startY = await _runOnAt(i);
     final s = await _section(i);
-    final pages = Paginator(_style!, _contentSize, _imageSizes).paginate(s);
+    final pages = Paginator(_style!, _contentSize, _imageSizes).paginate(s, startY: startY);
     _pages[i] = pages;
+    _startY[i] = startY;
+    _ends[i] = pages.last.bottom;
     return pages;
+  }
+
+  /// Where section [i] begins on its first page: below the end of section
+  /// `i - 1` when the source runs on, so a PDF page's last lines do not get
+  /// a page of their own. Sections before the anchor start fresh.
+  Future<double> _runOnAt(int i) async {
+    if (!widget.source.continuous || i <= _anchor) return 0;
+    final end = _ends[i - 1] ?? (await _paginate(i - 1)).last.bottom;
+    // Nearly full: the next section is better off on a fresh page.
+    return end > _contentSize.height * 0.85 ? 0 : end;
+  }
+
+  void _resetPages(int anchor) {
+    _pages.clear();
+    _startY.clear();
+    _ends.clear();
+    _anchor = anchor;
   }
 
   Future<List<double>> _measure(int i) async {
@@ -210,7 +238,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
   /// Rebuilds the layout from scratch at the current position (style,
   /// viewport or mode changed).
   Future<void> _relayout() async {
-    _pages.clear();
+    _resetPages(_pos.section);
     _heights.clear();
     _windowCenter = -1;
     _scrollCenter = -1;
@@ -226,29 +254,36 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
 
   Future<void> _buildWindow(int center, {required bool keepPos}) async {
     final n = widget.source.sectionCount;
-    final ids = [
-      for (var s = center - 1; s <= center + 1; s++)
-        if (s >= 0 && s < n) s,
-    ];
-    for (final s in ids) {
+    final runs = widget.source.continuous;
+    // A running source also lays out the section before the window, whose
+    // last page the window's first section may share.
+    final borrowed = runs && center >= 2;
+    final from = math.max(0, center - (runs ? 2 : 1));
+    var to = math.min(n - 1, center + 1);
+    for (var s = from; s <= to; s++) {
       await _paginate(s);
     }
+    var flat = _screens(from, to, borrowed: borrowed);
+    // Short sections can all land on screens that begin in [center]. Turning
+    // to a screen that begins later is what moves the window on, so there
+    // must be such screens ahead.
+    while (runs && to < n - 1 && to < center + 8 && flat.where((screen) => screen.first.$1 > center).length < 2) {
+      await _paginate(++to);
+      flat = _screens(from, to, borrowed: borrowed);
+    }
     // Evict sections far from the window to bound memory.
-    _pages.removeWhere((k, _) => (k - center).abs() > 2);
-    _sections.removeWhere((k, _) => (k - center).abs() > 2);
-    final flat = <(int, int)>[
-      for (final s in ids)
-        for (var p = 0; p < _pages[s]!.length; p++) (s, p),
-    ];
-    final pages = _pages[_pos.section] ?? _pages[center]!;
+    _pages.removeWhere((k, _) => k < from - 1 || k > to + 1);
+    _sections.removeWhere((k, _) => k < from - 1 || k > to + 1);
     final sec = _pages.containsKey(_pos.section) ? _pos.section : center;
-    var pageIdx = 0;
-    if (keepPos) {
-      for (var p = 0; p < pages.length; p++) {
-        if (pages[p].startOffset <= _pos.offset) pageIdx = p;
+    var index = 0;
+    for (var i = flat.length - 1; i >= 0 && index == 0; i--) {
+      for (final (s, p) in flat[i]) {
+        if (s == sec && (keepPos ? _pages[s]![p].startOffset <= _pos.offset : p == 0)) {
+          index = i;
+          break;
+        }
       }
     }
-    final index = math.max(0, flat.indexOf((sec, pageIdx)));
     final old = _pager;
     _pager = PageController(initialPage: index);
     _pagerKey = UniqueKey();
@@ -257,9 +292,28 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
   }
 
+  /// Screens for sections [from]..[to]: a section that runs on shares its
+  /// first page with the last page of the one before. With [borrowed],
+  /// [from] is only there to lend its last page to such a shared screen.
+  List<List<(int, int)>> _screens(int from, int to, {required bool borrowed}) {
+    final flat = <List<(int, int)>>[];
+    for (var s = from; s <= to; s++) {
+      for (var p = 0; p < _pages[s]!.length; p++) {
+        final sharesPage = p == 0 && (_startY[s] ?? 0) > 0 && flat.isNotEmpty && flat.last.last.$1 == s - 1;
+        if (sharesPage) {
+          flat.last.add((s, 0));
+        } else {
+          flat.add([(s, p)]);
+        }
+      }
+    }
+    if (borrowed) flat.removeWhere((screen) => screen.every((part) => part.$1 == from));
+    return flat;
+  }
+
   void _onPageChanged(int i) {
     if (_rebasing || i >= _flat.length) return;
-    final (s, p) = _flat[i];
+    final (s, p) = _flat[i].first;
     final slice = _pages[s]![p];
     _moved(_Pos(s, slice.startOffset));
   }
@@ -285,7 +339,10 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     final m = context.motion;
     final target = (c.page ?? 0).round() + dir;
     if (target < 0 || target >= _flat.length) {
-      if (target >= _flat.length && _pos.section >= widget.source.sectionCount - 1) _markFinished();
+      // The last screen may begin in the section before the last.
+      if (target >= _flat.length && _flat.isNotEmpty && _flat.last.last.$1 >= widget.source.sectionCount - 1) {
+        _markFinished();
+      }
       return;
     }
     c.animateToPage(target, duration: m.page, curve: m.standard);
@@ -392,6 +449,8 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     _saveProgress();
     setState(() => _ready = false);
     if (_mode == ReaderMode.paged) {
+      // The target starts a fresh chain, so it begins at the top of a page.
+      _resetPages(p.section);
       await _buildWindow(p.section, keepPos: true);
     } else {
       _heights.removeWhere((k, _) => (k - p.section).abs() > 1);
@@ -442,17 +501,18 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
 
   Bookmark? _bookmarkHere(List<Bookmark> marks) {
     if (_mode == ReaderMode.paged && _pager != null && _pager!.hasClients) {
-      final i = (_pager!.page ?? 0).round().clamp(0, _flat.length - 1);
       if (_flat.isEmpty) return null;
-      final (s, p) = _flat[i];
-      final slice = _pages[s]?[p];
-      if (slice == null) return null;
-      for (final m in marks) {
-        final l = m.locator;
-        final ms = widget.pageLocators ? (l.page ?? 0) - 1 : l.section;
-        final mo = widget.pageLocators ? 0 : (l.offset ?? 0);
-        if (ms == s && mo >= slice.startOffset && (mo < slice.endOffset || slice.endOffset == slice.startOffset)) {
-          return m;
+      final i = (_pager!.page ?? 0).round().clamp(0, _flat.length - 1);
+      for (final (s, p) in _flat[i]) {
+        final slice = _pages[s]?[p];
+        if (slice == null) continue;
+        for (final m in marks) {
+          final l = m.locator;
+          final ms = widget.pageLocators ? (l.page ?? 0) - 1 : l.section;
+          final mo = widget.pageLocators ? 0 : (l.offset ?? 0);
+          if (ms == s && mo >= slice.startOffset && (mo < slice.endOffset || slice.endOffset == slice.startOffset)) {
+            return m;
+          }
         }
       }
       return null;
@@ -764,16 +824,17 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     final c = _pager;
     final style = _style;
     if (c == null || !c.hasClients || _flat.isEmpty || style == null) return null;
-    final (s, p) = _flat[(c.page ?? 0).round().clamp(0, _flat.length - 1)];
-    final slice = _pages[s]?[p];
-    final section = _sections[s];
-    if (slice == null || section == null) return null;
     final lx = local.dx - _padding.left;
     final ly = local.dy - _padding.top;
-    for (final item in slice.items) {
-      final b = section.blocks[item.block];
-      if (!b.isText || ly < item.top || ly > item.top + item.height) continue;
-      return _hitBlock(s, b, item.start, Offset(lx, ly - item.top), style);
+    for (final (s, p) in _flat[(c.page ?? 0).round().clamp(0, _flat.length - 1)]) {
+      final slice = _pages[s]?[p];
+      final section = _sections[s];
+      if (slice == null || section == null) continue;
+      for (final item in slice.items) {
+        final b = section.blocks[item.block];
+        if (!b.isText || ly < item.top || ly > item.top + item.height) continue;
+        return _hitBlock(s, b, item.start, Offset(lx, ly - item.top), style);
+      }
     }
     return null;
   }
@@ -1016,12 +1077,15 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
           itemCount: _flat.length,
           onPageChanged: _onPageChanged,
           itemBuilder: (context, i) {
-            final (s, p) = _flat[i];
-            final pages = _pages[s];
-            final section = _sections[s];
-            if (pages == null || section == null || p >= pages.length) return ColoredBox(color: style.paper);
-            final slice = pages[p];
-            final perChar = section.charCount == 0 ? 0 : pages.length / section.charCount;
+            final parts = [
+              for (final (s, p) in _flat[i])
+                if (_sections[s] != null && p < (_pages[s]?.length ?? 0))
+                  PagePart(slice: _pages[s]![p], section: _sections[s]!, highlights: _highlightsFor(s)),
+            ];
+            if (parts.isEmpty) return ColoredBox(color: style.paper);
+            final (s, p) = _flat[i].first;
+            final section = parts.first.section;
+            final perChar = section.charCount == 0 ? 0 : _pages[s]!.length / section.charCount;
             var before = 0;
             for (var k = 0; k < s; k++) {
               before += widget.source.sectionChars[k];
@@ -1029,14 +1093,12 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
             final pageNo = widget.pageLocators ? s + 1 : (before * perChar).round() + p + 1;
             final page = RepaintBoundary(
               child: ReflowPage(
-                slice: slice,
-                section: section,
+                parts: parts,
                 style: style,
                 source: widget.source,
                 padding: _padding,
                 header: section.title ?? widget.book.title,
                 footer: total == null ? '$pageNo' : '$pageNo / $total',
-                highlights: _highlightsFor(s),
                 onPageMarker: widget.onShowOriginal,
               ),
             );

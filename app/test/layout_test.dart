@@ -37,4 +37,52 @@ void main() {
     // A long paragraph wraps to many lines.
     expect(heights[2], greaterThan(heights[1] * 3));
   });
+
+  test('a section can start below the end of the one before', () {
+    final section = DocSection(
+      index: 1,
+      blocks: [
+        DocBlock(kind: BlockKind.pageMarker, page: 2),
+        DocBlock(kind: BlockKind.paragraph, text: 'Weiter auf der nächsten Seite. ' * 12),
+      ],
+    );
+    final paginator = Paginator(style, const Size(400, 700), const {});
+    final fresh = paginator.paginate(section);
+    final runOn = paginator.paginate(section, startY: 300);
+    expect(fresh.first.items.first.top, 0);
+    // Below the given end, with the usual gap before a page marker.
+    expect(runOn.first.items.first.top, greaterThan(300));
+    expect(runOn.first.bottom, greaterThan(runOn.first.items.first.top));
+    // Text that no longer fits moves to the next page, which starts at the top.
+    final long = DocSection(
+      index: 1,
+      blocks: [DocBlock(kind: BlockKind.paragraph, text: 'Ein langer Absatz. ' * 120)],
+    );
+    final pages = paginator.paginate(long, startY: 600);
+    expect(pages.length, greaterThan(1));
+    expect(pages[1].items.first.top, 0);
+  });
+
+  test('a picture shrinks into the room left instead of leaving it empty', () {
+    final section = DocSection(
+      index: 0,
+      blocks: [
+        DocBlock(kind: BlockKind.paragraph, text: 'Text vor dem Bild. ' * 12),
+        DocBlock(kind: BlockKind.image, src: 'chart'),
+      ],
+    );
+    // A picture a quarter taller than the room the text leaves.
+    final textH = Paginator(style, const Size(400, 700), const {}).measure(section).first;
+    final room = 700 - textH - style.spacingBefore(section.blocks[1], section.blocks[0]);
+    final paginator = Paginator(style, const Size(400, 700), {'chart': Size(400, room * 1.25)});
+    final pages = paginator.paginate(section);
+    final full = paginator.imageDisplaySize(section.blocks[1]);
+    final picture = pages.first.items.where((i) => i.imageSize != null).firstOrNull;
+    // It is on the first page, a little smaller than it would be on its own.
+    expect(pages, hasLength(1));
+    expect(picture, isNotNull);
+    expect(picture!.imageSize!.height, lessThan(full.height));
+    expect(picture.imageSize!.height, greaterThanOrEqualTo(full.height * 0.6));
+    expect(picture.top + picture.height, lessThanOrEqualTo(700.5));
+  });
 }
