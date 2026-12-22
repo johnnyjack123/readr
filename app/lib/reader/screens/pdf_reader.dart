@@ -291,7 +291,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
   /// stop under them; once the match is clear, pdfrx has nothing left to move.
   Future<void> _goToMatch(int i) async {
     final s = _searcher!;
-    _matchTarget = i;
+    setState(() => _matchTarget = i);
     final m = s.matches[i];
     final zoom = _ctrl.currentZoom;
     final r = _ctrl.calcRectForRectInsidePage(pageNumber: m.pageNumber, rect: m.bounds);
@@ -309,7 +309,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
       if (!mounted || _searcher != s || _matchTarget != i) return;
     }
     await s.goToMatchOfIndex(i);
-    if (_matchTarget == i) _matchTarget = null;
+    if (_matchTarget == i && mounted) setState(() => _matchTarget = null);
   }
 
   /// The match being scrolled to, which the searcher only takes as its
@@ -792,7 +792,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                           onNext: () => _stepHit(1),
                           onPrevious: () => _stepHit(-1),
                           onClose: _closeSearch,
-                          current: _searcher?.currentIndex,
+                          current: _matchTarget ?? _searcher?.currentIndex,
                           total: _searcher?.matches.length ?? 0,
                           searching: _searcher?.isSearching ?? false,
                         ),
