@@ -125,6 +125,20 @@ class Paginator {
 
   /// Breaks [section] into pages. With [startY] the first page begins that
   /// far down, below the end of the section before it on the same page.
+  /// Height of the headings right after block [bi], with the space above
+  /// each.
+  double _headingsAfter(DocSection section, int bi) {
+    var height = 0.0;
+    for (var i = bi + 1; i < section.blocks.length && i <= bi + 2; i++) {
+      final b = section.blocks[i];
+      if (b.kind != BlockKind.heading) break;
+      final tp = _painter(b, 0, contentSize.width - style.indentFor(b));
+      height += style.spacingBefore(b, section.blocks[i - 1]) + tp.height;
+      tp.dispose();
+    }
+    return height;
+  }
+
   List<PageSlice> paginate(DocSection section, {double startY = 0}) {
     final pages = <PageSlice>[];
     final pageH = contentSize.height;
@@ -181,8 +195,12 @@ class Paginator {
             var spacing = occupied() ? style.spacingBefore(b, start == 0 ? (prev ?? b) : b) : 0.0;
             if (start > 0) spacing = 0;
             final avail = pageH - y - spacing;
-            // Headings need room for at least two lines of following text.
-            final need = b.kind == BlockKind.heading ? tp.height + 2 * bodyLine : tp.height;
+            // Headings need room for at least two lines of the text they
+            // lead into, below any headings right after them (a title and
+            // its deck), so none is left alone at the bottom of a page.
+            final need = b.kind == BlockKind.heading
+                ? tp.height + _headingsAfter(section, bi) + 2 * bodyLine
+                : tp.height;
             if (need <= avail) {
               items.add(PageItem(block: bi, start: start, end: b.text.length, top: y + spacing, height: tp.height));
               y += spacing + tp.height;
@@ -190,13 +208,16 @@ class Paginator {
               break;
             }
             if (b.kind == BlockKind.heading) {
+              final height = tp.height;
               tp.dispose();
               if (!occupied()) {
-                // A heading taller than a page: place it anyway.
+                // Not even a fresh page has the room: place it anyway, and
+                // end the page if the heading alone fills it.
                 items.add(
-                  PageItem(block: bi, start: start, end: b.text.length, top: 0, height: math.min(tp.height, pageH)),
+                  PageItem(block: bi, start: start, end: b.text.length, top: 0, height: math.min(height, pageH)),
                 );
-                newPage(b.offset + b.text.length);
+                y = math.min(height, pageH);
+                if (height >= pageH) newPage(b.offset + b.text.length);
                 break;
               }
               newPage(b.offset + start);

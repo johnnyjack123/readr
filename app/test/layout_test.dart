@@ -63,6 +63,25 @@ void main() {
     expect(pages[1].items.first.top, 0);
   });
 
+  test('a title stays with its deck and the text after them', () {
+    final paginator = Paginator(style, const Size(400, 700), const {});
+    final lead = DocBlock(kind: BlockKind.paragraph, text: 'Text davor. ' * 10);
+    final title = DocBlock(kind: BlockKind.heading, text: 'Titel', level: 1);
+    final deck = DocBlock(kind: BlockKind.heading, text: 'Eine Unterzeile, die den Titel erklärt', level: 3);
+    final body = DocBlock(kind: BlockKind.paragraph, text: 'Der Text beginnt hier. ' * 20);
+    // Fill the page so the title and two lines would fit below the lead text,
+    // but not the deck as well.
+    final leadH = paginator.measure(DocSection(index: 0, blocks: [lead])).first;
+    final heights = paginator.measure(DocSection(index: 0, blocks: [title, deck]));
+    final line = style.fontSize * style.lineHeight;
+    final gaps = style.spacingBefore(lead, lead) + style.spacingBefore(title, lead);
+    final startY = 700 - gaps - leadH - heights[0] - 2 * line - 1;
+    final pages = paginator.paginate(DocSection(index: 0, blocks: [lead, title, deck, body]), startY: startY);
+    // The title moved on with the deck instead of ending the page alone.
+    expect(pages.first.items.map((i) => i.block), [0]);
+    expect(pages[1].items.map((i) => i.block).take(2), [1, 2]);
+  });
+
   test('a picture shrinks into the room left instead of leaving it empty', () {
     final section = DocSection(
       index: 0,
