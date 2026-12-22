@@ -166,6 +166,9 @@ turn. On desktop it is pinned (`ReaderChrome.pinnedFor`) and the reader keeps
 reflow in scroll mode), it starts below the bar and scrolls underneath it, so
 glass has something to refract. The bottom bar is one row (scrubber and
 position) with the same height and shape as the top bar.
+Where the bar is too narrow for all tools, the first ones move into a "⋯"
+menu; a tool that is switched on stays in the bar. Find in book (Ctrl+F)
+floats under the bar, right-aligned and at most 520 px wide.
 
 ## 5. Motion
 
@@ -191,7 +194,7 @@ position) with the same height and shape as the top bar.
 | `IconBtn` | Icon-only button; mandatory `label` (tooltip + screen reader), 44 px hit target, `active` state |
 | `PillTabs` | Large scrollable pill tabs (design gallery) |
 | `ChoicePills<T>` | Segmented choice (settings, reader settings) |
-| `SettingsGroup`, `SettingsTile`, `SwitchTile`, `SliderTile` | Settings; `wideTrailing` lets wide controls drop below the title on narrow screens |
+| `SettingsGroup`, `SettingsTile`, `SwitchTile`, `SliderTile` | Settings; `wideTrailing` lets wide controls drop below the title on narrow screens; `leading` puts a picture in place of the icon |
 | `Glass` | Floating chrome container: frosted blur, or liquid glass in themes with `depth.liquid` |
 | `ChromePanel` | Static chrome surface without blur (desktop side bar); glass in liquid themes |
 | `GlassStage`, `GlassBackdrop`, `LiquidGlass` | Liquid glass plumbing (see 3) |
@@ -210,6 +213,8 @@ Feature components are built from these:
 - `BookCover` / `GeneratedCover`
 - `BarChart`
 - `ReaderChrome`, `ReaderScrubber`, `ReaderSettingsSheet`
+- `ReaderSearchBar`: glass bar with the query, "x of y", previous/next and close. Enter and Shift+Enter step, Escape closes.
+- `BookmarkThumb` (48×64 frame, divider border) around the page preview of a bookmark: `PagePreview` for reflowed books (the text from the bookmark on, scaled down, pictures as a tint), `pdfPagePreview` for PDFs.
 - `AnnotationToolbar`: corners concentric with its round buttons (`ReadrShape.enclosing`), not a pill; floats in a `FloatingPanel`. The pen in the reader bar shows it is on and turns it off again.
 - feed cards
 
