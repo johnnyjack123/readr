@@ -248,12 +248,14 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
   void _closeSearch() {
     if (!_searchOpen) return;
     _searcher?.resetTextSearch();
+    _matchTarget = null;
     setState(() => _searchOpen = false);
     _keys.requestFocus();
   }
 
   void _searchChanged(String text) {
     final q = text.trim();
+    _matchTarget = null;
     if (q.isEmpty) {
       _searcher?.resetTextSearch();
     } else {
@@ -270,7 +272,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
       final next = s.matches.indexWhere((m) => m.pageNumber >= _page);
       if (next >= 0 || !s.isSearching) {
         _searchShown = s.searchSession;
-        s.goToMatchOfIndex(math.max(0, next));
+        _goToMatch(math.max(0, next));
       }
     }
     setState(() {});
@@ -279,9 +281,43 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
   void _stepHit(int dir) {
     final s = _searcher;
     if (s == null || s.matches.isEmpty) return;
-    s.goToMatchOfIndex(((s.currentIndex ?? (dir > 0 ? -1 : 0)) + dir) % s.matches.length);
+    final from = _matchTarget ?? s.currentIndex ?? (dir > 0 ? -1 : 0);
+    _goToMatch((from + dir) % s.matches.length);
     setState(() {});
   }
+
+  /// Shows match [i] clear of the bars. pdfrx alone keeps a match just 50 px
+  /// inside the viewport, which the pages share with the bars, so it would
+  /// stop under them; once the match is clear, pdfrx has nothing left to move.
+  Future<void> _goToMatch(int i) async {
+    final s = _searcher!;
+    _matchTarget = i;
+    final m = s.matches[i];
+    final zoom = _ctrl.currentZoom;
+    final r = _ctrl.calcRectForRectInsidePage(pageNumber: m.pageNumber, rect: m.bounds);
+    const side = 50.0;
+    final above = ReaderChrome.reserve(context) + _searchBarRoom;
+    final below = ReaderChrome.reserveBottom(context, visible: true);
+    final clear = Rect.fromLTRB(
+      r.left - side / zoom,
+      r.top - above / zoom,
+      r.right + side / zoom,
+      r.bottom + below / zoom,
+    );
+    if (!_ctrl.visibleRect.containsRect(clear)) {
+      await _ctrl.ensureVisible(clear);
+      if (!mounted || _searcher != s || _matchTarget != i) return;
+    }
+    await s.goToMatchOfIndex(i);
+    if (_matchTarget == i) _matchTarget = null;
+  }
+
+  /// The match being scrolled to, which the searcher only takes as its
+  /// current one once it is in view; a quick second step goes on from here.
+  int? _matchTarget;
+
+  /// Height of the search bar and its gap below the top bar.
+  static const _searchBarRoom = 64.0;
 
   Future<void> _openToc() async {
     final source = _reflowSource ?? await PdfReflowSource.open(widget.document);

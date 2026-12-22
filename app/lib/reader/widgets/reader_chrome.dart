@@ -646,7 +646,14 @@ class ReaderSearchBar extends StatelessWidget {
                   textInputAction: TextInputAction.search,
                   cursorColor: c.accent,
                   style: t.text.label.copyWith(color: c.onChrome),
-                  decoration: InputDecoration.collapsed(
+                  // The glass bar is the field; the theme's filled, outlined
+                  // look (and its focus outline) would draw a box inside it.
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    filled: false,
+                    border: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    enabledBorder: InputBorder.none,
                     hintText: l.readerSearch,
                     hintStyle: t.text.label.copyWith(color: c.onChromeMuted),
                   ),
