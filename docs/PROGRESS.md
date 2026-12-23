@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-23 · italics in PDF reflow, heise image components in articles; before that: web sign-in, first admin, add by link, share target_
+_Last updated: 2026-12-23 · swipe gestures, press animation, smooth reflow scrolling, platform selection handles, file guards, split articles_
 
 ## Where we are
 
@@ -9,13 +9,15 @@ _Last updated: 2026-12-23 · italics in PDF reflow, heise image components in ar
 - The UI is in English and German. The language follows the system and can be changed in Settings.
 - Themes: Blush, Nocturne, Paper, **Paper Night**, Lagoon, **Liquid Glass** and **Liquid Glass Dark**. The glass bends and splits the light of what is behind it.
 - Page transitions: Settings slide in while the page below drifts back; a reader grows out of the tapped card or cover and shrinks back into it.
+- **Gestures (touch):** on phones (< 900 px) a horizontal swipe moves between the bottom-bar tabs (`BranchPager`, a `PageView` around the branch navigators); the feed's category swipe is off. Every pushed page (Settings, readers) follows a rightward swipe and goes back (`_BackSwipe` in `transitions.dart`); `SwipeBackGuard` holds it back while a reader tool, a selection or a PDF zoom is active.
+- **Press animation:** `Pressable` scales controls up (eased, a quick tap plays it whole); with `bulge: true` on a glass bar the bar thickens around the pressed control (`GlassSurface`, `_Bulge`).
 - Readers: EPUB, articles, HTML, TXT and MD in paged or scroll mode; PDF as original or reflowed; comics.
   - Every reader opens with a top bar: back, title, page and tools.
   - On desktop (window ≥ 600 px) the bar stays pinned.
   - On phones it hides on the first page turn.
 - Annotations sync and show in both PDF views.
   - PDF: the pen in the bar turns annotating on and off; the toolbar can be dragged anywhere.
-  - Reflow (PDF, EPUB, articles): select by mouse drag or long press, in paged and scroll mode; a bar offers copy, colours and a note. The pen gives a marker (every drag highlights) and an eraser. Pen strokes and text boxes stay in the original PDF view.
+  - Reflow (PDF, EPUB, articles): select by mouse drag or long press, in paged and scroll mode; a touch selection gets the platform's handles (Material/Cupertino) to widen it; a bar offers copy, colours and a note. The original PDF view uses the same platform handles instead of pdfrx's. The pen gives a marker (every drag highlights) and an eraser. Pen strokes and text boxes stay in the original PDF view.
 - PDF reflow keeps italics (font flags and names from PDFium via `pdf_char_styles_ffi.dart`; not on the web) and shows pictures and charts (cut out of the rendered page) in reading order, and joins paragraphs that a box or column break cut apart. Tinted boxes (info boxes, the c't letters box) come out as a tinted panel with all their text, after the paragraph they interrupt. In paged mode the pages of a PDF run on, so a page's last lines no longer get a screen to themselves.
 - Scroll mode has a book-wide scrollbar on the right (drag or tap to jump, percentage while dragging). The book's start and, in paged mode, every chapter start sit below the floating bar.
 - The library shows each title's format and file size.
@@ -26,8 +28,9 @@ _Last updated: 2026-12-23 · italics in PDF reflow, heise image components in ar
 - Find in book: Ctrl+F (Cmd+F) or the search button, in every reader except comics. Enter / Shift+Enter step through the matches, Escape closes.
 - Contents & bookmarks shows a small preview of each bookmarked page.
 - Scrolling bounces everywhere except in the feed.
+- **File guard:** `FsGuard` (`app/lib/data/files/fs_guard.dart`) lets the app change files only inside its data folder; `test/fs_guard_test.dart` fails if `dart:io` code changes files any other way.
 
-**Server:** creates the first admin at start (random password logged once, or `ADMIN_PASSWORD`); registration is a runtime setting (`/api/admin/settings`, `readr-admin registration`). Accounts, offline-first sync, files, articles, conversion, OCR (Tesseract runs here, not in the app) and full-text search. Ships as `ghcr.io/johnnyjack123/readr-server` and bundles the web app. The container starts as root, gives the data folder to `READR_UID:READR_GID` and then drops to that user (`docker-entrypoint.sh`).
+**Server:** every file change goes through `src/util/fsGuard.ts` (only inside `DATA_DIR`). Articles split over pages arrive whole (`pages[]`, see SYNC.md). Creates the first admin at start (random password logged once, or `ADMIN_PASSWORD`); registration is a runtime setting (`/api/admin/settings`, `readr-admin registration`). Accounts, offline-first sync, files, articles, conversion, OCR (Tesseract runs here, not in the app) and full-text search. Ships as `ghcr.io/johnnyjack123/readr-server` and bundles the web app. The container starts as root, gives the data folder to `READR_UID:READR_GID` and then drops to that user (`docker-entrypoint.sh`).
 
 **Releases:** every push to `main` builds `v1.0.<run>`:
 - Windows **installers** (`-setup.exe` for x64 and ARM64; per user, with a Start menu shortcut);
@@ -36,17 +39,19 @@ _Last updated: 2026-12-23 · italics in PDF reflow, heise image components in ar
 
 ## Next step
 
-1. **Check the new account flow on the CI build** (web app from the image): fresh `./data` → password in `docker compose logs`, sign in in the browser, change the password, toggle registration, sign out (library gone, back at sign-in). On Android: share a page from Chrome to readr; *Settings → About* shows the version.
-2. **Reflow on real magazines** (the user's c't PDFs): pictures, captions, column order and stitched paragraphs. Tune `app/lib/reader/document/pdf_figures.dart` and `stitchParagraphs` against what goes wrong. Rebuild each case in `test/fixtures/make_magazine.mjs` (page 2 is the c't contact box) and assert it in `test/pdf_reflow_test.dart`.
-3. **Install the Android APK on a real device** (`readr-<version>-android-arm64-v8a.apk`). Check:
+1. **Try the new touch features on the Android APK** (none were run on a device): tab swipe vs. horizontal lists in Library/Stats, swipe back from Settings and both readers (not while selecting or zoomed), the reflow selection handles (drag both ends, cross them, then copy), the PDF view's handles in light and dark, the glass bulge on the bottom bar and the reader toolbars, and whether reflow scrolling is smooth on the c't PDF.
+2. **Clip a multi-page heise/c't article with the extension** (signed in): it should fetch `?seite=all` and arrive whole. `collectPage` in `extension/lib/capture.js` was only run against jsdom fakes.
+3. **Check the new account flow on the CI build** (web app from the image): fresh `./data` → password in `docker compose logs`, sign in in the browser, change the password, toggle registration, sign out (library gone, back at sign-in). On Android: share a page from Chrome to readr; *Settings → About* shows the version.
+4. **Reflow on real magazines** (the user's c't PDFs): pictures, captions, column order and stitched paragraphs. Tune `app/lib/reader/document/pdf_figures.dart` and `stitchParagraphs` against what goes wrong. Rebuild each case in `test/fixtures/make_magazine.mjs` (page 2 is the c't contact box) and assert it in `test/pdf_reflow_test.dart`.
+5. **Install the Android APK on a real device** (`readr-<version>-android-arm64-v8a.apk`). Check:
    - Liquid Glass under Impeller (`app/shaders/liquid_glass.frag`, never run on Android);
    - import, sync, PDF reflow, touch annotations, swipe gestures, long-press selection in reflow, the zoom transition.
-4. **Measure RAM** of the installed v1.0.6 against v1.0.2:
+6. **Measure RAM** of the installed v1.0.6 against v1.0.2:
    - the same window size and an empty `READR_DATA_DIR`;
    - then a library with ~50 covers.
    The baseline is in "Verification state".
-5. Load `extension/` in real Chrome and save an article to a running server. The user has a c't subscription: clip a heise+ article while signed in to heise and check that the whole text and its pictures arrive (not "Das war die Leseprobe").
-6. Deploy the image on the Raspberry Pi and check OCR and Calibre on arm64.
+7. Load `extension/` in real Chrome and save an article to a running server. The user has a c't subscription: clip a heise+ article while signed in to heise and check that the whole text and its pictures arrive (not "Das war die Leseprobe").
+8. Deploy the image on the Raspberry Pi and check OCR and Calibre on arm64.
 
 ## In flight / half-finished
 
@@ -106,14 +111,20 @@ Nothing.
 - **Reflow sizes lines by cap and ascender height** (lower median of `_capHeight` glyphs), so a 12.5 pt heading over 9.5 pt text measures ~1.3 instead of 1.2; short blocks count as headings from 1.18. Rules partly under a text line's mask count their hidden part (`hidden()` in `findFigureRegions`), so the c't contact rows stay text. A heading above a run of labels is their title, not a label.
 - **Android ships arm64-v8a only.** 32-bit ARM and x86_64 rows can be re-added to the matrix in `build.yml`.
 - **Italics in reflow come from PDFium through pdfrx's worker.** pdfrx has no font API; `loadCharStyles` reads the document handle from pdfrx's private document class (a public field, via `dynamic`) and runs `FPDFText_GetFontInfo` in `PdfrxEntryFunctions.instance.compute`, so PDFium is still used from one thread. If a pdfrx update renames that field, italics silently disappear (the function returns null); `test/pdf_lines_test.dart` only covers the pure parts.
-- **Paywalled articles:** the clipper sends the live DOM, so a page the user can read (heise+ with their subscription) is saved whole. heise renders paid text on its server for a signed-in session, so a server fetch with the user's cookies would work too; not built (would store third-party session cookies on the server, see "Open questions").
+- **Paywalled articles:** the clipper sends the live DOM, so a page the user can read (heise+ with their subscription) is saved whole.
+- **Reflow scrolling no longer rebuilds per frame.** `_moved` only calls `setState` when `_shownPosition()` (page, total, title, percent, bookmark) changes; figure/box detection runs in an isolate (`compute(_scanFigures)`, it took 8 ms median and up to 90 ms per page on the UI isolate); `Paginator.measureSliced` yields every 4 ms; sections prefetch three screens ahead. `pageTurned()` counts page changes only (it counted scroll frames before, inflating stats).
+- **Word gaps per page.** `_pageSpaceRatio` (median gap across the PDF's own spaces / glyph height) sets a floor for a word gap, because c't fonts report boxes as wide as the advance and "ur"/"hr"/"tr" gaps crossed the old rule ("Jou rnalismus"). 14 lines changed in the whole c't issue, all fixes.
+- **Back swipe is our own recognizer, not Cupertino's.** `_RightSwipeRecognizer` claims only rightward touch/stylus drags (`dx > 2|dy|`), so it works on every page kind of `ReadrPage` (slide, zoom) and leaves scrolling, pagers and the reflow selection alone; the mouse never swipes.
+- **Selection handles are drawn by the platform's `TextSelectionControls`.** Reflow positions them from `TextPainter.getBoxesForSelection` of the block's painter; pdfrx gets `buildSelectionHandle`/`calcSelectionHandleOffset`. In the dark PDF view the page goes through `_smartInvert`, an involution, so the handle colour is pre-inverted (`_throughSmartInvert`).
+- **File guards resolve links before checking.** Both guards canonicalise the deepest existing ancestor (realpath) and require the target strictly inside a registered root. Reads stay free (imports read user-picked files). SQLite opens its file itself; only its path is checked. The user asked for this so buggy code cannot delete or overwrite anything outside readr's data.
+- **Split articles are gathered in the tab.** `collectPage` (injected by `chrome.scripting`) prefers the single-page version from the canonical link or a same-path `?seite=all`/`page=all` link, else follows `rel=next` (same origin, same article path, ≤ 20 pages) with the user's session; the server appends each page's Readability text (`pages[]`, ≤ 30). On a 413 it retries without the further pages, then with the URL only.
+- **No cookie forwarding.** The user decided against handing site cookies to the server; paywalled links from the phone or the app's *Paste a link* stay teasers, the extension covers paid articles.
 - Earlier decisions (annotation inks, highlight geometry per view, formatter width 120) still stand. See git history and `docs/DESIGN.md`.
 
 ## Open questions for the user
 
 - Licence for the public repo (none yet means "all rights reserved").
 - Android upload key: not wanted for now (no Play Store). APKs use a cached debug key.
-- Paywalled links shared from the phone or pasted in the app are fetched by the server without the user's logins, so they come out as teasers. Offered: the extension hands the cookies of chosen sites (e.g. heise.de) to the server, which sends them when it fetches those sites. Waiting for the user's decision.
 
 ## Known issues / debt
 
@@ -124,13 +135,15 @@ Nothing.
 - **[low]** XY-cut splits columns first, so a box at the top of a column comes after the whole column to its left (fixture page 2); the reading order is still sensible.
 - **[low]** No widget test mounts a reader; the dispose crash and the scroll-mode crash were found in the browser.
 - **[low]** Escape does not close Settings (only the back button does).
+- **[low]** The reflow selection handles hide during a page turn and only follow scroll offsets; the selection bar is placed again after a handle drag, not during it.
 - **[low]** No `server/.env.example` (writing `.env*` is blocked locally). The README lists every variable.
 - **[low]** No hyphenation, so justified text is off on narrow screens.
 - **[low]** Installers are unsigned.
 
 ## Verification state
 
-- **Local, last run:** `flutter analyze` no issues; `flutter test` with `READR_PDFIUM=1`: 43 passed, 1 skipped (`READR_TEST_PDF` unset). Server: `npm run lint` clean, `npm test` 97 passed, 2 skipped (root/Windows only). Extension: `node --check` on the options script.
+- **Local, last run (this session):** `flutter analyze lib test` no issues; `flutter test` with `READR_PDFIUM=1`: 50 passed, 1 skipped (`READR_TEST_PDF` unset), including the back-swipe tests and `fs_guard_test.dart`. Server: `npm run lint` clean, `npm test` 103: 101 passed, 2 skipped. Extension: `node --check lib/capture.js`; `collectPage` run in jsdom with a faked `fetch` (heise `?seite=all` from the canonical link, already-whole page, a `rel=next` chain with a loop, a "next post" link and another origin are not followed).
+- **Word gaps, c't 26/15** (local dump): reflow text of all 180 pages old vs. new, 14 lines differ, all fixed splits. Figure scan timing on the UI isolate before the move: median 8 ms, p90 18 ms, max 88 ms per page (desktop).
 - **Italics, the user's c't 26/15** (local dump, not committed): page 10 has the "Quarz" answer, the PIN answer, "Antworten sind kursiv gesetzt." and the four article references as italic runs, whole across line breaks and the hyphenated "gleichmäßige". Reflow text of all 180 pages is identical to the code before (italic markers removed). No page is more than 23 % italic. Reading the fonts costs 0–5 ms a page (36 ms for the first), 1.5 s for the whole issue.
 - **heise article page** (public teaser of a heise+ article, fetched with curl): extraction gives title, author, date, the lead picture and the teaser text; the `<a-img>` pictures no longer turn into the grey placeholder SVG (new `test/extract.test.ts`).
 - **The user's c't 26/15, page 10** (local dump, not committed): headings whole ("Hardware gut, Software schwach", "Zeitkristall vs. Schwingungsquarz", "DSGVO einhegen"), the letters box with its title and all six contacts as list items and no picture, the letter joined across the box. Pages 2, 3, 11–13, 16, 17, 20, 21, 24, 30, 40–42, 58, 77 compared with the previous code: no regressions.
@@ -155,34 +168,14 @@ Nothing.
 
 ## Log
 
+### 2026-12-23 (night)
+- Swipe between tabs on phones, swipe right to go back, growing press animation with a glass bulge.
+- Reflow: no more split words in c't, smooth scrolling (no per-frame rebuild, figure scan in an isolate), platform selection handles; PDF view uses them too.
+- File guards in server and app; split articles (heise `?seite=all`, `rel=next`) saved whole by the extension.
+
 ### 2026-12-23 (evening)
 - Reflow: italics from the PDF fonts (`loadCharStyles`, styled lines through `joinLine`/`stitchParagraphs`).
 - Articles: image components (`<a-img src>`, `<amp-img src>`) hand their URL to the placeholder `<img>` inside; heise pictures were grey boxes.
 
-### 2026-12-23 (afternoon)
-- Server: first admin created at start (password in the log), registration switch at runtime (`/api/admin/settings`, `readr-admin registration`), `release` in health.
-- App: web sign-in page; local data wiped on web sign-out; registration switch in *Manage users*; *Add → Paste a link*; Android share target; Open Library covers; version in Settings.
-- Extension: version on the options page. CI: release without waiting for macOS; no cancelled builds on `main`; version stamped into app, image and extension.
-- Reflow: c't page 10 (heading sizes, contact rows hidden under text masks, the box title).
-
-### 2026-12-23
-- Docker: entrypoint gives the data folder to `READR_UID:READR_GID` (fixes "unable to open database file"); clear error for an unwritable folder; CI start test.
-- Reflow: tinted boxes as panels with all their text, letters that read on across a box, two-line headings kept whole, digit groups ("14/2026") kept together; fixture page 3.
-- Reader: book start clear of the bar in scroll mode and chapter starts in paged mode; book-wide scrollbar; jumps land in scroll mode; faster zoom back out.
-- Library: format and file size under each title. README screenshots refreshed.
-- Toasts with an action (reflow notice, "jump" offer) close after 8 s; Flutter had kept them until dismissed.
-
-### 2026-12-22
-- Find in book (Ctrl+F) in the PDF, reflow and EPUB/article readers; "⋯" menu for tools that do not fit the bar.
-- Bookmark previews in Contents & bookmarks.
-- Reflow: pictures no longer take text from the next column (c't contact box); icon glyphs, end marks and thin rules ignored; decimals kept together; label lists instead of headings; PDF pages run on in paged mode; pictures shrink into gaps; headings keep their deck.
-
-### 2026-12-21
-- PDF reflow: pictures and charts, punctuation and symbol-font fixes, paragraphs joined across boxes and column breaks; magazine fixture test (`READR_PDFIUM=1`).
-- Reflow: text selection (mouse and long press, paged and scroll), selection bar, marker and eraser with undo.
-- PDF reader: draggable annotation toolbar with tighter corners, pen toggles annotating, a tap clears a text selection.
-- Page transitions (push, zoom from card, fade); Paper Night theme.
-- Fixed: readers threw on close instead of saving the position; reflow scroll mode never rendered (a disposed `TextPainter` was measured).
-
-### 2026-12-20
-- Design overhaul (one `PageHeader`, concentric corners, bento stats, reader top bar), Liquid Glass themes, English UI, installers, RAM trimming; server hardening, admin CLI, GHCR image, parallel CI; first build of app, server and extension.
+### 2026-12-20 – 2026-12-23 (afternoon)
+- Accounts (first admin, registration switch, web sign-in), add by link, share target, covers, versions; Docker data-folder fix; reflow pictures, boxes, run-on pages, paragraph stitching; find in book; bookmark previews; transitions; Liquid Glass; installers; first builds. Details in git history.
