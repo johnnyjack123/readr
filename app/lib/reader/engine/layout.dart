@@ -98,21 +98,36 @@ class Paginator {
 
   /// Height of every block for continuous (scroll) mode, including the space
   /// above it.
-  List<double> measure(DocSection section) {
+  List<double> measure(DocSection section) => [
+    for (var i = 0; i < section.blocks.length; i++) _blockHeight(section, i),
+  ];
+
+  /// [measure] in slices of about [budget], yielding to the frames in
+  /// between, so laying out a long section does not stall a scrolling view.
+  Future<List<double>> measureSliced(DocSection section, {Duration budget = const Duration(milliseconds: 4)}) async {
     final heights = <double>[];
-    DocBlock? prev;
-    for (final b in section.blocks) {
-      final spacing = style.spacingBefore(b, prev);
-      final h = switch (b.kind) {
-        BlockKind.image => imageDisplaySize(b, maxHeightFraction: 0.8).height,
-        BlockKind.divider => style.fontSize * 2,
-        BlockKind.pageMarker => pageMarkerHeight,
-        _ => _textHeight(b),
-      };
-      heights.add(spacing + h);
-      prev = b;
+    final clock = Stopwatch()..start();
+    for (var i = 0; i < section.blocks.length; i++) {
+      if (clock.elapsed > budget) {
+        await Future<void>.delayed(Duration.zero);
+        clock.reset();
+      }
+      heights.add(_blockHeight(section, i));
     }
     return heights;
+  }
+
+  /// Height of block [i] with the space above it.
+  double _blockHeight(DocSection section, int i) {
+    final b = section.blocks[i];
+    final spacing = style.spacingBefore(b, i == 0 ? null : section.blocks[i - 1]);
+    final h = switch (b.kind) {
+      BlockKind.image => imageDisplaySize(b, maxHeightFraction: 0.8).height,
+      BlockKind.divider => style.fontSize * 2,
+      BlockKind.pageMarker => pageMarkerHeight,
+      _ => _textHeight(b),
+    };
+    return spacing + h;
   }
 
   double _textHeight(DocBlock b) {

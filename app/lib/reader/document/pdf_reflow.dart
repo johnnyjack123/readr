@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show Offset, Rect, Size;
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show compute, visibleForTesting;
 
 import 'package:pdfrx/pdfrx.dart';
 
@@ -225,6 +225,34 @@ List<ReflowLine> linesFromChars(
   }
   close();
   return lines;
+}
+
+typedef _FigureScan = ({
+  Uint8List bgra,
+  int width,
+  int height,
+  double scale,
+  List<Rect> textBoxes,
+  List<int> textChars,
+  List<bool> prose,
+  List<Rect> symbols,
+});
+
+/// Tinted boxes and figure regions of a rendered page (see `pdf_figures.dart`).
+(List<TintedBox>, List<(Rect, List<int>)>) _scanFigures(_FigureScan s) {
+  final boxes = findTintedBoxes(bgra: s.bgra, width: s.width, height: s.height, scale: s.scale, textBoxes: s.textBoxes);
+  final found = findFigureRegions(
+    bgra: s.bgra,
+    width: s.width,
+    height: s.height,
+    scale: s.scale,
+    textBoxes: s.textBoxes,
+    textChars: s.textChars,
+    prose: s.prose,
+    symbols: s.symbols,
+    boxes: boxes,
+  );
+  return (boxes, found);
 }
 
 /// The median gap across the PDF's own spaces, relative to the taller of
@@ -847,32 +875,24 @@ class PdfReflowSource extends ReflowSource {
     }
     if (image == null) return lines;
     final bodySize = _bodySize(lines);
-    final textBoxes = [for (final l in lines) Rect.fromLTRB(l.l, l.t, l.r, l.b)];
-    final List<TintedBox> boxes;
-    final List<(Rect, List<int>)> found;
+    final _FigureScan scan;
     try {
-      final px = image.width / page.width;
-      boxes = findTintedBoxes(
-        bgra: image.pixels,
+      scan = (
+        bgra: Uint8List.fromList(image.pixels),
         width: image.width,
         height: image.height,
-        scale: px,
-        textBoxes: textBoxes,
-      );
-      found = findFigureRegions(
-        bgra: image.pixels,
-        width: image.width,
-        height: image.height,
-        scale: px,
-        textBoxes: textBoxes,
+        scale: image.width / page.width,
+        textBoxes: [for (final l in lines) Rect.fromLTRB(l.l, l.t, l.r, l.b)],
         textChars: [for (final l in lines) l.text.length],
         prose: [for (final l in lines) l.text.length >= 15 && l.size >= bodySize * 0.85],
         symbols: symbols,
-        boxes: boxes,
       );
     } finally {
       image.dispose();
     }
+    // The pixel scan takes a phone tens of milliseconds a page, too long for
+    // the UI isolate while the reflow scrolls on into the next page.
+    final (boxes, found) = await compute(_scanFigures, scan);
     if (found.isEmpty && boxes.isEmpty) return lines;
     final drop = {for (final (_, inside) in found) ...inside};
     final all = [

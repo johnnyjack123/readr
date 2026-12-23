@@ -205,11 +205,33 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
   void _moved(_Pos p) {
     if (p.section == _pos.section && p.offset == _pos.offset) return;
     _pos = p;
-    _session.pageTurned();
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 1200), _saveProgress);
+    // Scrolling moves the position in every frame. Only what the bars show
+    // needs a rebuild: rebuilding the text in every frame made scrolling
+    // stutter, and counting every frame as a page turned skewed the stats.
+    final shown = _shownPosition();
+    if (shown == _shown) return;
+    if (shown.page != _shown?.page || (shown.page == null && shown.percent != _shown?.percent)) {
+      _session.pageTurned();
+    }
+    _shown = shown;
     if (mounted) setState(() {});
   }
+
+  /// What the bars and the bookmark ribbon show of the position.
+  ({int? page, int? total, String title, String percent, bool bookmarked}) _shownPosition() => (
+    page: _pageNumber,
+    total: _pageTotal,
+    title: _sectionTitle,
+    percent: Fmt.percent(_percent),
+    bookmarked: _bookmarkHere(_marks) != null,
+  );
+
+  ({int? page, int? total, String title, String percent, bool bookmarked})? _shown;
+
+  /// The book's bookmarks as of the last build.
+  List<Bookmark> _marks = const [];
 
   // ---------------------------------------------------------------- layout
 
@@ -271,10 +293,12 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
   Future<List<double>> _measure(int i) async {
     final cached = _heights[i];
     if (cached != null) return cached;
+    final layout = _layoutKey;
     final s = await _section(i);
-    final h = Paginator(_style!, _contentSize, _imageSizes).measure(s);
-    _heights[i] = h;
-    return h;
+    final h = await Paginator(_style!, _contentSize, _imageSizes).measureSliced(s);
+    // Heights from before a relayout (new size or style) are not kept.
+    if (layout != _layoutKey) return h;
+    return _heights[i] ??= h;
   }
 
   /// Rebuilds the layout from scratch at the current position (style,
@@ -450,17 +474,24 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     final pos = c.position;
     final last = _scrollSections.last;
     final first = _scrollSections.first;
-    if (pos.extentAfter < _viewport!.height * 1.5 && last + 1 < widget.source.sectionCount) {
+    // Well ahead of the edge: a section takes a few frames to lay out, and a
+    // fling should not run into the end of what is loaded.
+    if (pos.extentAfter < _viewport!.height * 3 && last + 1 < widget.source.sectionCount) {
       _loadingMore = true;
       _measure(last + 1).then((_) {
         _loadingMore = false;
-        if (mounted) setState(() => _scrollSections.add(last + 1));
+        // The view may have been rebuilt elsewhere in the book meanwhile.
+        if (mounted && _scrollSections.last == last && _heights.containsKey(last + 1)) {
+          setState(() => _scrollSections.add(last + 1));
+        }
       });
-    } else if (pos.extentBefore < _viewport!.height * 1.5 && first > 0) {
+    } else if (pos.extentBefore < _viewport!.height * 3 && first > 0) {
       _loadingMore = true;
       _measure(first - 1).then((_) {
         _loadingMore = false;
-        if (mounted) setState(() => _scrollSections.insert(0, first - 1));
+        if (mounted && _scrollSections.first == first && _heights.containsKey(first - 1)) {
+          setState(() => _scrollSections.insert(0, first - 1));
+        }
       });
     }
   }
@@ -835,7 +866,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
     final style = ReaderStyle.from(context, settings);
-    final marks = ref.watch(bookmarksProvider(widget.book.id)).value ?? const [];
+    final marks = _marks = ref.watch(bookmarksProvider(widget.book.id)).value ?? const [];
     _annotations = ref.watch(annotationsProvider(widget.book.id)).value ?? const [];
     final t = context.tokens;
     final c = t.colors;
