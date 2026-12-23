@@ -2137,6 +2137,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reading now'**
   String get statsReadingNow;
+
+  /// No description provided for @settingsAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'About'**
+  String get settingsAbout;
+
+  /// No description provided for @settingsVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get settingsVersion;
+
+  /// No description provided for @settingsVersionDev.
+  ///
+  /// In en, this message translates to:
+  /// **'Development build'**
+  String get settingsVersionDev;
+
+  /// No description provided for @settingsServerVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Server version'**
+  String get settingsServerVersion;
+
+  /// No description provided for @settingsOnlineCovers.
+  ///
+  /// In en, this message translates to:
+  /// **'Find missing covers online'**
+  String get settingsOnlineCovers;
+
+  /// No description provided for @settingsOnlineCoversHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Asks Open Library for books that come without a cover. Sends their title, author and ISBN.'**
+  String get settingsOnlineCoversHint;
+
+  /// No description provided for @bookFindCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Find cover'**
+  String get bookFindCover;
+
+  /// No description provided for @bookFindCoverHint.
+  ///
+  /// In en, this message translates to:
+  /// **'On Open Library'**
+  String get bookFindCoverHint;
+
+  /// No description provided for @bookCoverFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover added'**
+  String get bookCoverFound;
+
+  /// No description provided for @bookCoverNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No cover found'**
+  String get bookCoverNotFound;
+
+  /// No description provided for @usersRegistrationOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open registration'**
+  String get usersRegistrationOpen;
+
+  /// No description provided for @usersRegistrationOpenHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Anyone who can reach this server can create an account.'**
+  String get usersRegistrationOpenHint;
+
+  /// No description provided for @usersRegistrationClosedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Only administrators create new accounts.'**
+  String get usersRegistrationClosedHint;
+
+  /// No description provided for @signInOtherServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Other server'**
+  String get signInOtherServer;
+
+  /// No description provided for @loginWebHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to read your library in the browser.'**
+  String get loginWebHint;
+
+  /// No description provided for @addFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Import files'**
+  String get addFiles;
+
+  /// No description provided for @addFilesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Books, PDFs, comics and documents from this device'**
+  String get addFilesHint;
+
+  /// No description provided for @addLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste a link'**
+  String get addLink;
+
+  /// No description provided for @addLinkHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Save a web page as an article'**
+  String get addLinkHint;
+
+  /// No description provided for @addLinkTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save web page'**
+  String get addLinkTitle;
+
+  /// No description provided for @addLinkNeedsServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving web pages needs a server: it fetches the page.'**
+  String get addLinkNeedsServer;
+
+  /// No description provided for @addLinkSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving the page…'**
+  String get addLinkSaving;
+
+  /// No description provided for @shareNoLink.
+  ///
+  /// In en, this message translates to:
+  /// **'There\'s no link in what was shared.'**
+  String get shareNoLink;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

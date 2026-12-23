@@ -9,11 +9,12 @@ import '../../app/sync.dart';
 import '../../core/design/tokens.dart';
 import '../../core/util/format.dart';
 import '../../core/widgets/widgets.dart';
-import '../../data/sync/api.dart';
 import '../../l10n/l10n.dart';
 import '../book/book_sheet.dart';
 import '../common/status_text.dart';
+import '../auth/sign_in_form.dart';
 import 'account_sheets.dart';
+import '../shell/add_sheet.dart';
 import '../shell/app_shell.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -106,7 +107,7 @@ class ProfileScreen extends ConsumerWidget {
                             icon: LucideIcons.link,
                             title: l.profileSaveWebPage,
                             subtitle: l.profileSaveWebPageSubtitle,
-                            onTap: () => saveArticleDialog(context, ref),
+                            onTap: () => addLink(context, ref),
                           ),
                           SettingsTile(
                             icon: LucideIcons.keyRound,
@@ -181,151 +182,15 @@ class ProfileScreen extends ConsumerWidget {
   }
 }
 
-Future<void> saveArticleDialog(BuildContext context, WidgetRef ref) async {
-  final url = await promptText(context, title: context.l10n.profileSaveWebPage, hint: 'https://…');
-  if (url == null || url.trim().isEmpty || !context.mounted) return;
-  try {
-    final r = await ref.read(syncProvider.notifier).saveArticle(url.trim());
-    if (!context.mounted) return;
-    toast(context, r?['duplicate'] == true ? context.l10n.articleDuplicate : context.l10n.articleSaved);
-  } on ApiException catch (e) {
-    if (!context.mounted) return;
-    toast(context, articleErrorText(context.l10n, e));
-  }
-}
-
-class SignInSheet extends ConsumerStatefulWidget {
+class SignInSheet extends StatelessWidget {
   const SignInSheet({super.key});
-
-  @override
-  ConsumerState<SignInSheet> createState() => _SignInSheetState();
-}
-
-class _SignInSheetState extends ConsumerState<SignInSheet> {
-  final _server = TextEditingController();
-  final _user = TextEditingController();
-  final _pass = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    final last = ref.read(syncProvider.notifier).lastLogin;
-    if (last != null) {
-      _server.text = last.server;
-      _user.text = last.username;
-    } else if (kIsWeb && Uri.base.hasAuthority) {
-      // The server image also hosts the web app, so its own origin is the
-      // most likely server address.
-      _server.text = Uri.base.origin;
-    }
-  }
-
-  bool _register = false;
-  bool _busy = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _server.dispose();
-    _user.dispose();
-    _pass.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await ref.read(syncProvider.notifier).signIn(_server.text, _user.text.trim(), _pass.text, register: _register);
-      if (mounted) Navigator.pop(context);
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _error = signInErrorText(context.l10n, e));
-    } on FormatException {
-      if (mounted) setState(() => _error = context.l10n.errorInvalidServerAddress);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final c = t.colors;
-    final l = context.l10n;
     return Padding(
       padding: EdgeInsets.fromLTRB(t.space.xl, 0, t.space.xl, t.space.xl + MediaQuery.viewInsetsOf(context).bottom),
-      child: AutofillGroup(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              _register ? l.signInRegisterTitle : l.signInTitle,
-              style: t.text.headline.copyWith(color: c.onSurface),
-            ),
-            SizedBox(height: t.space.lg),
-            TextField(
-              controller: _server,
-              keyboardType: TextInputType.url,
-              autocorrect: false,
-              decoration: InputDecoration(labelText: l.signInServer, hintText: l.signInServerHint),
-            ),
-            SizedBox(height: t.space.md),
-            TextField(
-              controller: _user,
-              autocorrect: false,
-              autofillHints: const [AutofillHints.username],
-              decoration: InputDecoration(labelText: l.signInUsername),
-            ),
-            SizedBox(height: t.space.md),
-            TextField(
-              controller: _pass,
-              obscureText: true,
-              autofillHints: [_register ? AutofillHints.newPassword : AutofillHints.password],
-              decoration: InputDecoration(
-                labelText: l.signInPassword,
-                helperText: _register ? l.signInPasswordHelper : null,
-              ),
-              onSubmitted: (_) => _submit(),
-            ),
-            AnimatedSize(
-              duration: context.motion.medium,
-              curve: context.motion.standard,
-              child: _error == null
-                  ? const SizedBox(width: double.infinity)
-                  : Padding(
-                      padding: EdgeInsets.only(top: t.space.md),
-                      child: Row(
-                        children: [
-                          Icon(LucideIcons.circleAlert, size: 18, color: c.danger),
-                          SizedBox(width: t.space.sm),
-                          Expanded(
-                            child: Text(_error!, style: t.text.caption.copyWith(color: c.danger)),
-                          ),
-                        ],
-                      ),
-                    ),
-            ),
-            SizedBox(height: t.space.xl),
-            FilledButton(
-              onPressed: _busy ? null : _submit,
-              child: _busy
-                  ? SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2.5, color: c.onAccent),
-                    )
-                  : Text(_register ? l.signInRegisterTitle : l.signInTitle),
-            ),
-            SizedBox(height: t.space.sm),
-            TextButton(
-              onPressed: _busy ? null : () => setState(() => _register = !_register),
-              child: Text(_register ? l.signInHaveAccount : l.signInCreateAccount),
-            ),
-          ],
-        ),
-      ),
+      child: SignInForm(onDone: () => Navigator.pop(context)),
     );
   }
 }

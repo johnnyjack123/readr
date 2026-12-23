@@ -104,6 +104,13 @@ class _NativeFileStore extends FileStore {
   }
 
   @override
+  Future<void> clear() async {
+    await for (final e in Directory(root).list()) {
+      await e.delete(recursive: true);
+    }
+  }
+
+  @override
   Future<int> totalBytes() async {
     var total = 0;
     await for (final e in Directory(root).list(recursive: true)) {

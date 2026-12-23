@@ -120,6 +120,9 @@ class Book {
   String? get publisher => r.str('publisher');
   String? get language => r.str('language');
   String? get description => r.str('description');
+
+  /// From the book's metadata, digits only; used to find a cover online.
+  String? get isbn => r.str('isbn');
   List<String> get subjects => r.list<String>('subjects');
   String? get sourceUrl => r.str('sourceUrl');
   String? get siteName => r.str('siteName');

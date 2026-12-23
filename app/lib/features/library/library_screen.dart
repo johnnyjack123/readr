@@ -15,6 +15,7 @@ import '../../import/importer.dart';
 import '../../l10n/l10n.dart';
 import '../book/book_sheet.dart';
 import '../common/cover.dart';
+import '../shell/add_sheet.dart';
 import '../shell/app_shell.dart';
 
 enum _Sort { recent, added, title, author }
@@ -192,7 +193,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           title: l.libraryEmptyTitle,
           message: l.libraryEmptyMessage,
           action: FilledButton.icon(
-            onPressed: () => runImport(context, ref),
+            onPressed: () => showAddSheet(context, ref),
             icon: const Icon(LucideIcons.plus),
             label: Text(l.commonAdd),
           ),

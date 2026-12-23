@@ -283,6 +283,14 @@ class RecordStore {
     };
   }
 
+  /// Forgets every record, synced or not (signing out of the web app).
+  void clear() {
+    final types = {for (final r in db.raw.select('SELECT DISTINCT type FROM records')) r['type'] as String};
+    db.raw.execute('DELETE FROM records');
+    db.raw.execute('DELETE FROM doc_cache');
+    if (types.isNotEmpty) _changes.add(types);
+  }
+
   void dispose() {
     _changes.close();
     _localWrites.close();

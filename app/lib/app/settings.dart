@@ -30,6 +30,7 @@ class AppSettings {
     this.yearlyGoalBooks = 12,
     this.haptics = true,
     this.downloadAll = true,
+    this.onlineCovers = false,
     this.language = system,
   });
 
@@ -56,6 +57,7 @@ class AppSettings {
       yearlyGoalBooks: (j['yearlyGoalBooks'] as num?)?.toInt() ?? d.yearlyGoalBooks,
       haptics: j['haptics'] as bool? ?? d.haptics,
       downloadAll: j['downloadAll'] as bool? ?? d.downloadAll,
+      onlineCovers: j['onlineCovers'] as bool? ?? d.onlineCovers,
       language: j['language'] as String? ?? d.language,
     );
   }
@@ -89,6 +91,10 @@ class AppSettings {
   /// and books when they are opened). Covers are always downloaded.
   final bool downloadAll;
 
+  /// Look up covers on Open Library for books that bring none. Off by
+  /// default: it sends titles and authors to a third party.
+  final bool onlineCovers;
+
   /// UI language code, or [system] to follow the device.
   final String language;
 
@@ -115,6 +121,7 @@ class AppSettings {
     'yearlyGoalBooks': yearlyGoalBooks,
     'haptics': haptics,
     'downloadAll': downloadAll,
+    'onlineCovers': onlineCovers,
     'language': language,
   };
 
@@ -136,6 +143,7 @@ class AppSettings {
     int? yearlyGoalBooks,
     bool? haptics,
     bool? downloadAll,
+    bool? onlineCovers,
     String? language,
   }) => AppSettings(
     themeId: themeId ?? this.themeId,
@@ -155,6 +163,7 @@ class AppSettings {
     yearlyGoalBooks: yearlyGoalBooks ?? this.yearlyGoalBooks,
     haptics: haptics ?? this.haptics,
     downloadAll: downloadAll ?? this.downloadAll,
+    onlineCovers: onlineCovers ?? this.onlineCovers,
     language: language ?? this.language,
   );
 }

@@ -85,6 +85,13 @@ class _WebFileStore extends FileStore {
   }
 
   @override
+  Future<void> clear() async {
+    final txn = db.transaction(_store, idbModeReadWrite);
+    await txn.objectStore(_store).clear();
+    await txn.completed;
+  }
+
+  @override
   Future<int> totalBytes() async {
     final txn = db.transaction(_store, idbModeReadOnly);
     final keys = await txn.objectStore(_store).getAllKeys();

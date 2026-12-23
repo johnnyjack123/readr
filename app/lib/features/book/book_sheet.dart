@@ -7,6 +7,7 @@ import '../../app/providers.dart';
 import '../../core/design/tokens.dart';
 import '../../core/util/format.dart';
 import '../../core/widgets/widgets.dart';
+import '../../import/online_covers.dart';
 import '../../l10n/l10n.dart';
 import '../common/cover.dart';
 
@@ -163,6 +164,16 @@ class BookSheet extends ConsumerWidget {
                 title: item.isFinished ? l.bookMarkUnread : l.bookMarkFinished,
                 onTap: () => ref.read(libraryRepoProvider).setFinished(book.id, !item.isFinished),
               ),
+              if (CoverFiller.eligible(book))
+                SettingsTile(
+                  icon: LucideIcons.imageDown,
+                  title: l.bookFindCover,
+                  subtitle: l.bookFindCoverHint,
+                  onTap: () async {
+                    final found = await ref.read(coverFillerProvider).find(book);
+                    if (context.mounted) toast(context, found ? l.bookCoverFound : l.bookCoverNotFound);
+                  },
+                ),
               SettingsTile(
                 icon: LucideIcons.info,
                 title: l.bookFile,

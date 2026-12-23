@@ -1212,4 +1212,74 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get statsReadingNow => 'Gerade am Lesen';
+
+  @override
+  String get settingsAbout => 'Info';
+
+  @override
+  String get settingsVersion => 'Version';
+
+  @override
+  String get settingsVersionDev => 'Entwicklungs-Build';
+
+  @override
+  String get settingsServerVersion => 'Server-Version';
+
+  @override
+  String get settingsOnlineCovers => 'Fehlende Cover online suchen';
+
+  @override
+  String get settingsOnlineCoversHint =>
+      'Fragt Open Library nach Covern für Bücher, die keins mitbringen. Dabei werden Titel, Autor und ISBN übertragen.';
+
+  @override
+  String get bookFindCover => 'Cover suchen';
+
+  @override
+  String get bookFindCoverHint => 'Bei Open Library';
+
+  @override
+  String get bookCoverFound => 'Cover hinzugefügt';
+
+  @override
+  String get bookCoverNotFound => 'Kein Cover gefunden';
+
+  @override
+  String get usersRegistrationOpen => 'Registrierung offen';
+
+  @override
+  String get usersRegistrationOpenHint => 'Jeder, der diesen Server erreicht, kann ein Konto anlegen.';
+
+  @override
+  String get usersRegistrationClosedHint => 'Nur Administratoren legen neue Konten an.';
+
+  @override
+  String get signInOtherServer => 'Anderer Server';
+
+  @override
+  String get loginWebHint => 'Melde dich an, um deine Bibliothek im Browser zu lesen.';
+
+  @override
+  String get addFiles => 'Dateien importieren';
+
+  @override
+  String get addFilesHint => 'Bücher, PDFs, Comics und Dokumente von diesem Gerät';
+
+  @override
+  String get addLink => 'Link einfügen';
+
+  @override
+  String get addLinkHint => 'Webseite als Artikel speichern';
+
+  @override
+  String get addLinkTitle => 'Webseite speichern';
+
+  @override
+  String get addLinkNeedsServer => 'Zum Speichern von Webseiten brauchst du einen Server – er lädt die Seite.';
+
+  @override
+  String get addLinkSaving => 'Seite wird gespeichert …';
+
+  @override
+  String get shareNoLink => 'Im Geteilten ist kein Link.';
 }

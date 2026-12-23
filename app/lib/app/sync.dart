@@ -118,6 +118,21 @@ class SyncStatus {
 
 final syncProvider = NotifierProvider<SyncEngine, SyncStatus>(SyncEngine.new);
 
+/// What the signed-in server says about itself (`/api/health`): release,
+/// whether registration is open. Null when signed out or unreachable.
+final serverInfoProvider = FutureProvider<Map<String, Object?>?>((ref) async {
+  final server = ref.watch(syncProvider.select((s) => s.account?.server));
+  if (server == null) return null;
+  final api = ReadrApi(server);
+  try {
+    return await api.health();
+  } on ApiException {
+    return null;
+  } finally {
+    api.close();
+  }
+});
+
 /// Offline-first sync loop (docs/SYNC.md §8): upload missing files, push
 /// pending field changes, pull everything newer than the cursor, download
 /// files that should be available offline.
@@ -216,12 +231,14 @@ class SyncEngine extends Notifier<SyncStatus> {
   }
 
   /// The server no longer accepts this device's token (expired, revoked or
-  /// account deleted): forget it locally. The library stays on the device.
+  /// account deleted): forget it locally. The library stays on the device,
+  /// except in the browser (see [_forgetLibrary]).
   void _expire(ApiException e) {
     _disarm();
     _api?.close();
     _api = null;
     _s.db.kvDelete(_accountKey);
+    if (kIsWeb) unawaited(_forgetLibrary());
     state = SyncStatus(
       phase: SyncPhase.signedOut,
       signOutReason: switch (e.code) {
@@ -247,6 +264,15 @@ class SyncEngine extends Notifier<SyncStatus> {
   Future<void> signOut() async {
     final api = _api;
     final id = state.account?.sessionId;
+    if (kIsWeb && api != null && !_running) {
+      // The browser keeps nothing after this, so its last edits go up first.
+      try {
+        await _uploadFiles(api);
+        await _exchange(api);
+      } on Object catch (e) {
+        debugPrint('Last sync before signing out failed: $e');
+      }
+    }
     if (api != null && id != null) {
       try {
         await api.revokeSession(id);
@@ -258,7 +284,19 @@ class SyncEngine extends Notifier<SyncStatus> {
     api?.close();
     _api = null;
     _s.db.kvDelete(_accountKey);
+    if (kIsWeb) await _forgetLibrary();
     state = const SyncStatus(phase: SyncPhase.signedOut);
+  }
+
+  /// In the browser the library is only a copy of the account on the server.
+  /// It goes when the account does: the next person to sign in on this
+  /// browser must neither see it nor have it synced into their account.
+  Future<void> _forgetLibrary() async {
+    _s.records.clear();
+    await _s.blobs.clear();
+    for (final key in [_cursorKey, _uploadedKey, _pinsKey, 'sync.last']) {
+      _s.db.kvDelete(key);
+    }
   }
 
   /// Records that were acknowledged by a previous server must reach a new

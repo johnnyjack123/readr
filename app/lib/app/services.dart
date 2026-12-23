@@ -69,6 +69,13 @@ class Blobs {
     _changes.add(null);
   }
 
+  /// Removes every local blob and its index entry.
+  Future<void> clear() async {
+    await store.clear();
+    db.raw.execute('DELETE FROM local_files');
+    _changes.add(null);
+  }
+
   int get indexedBytes =>
       (db.raw.select('SELECT COALESCE(SUM(size), 0) AS s FROM local_files').first['s'] as num).toInt();
 

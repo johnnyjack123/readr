@@ -168,6 +168,13 @@ class ReadrApi {
 
   Future<void> adminDeleteUser(String id) => _json(_http.delete(_uri('/admin/users/$id'), headers: _auth));
 
+  /// Whether anyone may create an account on this server.
+  Future<bool> adminRegistrationOpen() async =>
+      (await _json(_http.get(_uri('/admin/settings'), headers: _auth)))['registrationOpen'] == true;
+
+  Future<bool> adminSetRegistrationOpen(bool open) async =>
+      (await _patch('/admin/settings', {'registrationOpen': open}))['registrationOpen'] == true;
+
   Future<AuthResult> login(String username, String password, String deviceName) async {
     final r = await _post('/auth/login', {'username': username, 'password': password, 'deviceName': deviceName});
     return AuthResult(r['token']! as String, (r['user']! as Map).cast(), r['sessionId'] as String?);

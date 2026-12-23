@@ -32,6 +32,7 @@ class EpubMeta {
     this.language,
     this.description,
     this.subjects = const [],
+    this.isbn,
   });
 
   final String? title;
@@ -41,6 +42,21 @@ class EpubMeta {
   final String? language;
   final String? description;
   final List<String> subjects;
+
+  /// ISBN-13 or ISBN-10 from `dc:identifier`, digits only.
+  final String? isbn;
+}
+
+/// The first identifier that reads as an ISBN ("urn:isbn:978…",
+/// "978-3-…", or one marked `opf:scheme="ISBN"`), digits (and a final X).
+String? isbnFrom(Iterable<String> identifiers) {
+  for (final raw in identifiers) {
+    final digits = raw
+        .replaceFirst(RegExp(r'^\s*(urn:)?isbn:?', caseSensitive: false), '')
+        .replaceAll(RegExp(r'[\s-]'), '');
+    if (RegExp(r'^(97[89]\d{10}|\d{9}[\dXx])$').hasMatch(digits)) return digits.toUpperCase();
+  }
+  return null;
 }
 
 class _Item {
@@ -98,6 +114,7 @@ class EpubPackage {
         for (final e in _all(opf, 'subject'))
           if (e.innerText.trim().isNotEmpty) e.innerText.trim(),
       ],
+      isbn: isbnFrom(_all(opf, 'identifier').map((e) => e.innerText)),
     );
 
     final items = <String, _Item>{};

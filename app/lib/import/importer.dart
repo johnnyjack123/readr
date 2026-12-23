@@ -47,7 +47,7 @@ List<String> comicPages(ZipAccess zip) =>
 bool _isZip(Uint8List head) => head.length > 3 && head[0] == 0x50 && head[1] == 0x4B;
 
 /// Re-encodes a cover to at most 600 px width JPEG – runs in an isolate.
-Uint8List? _shrinkCover(Uint8List bytes) {
+Uint8List? shrinkCover(Uint8List bytes) {
   final image = img.decodeImage(bytes);
   if (image == null) return null;
   final resized = image.width > 600 ? img.copyResize(image, width: 600) : image;
@@ -194,7 +194,7 @@ class Importer {
         break;
     }
     if (cover != null) {
-      final small = await compute(_shrinkCover, cover);
+      final small = await compute(shrinkCover, cover);
       if (small != null) fields['coverHash'] = await s.blobs.putBytes(small);
     }
     return (library.addBook(fields), false);
@@ -225,7 +225,7 @@ class Importer {
     if (book.coverHash != null) return;
     final png = await renderPdfCover(doc);
     if (png == null) return;
-    final small = await compute(_shrinkCover, png);
+    final small = await compute(shrinkCover, png);
     if (small == null) return;
     library.update(book.id, {'coverHash': await s.blobs.putBytes(small)});
   }
@@ -242,6 +242,7 @@ class Importer {
       fields['language'] = m.language;
       fields['description'] = m.description;
       fields['subjects'] = m.subjects;
+      if (m.isbn != null) fields['isbn'] = m.isbn;
       final layout = await EpubLayout.build(pkg);
       s.db.cacheSet(hash, 'epub.layout', layout.toJson());
       _textStats(fields, layout.sections.fold(0, (a, b) => a + b.$4));

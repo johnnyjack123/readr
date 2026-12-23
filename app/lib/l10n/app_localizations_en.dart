@@ -1201,4 +1201,74 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get statsReadingNow => 'Reading now';
+
+  @override
+  String get settingsAbout => 'About';
+
+  @override
+  String get settingsVersion => 'Version';
+
+  @override
+  String get settingsVersionDev => 'Development build';
+
+  @override
+  String get settingsServerVersion => 'Server version';
+
+  @override
+  String get settingsOnlineCovers => 'Find missing covers online';
+
+  @override
+  String get settingsOnlineCoversHint =>
+      'Asks Open Library for books that come without a cover. Sends their title, author and ISBN.';
+
+  @override
+  String get bookFindCover => 'Find cover';
+
+  @override
+  String get bookFindCoverHint => 'On Open Library';
+
+  @override
+  String get bookCoverFound => 'Cover added';
+
+  @override
+  String get bookCoverNotFound => 'No cover found';
+
+  @override
+  String get usersRegistrationOpen => 'Open registration';
+
+  @override
+  String get usersRegistrationOpenHint => 'Anyone who can reach this server can create an account.';
+
+  @override
+  String get usersRegistrationClosedHint => 'Only administrators create new accounts.';
+
+  @override
+  String get signInOtherServer => 'Other server';
+
+  @override
+  String get loginWebHint => 'Sign in to read your library in the browser.';
+
+  @override
+  String get addFiles => 'Import files';
+
+  @override
+  String get addFilesHint => 'Books, PDFs, comics and documents from this device';
+
+  @override
+  String get addLink => 'Paste a link';
+
+  @override
+  String get addLinkHint => 'Save a web page as an article';
+
+  @override
+  String get addLinkTitle => 'Save web page';
+
+  @override
+  String get addLinkNeedsServer => 'Saving web pages needs a server: it fetches the page.';
+
+  @override
+  String get addLinkSaving => 'Saving the page…';
+
+  @override
+  String get shareNoLink => 'There\'s no link in what was shared.';
 }

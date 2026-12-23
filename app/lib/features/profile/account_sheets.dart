@@ -169,6 +169,33 @@ class AdminUsersSheet extends ConsumerStatefulWidget {
 
 class _AdminUsersSheetState extends ConsumerState<AdminUsersSheet> {
   late Future<List<ServerUser>> _users = _load();
+  bool? _registrationOpen;
+  bool _savingRegistration = false;
+
+  @override
+  void initState() {
+    super.initState();
+    ref
+        .read(syncProvider.notifier)
+        .withApi((api) => api.adminRegistrationOpen())
+        .then((v) {
+          if (mounted) setState(() => _registrationOpen = v);
+        })
+        .catchError((Object _) {});
+  }
+
+  Future<void> _setRegistration(bool open) async {
+    setState(() => _savingRegistration = true);
+    try {
+      final v = await ref.read(syncProvider.notifier).withApi((api) => api.adminSetRegistrationOpen(open));
+      if (mounted) setState(() => _registrationOpen = v);
+      ref.invalidate(serverInfoProvider);
+    } on ApiException catch (e) {
+      if (mounted) toast(context, accountErrorText(context.l10n, e));
+    } finally {
+      if (mounted) setState(() => _savingRegistration = false);
+    }
+  }
 
   Future<List<ServerUser>> _load() => ref.read(syncProvider.notifier).withApi((api) => api.adminUsers());
 
@@ -208,6 +235,20 @@ class _AdminUsersSheetState extends ConsumerState<AdminUsersSheet> {
             ],
           ),
           SizedBox(height: t.space.md),
+          if (_registrationOpen != null) ...[
+            SettingsGroup(
+              children: [
+                SwitchTile(
+                  icon: LucideIcons.userRoundPlus,
+                  title: l.usersRegistrationOpen,
+                  subtitle: _registrationOpen! ? l.usersRegistrationOpenHint : l.usersRegistrationClosedHint,
+                  value: _registrationOpen!,
+                  onChanged: _savingRegistration ? null : _setRegistration,
+                ),
+              ],
+            ),
+            SizedBox(height: t.space.md),
+          ],
           FutureBuilder<List<ServerUser>>(
             future: _users,
             builder: (context, snap) {

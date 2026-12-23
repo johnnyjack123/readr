@@ -36,6 +36,9 @@ abstract class FileStore {
 
   Future<void> delete(String hash);
 
+  /// Removes every stored blob.
+  Future<void> clear();
+
   Future<int> totalBytes();
 
   static String hashBytes(List<int> bytes) => sha256.convert(bytes).toString();

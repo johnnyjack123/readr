@@ -13,6 +13,7 @@ import '../../core/widgets/widgets.dart';
 import '../../data/models/models.dart';
 import '../../l10n/l10n.dart';
 import '../book/book_sheet.dart';
+import '../shell/add_sheet.dart';
 import '../shell/app_shell.dart';
 import 'feed_card.dart';
 import '../../core/util/haptics.dart';
@@ -151,7 +152,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         title: l.feedEmptyTitle,
         message: l.feedEmptyMessage,
         action: FilledButton.icon(
-          onPressed: () => runImport(context, ref),
+          onPressed: () => showAddSheet(context, ref),
           icon: const Icon(LucideIcons.plus),
           label: Text(l.feedEmptyAction),
         ),

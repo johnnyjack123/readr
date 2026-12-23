@@ -13,6 +13,7 @@ import 'app/sync.dart';
 import 'core/design/theme_spec.dart';
 import 'core/design/themes/registry.dart';
 import 'core/util/haptics.dart';
+import 'import/online_covers.dart';
 import 'l10n/l10n.dart';
 
 Future<void> main() async {
@@ -45,6 +46,14 @@ class ReadrApp extends ConsumerWidget {
     final router = ref.watch(routerProvider);
     // Keeps the sync engine alive for the whole app lifetime.
     ref.listen(syncProvider, (_, _) {});
+    // New books (imported here or synced from elsewhere) get a cover from
+    // Open Library when they bring none and the user asked for it.
+    ref.listen(booksProvider, (_, next) {
+      final books = next.value;
+      if (books != null && ref.read(settingsProvider).onlineCovers) {
+        unawaited(ref.read(coverFillerProvider).fillMissing(books));
+      }
+    });
     final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
     final spec = themeById(settings.autoDark && dark ? settings.darkThemeId : settings.themeId);
     final motion = spec.tokens.motion;

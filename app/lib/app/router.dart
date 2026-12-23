@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/design/tokens.dart';
 import '../data/models/models.dart';
+import '../features/auth/login_screen.dart';
 import '../features/feed/feed_screen.dart';
 import '../features/library/library_screen.dart';
 import '../features/profile/profile_screen.dart';
@@ -11,8 +13,10 @@ import '../features/search/search_screen.dart';
 import '../features/settings/gallery_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/shell/app_shell.dart';
+import '../features/shell/share_receiver.dart';
 import '../features/stats/stats_screen.dart';
 import '../reader/screens/reader_screen.dart';
+import 'sync.dart';
 import 'transitions.dart';
 
 /// Page driven by the active theme's motion tokens; entrances use the
@@ -21,11 +25,28 @@ Page<void> _page(BuildContext context, GoRouterState state, Widget child, PageMo
     ReadrPage<void>(key: state.pageKey, name: state.name, child: child, motion: motion, tokens: context.tokens);
 
 final routerProvider = Provider<GoRouter>((ref) {
+  // In the browser the library is the account's: nothing is stored for
+  // later and nothing works offline, so the web app starts at sign-in.
+  final signedIn = ValueNotifier(ref.read(syncProvider).signedIn);
+  ref.listen(syncProvider.select((s) => s.signedIn), (_, v) => signedIn.value = v);
+  ref.onDispose(signedIn.dispose);
+
   final router = GoRouter(
     initialLocation: '/',
+    refreshListenable: kIsWeb ? signedIn : null,
+    redirect: (context, state) {
+      if (!kIsWeb) return null;
+      final atLogin = state.matchedLocation == '/login';
+      if (!signedIn.value) return atLogin ? null : '/login';
+      return atLogin ? '/' : null;
+    },
     routes: [
+      GoRoute(
+        path: '/login',
+        pageBuilder: (context, state) => _page(context, state, const LoginScreen(), PageMotion.fade),
+      ),
       StatefulShellRoute.indexedStack(
-        builder: (context, state, shell) => AppShell(shell: shell),
+        builder: (context, state, shell) => ShareReceiver(child: AppShell(shell: shell)),
         branches: [
           StatefulShellBranch(
             routes: [GoRoute(path: '/', builder: (_, _) => const FeedScreen())],

@@ -9,6 +9,7 @@ import '../../core/widgets/widgets.dart';
 import '../../import/importer.dart';
 import '../../l10n/l10n.dart';
 import '../../core/util/haptics.dart';
+import 'add_sheet.dart';
 
 /// Whether floating chrome (the nav bar) is shown; the feed hides it while
 /// the user swipes so cards get the full stage.
@@ -102,7 +103,7 @@ class AppShell extends ConsumerWidget {
                 left: 0,
                 top: 0,
                 bottom: 0,
-                child: _SideNav(current: shell.currentIndex, onSelect: _go, onAdd: () => runImport(context, ref)),
+                child: _SideNav(current: shell.currentIndex, onSelect: _go, onAdd: () => showAddSheet(context, ref)),
               ),
             ],
           ),
@@ -133,7 +134,11 @@ class AppShell extends ConsumerWidget {
                   // Very narrow phones shrink the bar rather than clip it.
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: _BottomNav(current: shell.currentIndex, onSelect: _go, onAdd: () => runImport(context, ref)),
+                    child: _BottomNav(
+                      current: shell.currentIndex,
+                      onSelect: _go,
+                      onAdd: () => showAddSheet(context, ref),
+                    ),
                   ),
                 ),
               ),

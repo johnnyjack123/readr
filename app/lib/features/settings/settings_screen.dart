@@ -5,9 +5,12 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app/providers.dart';
 import '../../app/settings.dart';
+import '../../app/sync.dart';
+import '../../app/version.dart';
 import '../../core/design/themes/registry.dart';
 import '../../core/design/tokens.dart';
 import '../../core/widgets/widgets.dart';
+import '../../import/online_covers.dart';
 import '../../l10n/l10n.dart';
 import 'theme_preview.dart';
 
@@ -22,6 +25,8 @@ class SettingsScreen extends ConsumerWidget {
     void set(AppSettings Function(AppSettings) f) => ref.read(settingsProvider.notifier).update(f);
     final darkThemes = readrThemes.where((x) => x.tokens.brightness == Brightness.dark).toList();
     final l = context.l10n;
+    final signedIn = ref.watch(syncProvider.select((x) => x.signedIn));
+    final server = ref.watch(serverInfoProvider);
 
     return Scaffold(
       backgroundColor: c.canvasBottom,
@@ -173,6 +178,17 @@ class SettingsScreen extends ConsumerWidget {
                                 ),
                               ),
                               SwitchTile(
+                                icon: LucideIcons.imageDown,
+                                title: l.settingsOnlineCovers,
+                                subtitle: l.settingsOnlineCoversHint,
+                                value: s.onlineCovers,
+                                onChanged: (v) {
+                                  set((x) => x.copyWith(onlineCovers: v));
+                                  final books = ref.read(booksProvider).value;
+                                  if (v && books != null) ref.read(coverFillerProvider).fillMissing(books);
+                                },
+                              ),
+                              SwitchTile(
                                 icon: LucideIcons.vibrate,
                                 title: l.settingsHaptics,
                                 value: s.haptics,
@@ -185,11 +201,37 @@ class SettingsScreen extends ConsumerWidget {
                                 trailing: Icon(LucideIcons.chevronRight, color: c.onSurfaceMuted),
                                 onTap: () => context.push('/settings/gallery'),
                               ),
+                            ],
+                          ),
+                          SizedBox(height: t.space.xl),
+                          SettingsGroup(
+                            title: l.settingsAbout,
+                            children: [
+                              SettingsTile(
+                                icon: LucideIcons.info,
+                                title: l.settingsVersion,
+                                subtitle: appVersion.isEmpty ? l.settingsVersionDev : appVersion,
+                              ),
+                              if (signedIn)
+                                SettingsTile(
+                                  icon: LucideIcons.server,
+                                  title: l.settingsServerVersion,
+                                  subtitle: switch (server) {
+                                    AsyncData(value: final info?) =>
+                                      (info['release'] as String?) ?? l.settingsVersionDev,
+                                    AsyncLoading() => '…',
+                                    _ => l.errorServerUnreachable,
+                                  },
+                                ),
                               SettingsTile(
                                 icon: LucideIcons.scrollText,
                                 title: l.settingsLicenses,
                                 trailing: Icon(LucideIcons.chevronRight, color: c.onSurfaceMuted),
-                                onTap: () => showLicensePage(context: context, applicationName: 'readr'),
+                                onTap: () => showLicensePage(
+                                  context: context,
+                                  applicationName: 'readr',
+                                  applicationVersion: appVersion.isEmpty ? null : appVersion,
+                                ),
                               ),
                             ],
                           ),
