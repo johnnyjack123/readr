@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-23 · web app behind sign-in, first admin in the log, registration switch, add by link, Android share target, Open Library covers, version in Settings, c't page 10 reflow_
+_Last updated: 2026-12-23 · italics in PDF reflow, heise image components in articles; before that: web sign-in, first admin, add by link, share target_
 
 ## Where we are
 
@@ -16,7 +16,7 @@ _Last updated: 2026-12-23 · web app behind sign-in, first admin in the log, reg
 - Annotations sync and show in both PDF views.
   - PDF: the pen in the bar turns annotating on and off; the toolbar can be dragged anywhere.
   - Reflow (PDF, EPUB, articles): select by mouse drag or long press, in paged and scroll mode; a bar offers copy, colours and a note. The pen gives a marker (every drag highlights) and an eraser. Pen strokes and text boxes stay in the original PDF view.
-- PDF reflow shows pictures and charts (cut out of the rendered page) in reading order, and joins paragraphs that a box or column break cut apart. Tinted boxes (info boxes, the c't letters box) come out as a tinted panel with all their text, after the paragraph they interrupt. In paged mode the pages of a PDF run on, so a page's last lines no longer get a screen to themselves.
+- PDF reflow keeps italics (font flags and names from PDFium via `pdf_char_styles_ffi.dart`; not on the web) and shows pictures and charts (cut out of the rendered page) in reading order, and joins paragraphs that a box or column break cut apart. Tinted boxes (info boxes, the c't letters box) come out as a tinted panel with all their text, after the paragraph they interrupt. In paged mode the pages of a PDF run on, so a page's last lines no longer get a screen to themselves.
 - Scroll mode has a book-wide scrollbar on the right (drag or tap to jump, percentage while dragging). The book's start and, in paged mode, every chapter start sit below the floating bar.
 - The library shows each title's format and file size.
 - **Accounts:** the web app opens with a sign-in page (`LoginScreen`, router redirect) and wipes its local copy on sign-out. Admins open and close registration in *Manage users*. The sign-in form only offers "Create account" where the server says registration is open.
@@ -45,7 +45,7 @@ _Last updated: 2026-12-23 · web app behind sign-in, first admin in the log, reg
    - the same window size and an empty `READR_DATA_DIR`;
    - then a library with ~50 covers.
    The baseline is in "Verification state".
-5. Load `extension/` in real Chrome and save an article to a running server.
+5. Load `extension/` in real Chrome and save an article to a running server. The user has a c't subscription: clip a heise+ article while signed in to heise and check that the whole text and its pictures arrive (not "Das war die Leseprobe").
 6. Deploy the image on the Raspberry Pi and check OCR and Calibre on arm64.
 
 ## In flight / half-finished
@@ -105,12 +105,15 @@ Nothing.
 - **Releases no longer wait for macOS.** The macOS job got no runner for hours and blocked v1.0.23–27; `release-macos` attaches the dmg when it is done. Pushes to `main` no longer cancel a running build.
 - **Reflow sizes lines by cap and ascender height** (lower median of `_capHeight` glyphs), so a 12.5 pt heading over 9.5 pt text measures ~1.3 instead of 1.2; short blocks count as headings from 1.18. Rules partly under a text line's mask count their hidden part (`hidden()` in `findFigureRegions`), so the c't contact rows stay text. A heading above a run of labels is their title, not a label.
 - **Android ships arm64-v8a only.** 32-bit ARM and x86_64 rows can be re-added to the matrix in `build.yml`.
+- **Italics in reflow come from PDFium through pdfrx's worker.** pdfrx has no font API; `loadCharStyles` reads the document handle from pdfrx's private document class (a public field, via `dynamic`) and runs `FPDFText_GetFontInfo` in `PdfrxEntryFunctions.instance.compute`, so PDFium is still used from one thread. If a pdfrx update renames that field, italics silently disappear (the function returns null); `test/pdf_lines_test.dart` only covers the pure parts.
+- **Paywalled articles:** the clipper sends the live DOM, so a page the user can read (heise+ with their subscription) is saved whole. heise renders paid text on its server for a signed-in session, so a server fetch with the user's cookies would work too; not built (would store third-party session cookies on the server, see "Open questions").
 - Earlier decisions (annotation inks, highlight geometry per view, formatter width 120) still stand. See git history and `docs/DESIGN.md`.
 
 ## Open questions for the user
 
 - Licence for the public repo (none yet means "all rights reserved").
 - Android upload key: not wanted for now (no Play Store). APKs use a cached debug key.
+- Paywalled links shared from the phone or pasted in the app are fetched by the server without the user's logins, so they come out as teasers. Offered: the extension hands the cookies of chosen sites (e.g. heise.de) to the server, which sends them when it fetches those sites. Waiting for the user's decision.
 
 ## Known issues / debt
 
@@ -127,7 +130,9 @@ Nothing.
 
 ## Verification state
 
-- **Local, last run:** `flutter analyze` no issues; `flutter test` with `READR_PDFIUM=1`: 38 passed, 1 skipped (`READR_TEST_PDF` unset). Server: `npm run lint` clean, `npm test` 96 passed, 2 skipped (root/Windows only). Extension: `node --check` on the options script.
+- **Local, last run:** `flutter analyze` no issues; `flutter test` with `READR_PDFIUM=1`: 43 passed, 1 skipped (`READR_TEST_PDF` unset). Server: `npm run lint` clean, `npm test` 97 passed, 2 skipped (root/Windows only). Extension: `node --check` on the options script.
+- **Italics, the user's c't 26/15** (local dump, not committed): page 10 has the "Quarz" answer, the PIN answer, "Antworten sind kursiv gesetzt." and the four article references as italic runs, whole across line breaks and the hyphenated "gleichmäßige". Reflow text of all 180 pages is identical to the code before (italic markers removed). No page is more than 23 % italic. Reading the fonts costs 0–5 ms a page (36 ms for the first), 1.5 s for the whole issue.
+- **heise article page** (public teaser of a heise+ article, fetched with curl): extraction gives title, author, date, the lead picture and the teaser text; the `<a-img>` pictures no longer turn into the grey placeholder SVG (new `test/extract.test.ts`).
 - **The user's c't 26/15, page 10** (local dump, not committed): headings whole ("Hardware gut, Software schwach", "Zeitkristall vs. Schwingungsquarz", "DSGVO einhegen"), the letters box with its title and all six contacts as list items and no picture, the letter joined across the box. Pages 2, 3, 11–13, 16, 17, 20, 21, 24, 30, 40–42, 58, 77 compared with the previous code: no regressions.
 - **Not run:** the web sign-in page, the admin switch in the app, the Android share target and the cover lookup against the real Open Library (only unit tests with a mock client). They need the CI build.
 - **CI:** run 22 (`57edb83`, v1.0.22) all jobs green, including the new Docker start test on amd64 and arm64 (root-owned data folder → server healthy, `readr.db` owned by 1000:1000, `readr-admin user list` works). Later runs were superseded by newer pushes; see "Log" for the last one.
@@ -149,6 +154,10 @@ Nothing.
 ---
 
 ## Log
+
+### 2026-12-23 (evening)
+- Reflow: italics from the PDF fonts (`loadCharStyles`, styled lines through `joinLine`/`stitchParagraphs`).
+- Articles: image components (`<a-img src>`, `<amp-img src>`) hand their URL to the placeholder `<img>` inside; heise pictures were grey boxes.
 
 ### 2026-12-23 (afternoon)
 - Server: first admin created at start (password in the log), registration switch at runtime (`/api/admin/settings`, `readr-admin registration`), `release` in health.
