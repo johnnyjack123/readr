@@ -5,10 +5,13 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import yauzl from 'yauzl';
 import { zipImagesInNaturalOrder } from '../src/convert/convertService.js';
+import { allowRoot } from '../src/util/fsGuard.js';
 import { bearer, createTestServer, register, upload } from './helpers.js';
 
 test('CBR pages are re-zipped in natural order with padded names', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'readr-cbz-'));
+  // The folder stands in for the server's own, where conversions write.
+  allowRoot(dir);
   try {
     const src = join(dir, 'extracted');
     await mkdir(join(src, 'sub'), { recursive: true });

@@ -1,11 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { createReadStream, createWriteStream, existsSync } from 'node:fs';
-import { mkdir, open, readdir, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import { createReadStream, existsSync } from 'node:fs';
+import { open, readdir, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { Db } from '../db/database.js';
 import { ApiError } from '../http/errors.js';
+import { allowRoot, createWriteStream, mkdir, rename, rm, unlink, writeFile } from '../util/fsGuard.js';
 
 /** A lower-case sha256 hex digest. */
 export const SHA256_PATTERN = '^[0-9a-f]{64}$';
@@ -57,6 +58,8 @@ export class FileStore {
     private readonly dataDir: string,
   ) {
     this.tmpDir = join(dataDir, 'tmp');
+    // Everything the store writes or deletes lies below the data directory.
+    allowRoot(dataDir);
   }
 
   /**

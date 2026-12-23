@@ -1,4 +1,5 @@
-import { readFile, rm } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
+import { rm } from '../util/fsGuard.js';
 import { join } from 'node:path';
 import { runTool } from './process.js';
 

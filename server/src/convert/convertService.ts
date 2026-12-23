@@ -1,5 +1,6 @@
-import { copyFile, link, mkdir, readdir, rm, stat } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import { extname, join, relative, sep } from 'node:path';
+import { copyFile, link, mkdir, rm } from '../util/fsGuard.js';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Db } from '../db/database.js';
 import type { FileStore } from '../files/fileStore.js';

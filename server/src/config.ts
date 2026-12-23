@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { accessSync, constants, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { accessSync, constants, readFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { createRoot, writeFileSync } from './util/fsGuard.js';
 
 /** Version reported by `/api/health`; bump together with the protocol in docs/SYNC.md. */
 export const SERVER_VERSION = '1.1.0';
@@ -55,7 +56,8 @@ export interface Config {
  */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const dataDir = resolveDataDir(env);
-  mkdirSync(dataDir, { recursive: true });
+  // The data directory is the server's own: everything it writes goes below it.
+  createRoot(dataDir);
   assertWritable(dataDir);
 
   return {

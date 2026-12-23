@@ -75,6 +75,11 @@ Saving an article with only a URL makes the server fetch that URL; every article
 
 ## Files
 
+- **File guard** (`src/util/fsGuard.ts`): every write, rename, link, copy and delete goes
+  through it and is refused (`FsGuardError`) unless the target lies inside `DATA_DIR`
+  (symbolic links resolved, so a link inside that leads outside counts as outside). The
+  data directory itself is never deleted. Reading is not restricted.
+  `test/fsGuard.test.ts` fails if a module imports a changing `node:fs` function directly.
 - `PUT` answers 201 (new) or 200 (already stored); body `{ hash, size, mime, name }`.
 - MIME type: `X-Content-Type`, else `Content-Type` unless it is
   `application/octet-stream`. Uploads without a MIME type are sniffed for `%PDF-` so OCR

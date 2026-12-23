@@ -1,4 +1,4 @@
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, rm } from '../util/fsGuard.js';
 import type { FastifyBaseLogger } from 'fastify';
 import { type Db, transaction } from '../db/database.js';
 import type { FileStore } from '../files/fileStore.js';
