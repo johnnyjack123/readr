@@ -241,7 +241,10 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     if (cached != null) return cached;
     final startY = await _runOnAt(i);
     final s = await _section(i);
-    final pages = Paginator(_style!, _contentSize, _imageSizes).paginate(s, startY: startY);
+    // A chapter, or the start of a PDF, begins below the floating bar, so
+    // the bar shown on opening does not cover its title.
+    final drop = i == 0 || !widget.source.continuous ? math.max(0.0, _startPad - _padding.top) : 0.0;
+    final pages = Paginator(_style!, _contentSize, _imageSizes).paginate(s, startY: startY, drop: drop);
     _pages[i] = pages;
     _startY[i] = startY;
     _ends[i] = pages.last.bottom;

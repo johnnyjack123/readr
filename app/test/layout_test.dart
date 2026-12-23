@@ -63,6 +63,32 @@ void main() {
     expect(pages[1].items.first.top, 0);
   });
 
+  test('a chapter starts lower, but only on its first page', () {
+    final paginator = Paginator(style, const Size(400, 700), const {});
+    final section = DocSection(
+      index: 0,
+      blocks: [
+        DocBlock(kind: BlockKind.heading, text: 'Low Tide', level: 1),
+        DocBlock(kind: BlockKind.paragraph, text: 'The library woke with the water. ' * 120),
+      ],
+    );
+    final plain = paginator.paginate(section);
+    final dropped = paginator.paginate(section, drop: 48);
+    // The title sits the drop lower, with the same gap to its text as before.
+    expect(dropped.first.items.first.top, plain.first.items.first.top + 48);
+    expect(
+      dropped.first.items[1].top - dropped.first.items.first.top,
+      moreOrLessEquals(plain.first.items[1].top - plain.first.items.first.top),
+    );
+    expect(dropped[1].items.first.top, 0);
+    // Running on below the section before, there is nothing to drop.
+    expect(paginator.paginate(section, startY: 300, drop: 48).first.items.first.top, greaterThan(300));
+    expect(
+      paginator.paginate(section, startY: 300, drop: 48).first.items.first.top,
+      paginator.paginate(section, startY: 300).first.items.first.top,
+    );
+  });
+
   test('a title stays with its deck and the text after them', () {
     final paginator = Paginator(style, const Size(400, 700), const {});
     final lead = DocBlock(kind: BlockKind.paragraph, text: 'Text davor. ' * 10);

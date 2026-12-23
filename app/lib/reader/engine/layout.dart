@@ -139,13 +139,18 @@ class Paginator {
     return height;
   }
 
-  List<PageSlice> paginate(DocSection section, {double startY = 0}) {
+  /// Lays [section] out on pages. [startY] is where it runs on below the
+  /// section before; a section that starts a fresh page begins [drop] lower
+  /// instead, which leaves its first page as empty above as it would be.
+  List<PageSlice> paginate(DocSection section, {double startY = 0, double drop = 0}) {
     final pages = <PageSlice>[];
     final pageH = contentSize.height;
     var items = <PageItem>[];
-    var y = startY;
+    // A dropped start is still an empty page, only one that begins lower.
+    var floor = startY > 0 ? 0.0 : math.min(drop, pageH * 0.25);
+    var y = startY > 0 ? startY : floor;
     // Something is above on this page, from this section or the one before.
-    bool occupied() => items.isNotEmpty || y > 0;
+    bool occupied() => items.isNotEmpty || y > floor;
     DocBlock? prev;
     var pageStart = 0;
 
@@ -153,6 +158,7 @@ class Paginator {
       pages.add(PageSlice(section.index, items, pageStart, endOffset));
       items = <PageItem>[];
       y = 0;
+      floor = 0;
       pageStart = endOffset;
     }
 
@@ -219,11 +225,11 @@ class Paginator {
                     block: bi,
                     start: start,
                     end: b.text.length,
-                    top: spacing,
-                    height: math.min(height, pageH - spacing),
+                    top: y + spacing,
+                    height: math.min(height, pageH - y - spacing),
                   ),
                 );
-                y = math.min(spacing + height, pageH);
+                y = math.min(y + spacing + height, pageH);
                 if (height >= pageH) newPage(b.offset + b.text.length);
                 break;
               }
