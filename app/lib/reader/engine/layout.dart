@@ -84,7 +84,7 @@ class Paginator {
 
   Size imageDisplaySize(DocBlock b, {double maxHeightFraction = 0.92}) {
     final intrinsic = imageSizes[b.src] ?? const Size(4, 3);
-    final maxW = contentSize.width;
+    final maxW = style.textWidth(b, contentSize.width);
     final maxH = contentSize.height * maxHeightFraction;
     // Small images (icons, ornaments) are not blown up beyond 2x.
     var w = math.min(maxW, intrinsic.width * 2);
@@ -116,7 +116,7 @@ class Paginator {
   }
 
   double _textHeight(DocBlock b) {
-    final tp = _painter(b, 0, contentSize.width - style.indentFor(b));
+    final tp = _painter(b, 0, style.textWidth(b, contentSize.width));
     // A disposed painter has no layout left to ask.
     final h = tp.height;
     tp.dispose();
@@ -132,7 +132,7 @@ class Paginator {
     for (var i = bi + 1; i < section.blocks.length && i <= bi + 2; i++) {
       final b = section.blocks[i];
       if (b.kind != BlockKind.heading) break;
-      final tp = _painter(b, 0, contentSize.width - style.indentFor(b));
+      final tp = _painter(b, 0, style.textWidth(b, contentSize.width));
       height += style.spacingBefore(b, section.blocks[i - 1]) + tp.height;
       tp.dispose();
     }
@@ -159,12 +159,14 @@ class Paginator {
     final bodyLine = style.fontSize * style.lineHeight;
     for (var bi = 0; bi < section.blocks.length; bi++) {
       final b = section.blocks[bi];
+      // At the top of a page a box still needs its padding above the text.
+      final topPad = b.boxed ? style.boxPad : 0.0;
       switch (b.kind) {
         case BlockKind.image || BlockKind.divider || BlockKind.pageMarker:
           var size = b.kind == BlockKind.image
               ? imageDisplaySize(b)
               : Size(contentSize.width, b.kind == BlockKind.divider ? style.fontSize * 2 : pageMarkerHeight);
-          var spacing = occupied() ? style.spacingBefore(b, prev ?? b) : 0.0;
+          var spacing = occupied() ? style.spacingBefore(b, prev ?? b) : topPad;
           final room = pageH - y - spacing;
           if (size.height > room && occupied()) {
             // Moving the picture on would leave the rest of this page empty;
@@ -173,7 +175,7 @@ class Paginator {
               size = Size(size.width * room / size.height, room);
             } else {
               newPage(b.offset);
-              spacing = 0;
+              spacing = topPad;
             }
           }
           items.add(
@@ -188,12 +190,11 @@ class Paginator {
           );
           y += spacing + size.height;
         default:
-          final width = contentSize.width - style.indentFor(b);
+          final width = style.textWidth(b, contentSize.width);
           var start = 0;
           while (start < b.text.length) {
             final tp = _painter(b, start, width);
-            var spacing = occupied() ? style.spacingBefore(b, start == 0 ? (prev ?? b) : b) : 0.0;
-            if (start > 0) spacing = 0;
+            final spacing = !occupied() ? topPad : (start > 0 ? 0.0 : style.spacingBefore(b, prev ?? b));
             final avail = pageH - y - spacing;
             // Headings need room for at least two lines of the text they
             // lead into, below any headings right after them (a title and
@@ -214,9 +215,15 @@ class Paginator {
                 // Not even a fresh page has the room: place it anyway, and
                 // end the page if the heading alone fills it.
                 items.add(
-                  PageItem(block: bi, start: start, end: b.text.length, top: 0, height: math.min(height, pageH)),
+                  PageItem(
+                    block: bi,
+                    start: start,
+                    end: b.text.length,
+                    top: spacing,
+                    height: math.min(height, pageH - spacing),
+                  ),
                 );
-                y = math.min(height, pageH);
+                y = math.min(spacing + height, pageH);
                 if (height >= pageH) newPage(b.offset + b.text.length);
                 break;
               }

@@ -76,7 +76,10 @@ void main() {
       final doc = await PdfDocument.openFile('test/fixtures/magazine.pdf');
       final source = await PdfReflowSource.open(doc);
       for (final page in doc.pages) {
-        final lines = await source.withFigures(page, await source.pageLines(page.pageNumber));
+        final placed = await source.withFigures(page, await source.pageLines(page.pageNumber));
+        final lines = [
+          for (final l in placed) ...(l.boxed ?? [l]),
+        ];
         for (final f in lines.where((l) => l.figure != null)) {
           final crop = Rect.fromLTRB(f.l, f.t, f.r, f.b);
           for (final t in lines.where((l) => l.figure == null)) {
@@ -94,6 +97,44 @@ void main() {
       expect(text, contains('Mehr zur Fritzbox im Heft'));
       expect(text, contains('Ausgewählte Zuschriften'));
       expect(text, contains('der oft gespart wird'));
+      await doc.dispose();
+    },
+    skip: Platform.environment['READR_PDFIUM'] == null ? 'READR_PDFIUM not set' : false,
+  );
+
+  test(
+    'a tinted box is set apart and the letter it interrupts reads on',
+    () async {
+      await pdfrxInitialize(tmpPath: Directory.systemTemp.createTempSync('pdfrx').path);
+      final doc = await PdfDocument.openFile('test/fixtures/magazine.pdf');
+      final source = await PdfReflowSource.open(doc);
+      final blocks = (await source.section(2)).blocks;
+      int at(String start) => blocks.indexWhere((b) => b.text.startsWith(start));
+
+      // A title over two lines, the first ending in "vs.", is one heading.
+      expect(blocks[at('Zeitkristall vs.')].text, 'Zeitkristall vs. Schwingungsquarz');
+      expect(blocks[at('Zeitkristall vs.')].kind, BlockKind.heading);
+      // The letter goes on after the box, though the next column starts
+      // with a capital.
+      final letter = blocks[at('Wie muss ich')];
+      expect(letter.text, contains('(beziehungsweise die Kombination einer Quarzkristallscheibe'));
+      expect(letter.boxed, isFalse);
+      // The whole box follows, as text: its rules are no picture.
+      final box = [
+        for (var i = 0; i < blocks.length; i++)
+          if (blocks[i].boxed) i,
+      ];
+      expect(box.first, at('Wie muss ich') + 1);
+      expect(box.last - box.first + 1, box.length, reason: 'the box stays in one piece');
+      expect(blocks[box.first].text, 'Wir freuen uns über Post');
+      for (final label in ['redaktion@ct.de', 'c’t Forum', 'ct_magazin', '@ct_Magazin', 'c’t magazin']) {
+        expect(blocks[at(label)].kind, BlockKind.listItem, reason: label);
+        expect(blocks[at(label)].boxed, isTrue, reason: label);
+      }
+      expect(blocks.where((b) => b.kind == BlockKind.image), isEmpty);
+      expect(blocks[box.last + 1].text, 'Psychatroniker');
+      // Page numbers in a deck stay whole.
+      expect(blocks.map((b) => b.text).join('\n'), contains('c’t 14/2026, S. 112'));
       await doc.dispose();
     },
     skip: Platform.environment['READR_PDFIUM'] == null ? 'READR_PDFIUM not set' : false,

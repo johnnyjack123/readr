@@ -1,7 +1,9 @@
 // Generates a magazine-like test PDF. Page 1: two columns, quotes, a tinted
 // info box, a chart across both columns with labels, a photo in one column
 // and a column rule. Page 2: an article ending beside a pale contact box with
-// icons. Usage: node make_magazine.mjs magazine.pdf
+// icons. Page 3: three columns of letters; a two-line title at the foot of a
+// column, and a contact box with close rules that interrupts a letter.
+// Usage: node make_magazine.mjs magazine.pdf
 import { writeFileSync } from 'node:fs';
 
 const W = 595, H = 842, M = 50, GUT = 18;
@@ -171,6 +173,89 @@ flow(
   X2, 470, 790,
 );
 const page2 = ops;
+ops = '';
+
+// Page 3: three columns, rows of the contact box 25 pt apart and rules
+// shorter than a quarter of the page, as in a c't letters page.
+const M3 = 40, GUT3 = 12, COL3 = (W - 2 * M3 - 2 * GUT3) / 3;
+const C1 = M3, C2 = M3 + COL3 + GUT3, C3 = M3 + 2 * (COL3 + GUT3);
+// Courier 8 pt: 34 characters fill a column.
+const lines3 = (x, top, rows, lead = 10) => rows.forEach((row, i) => text('F1', 8, x, top + i * lead, row));
+lines3(C1, 65, [
+  'Ich habe ein Gateway, drei Boxen',
+  'und vier Thermostate im Haus ver-',
+  'teilt. Warum kann ich keinen Off-',
+  'set für den Temperatursensor ein-',
+  'stellen, so wie bei den Steckdo-',
+  'sen? Es macht einen erheblichen',
+  'Unterschied, ob die an einer Au-',
+  'ßenwand oder einer Innenwand mon-',
+  'tiert sind. Außerdem weichen alle',
+  'meine Thermostate um ein Grad ab.',
+]);
+text('F1', 8, C1 + COL3 - 4.8 * 4 - 14, 173, 'Typ0');
+rect([0, 0, 0], C1 + COL3 - 11, 173, 10, 7);
+text('F2', 12.5, C1, 197, 'Zeitkristall vs.');
+text('F2', 12.5, C1, 213, 'Schwingungsquarz');
+text('F3', 6.5, C1, 232, 'Zeitkristalle: Materie, die nie zur Ruhe kommt,');
+text('F3', 6.5, C1, 240, 'c’t 14/2026, S. 112');
+lines3(C1, 257, [
+  'Wie muss ich mir den grundlegen-',
+  'den Unterschied zwischen einem',
+  'Zeitkristall und einem Quarzos-',
+  'zillator vorstellen, der ja ein',
+  'Kristall ist (beziehungsweise die',
+]);
+
+const B3 = 65;
+rect([0.91, 0.92, 0.94], C2, B3, COL3, 236);
+ops += '0.1 0.3 0.55 rg\n';
+ops += `BT /F2 11 Tf ${C2 + 6} ${H - B3 - 8 - 9.6} Td (${enc('Wir freuen uns über Post')}) Tj ET\n0 0 0 rg\n`;
+['redaktion@ct.de', 'c’t Forum', 'c’t Magazin', 'ct_magazin', '@ct_Magazin', 'c’t magazin'].forEach((label, i) => {
+  const top = B3 + 32 + i * 25;
+  rect([0, 0, 0], C2 + 8, top, 11, 9);
+  text('F2', 9, C2 + 38, top, label);
+  ops += `0.6 w ${C2 + 8} ${H - top - 16} m ${C2 + COL3 - 12} ${H - top - 16} l S\n`;
+});
+text('F3', 8, C2 + 6, B3 + 186, 'Ausgewählte Zuschriften drucken');
+text('F3', 8, C2 + 6, B3 + 196, 'wir ab. Bei Bedarf kürzen wir sinn-');
+text('F3', 8, C2 + 6, B3 + 206, 'wahrend.');
+text('F3', 8, C2 + 6, B3 + 216, 'Antworten sind kursiv gesetzt.');
+lines3(C2, 315, [
+  'Kombination einer Quarzkristall-',
+  'scheibe mit einem Piezokristall),',
+  'der durch Anregen mit einer Span-',
+  'nung mechanisch schwingt? Nach',
+  'meinem Verständnis sind das auch',
+  'über die Zeit wechselnde Zustän-',
+  'de. Was macht also einen Zeitkri-',
+  'stall anders?',
+]);
+text('F1', 8, C2 + COL3 - 4.8 * 14 - 14, 399, 'Psychatroniker');
+rect([0, 0, 0], C2 + COL3 - 11, 399, 10, 7);
+lines3(C2, 421, [
+  'Ein Quarzoszillator schwingt, weil',
+  'Quarz ein piezoelektrisches Mate-',
+  'rial ist: Legt man eine Spannung',
+  'an den Kristall, verformt er sich.',
+  'Ein Zeitkristall hingegen schwingt',
+  'von allein, in einem Takt, den es',
+  'im Antrieb nicht gibt.',
+]);
+text('F2', 12.5, C3, 65, 'DSGVO einhegen');
+lines3(C3, 89, [
+  'Aus den letzten Standpunkten zum',
+  'Datenschutzrecht spricht eine ge-',
+  'wisse Glorifizierung der DSGVO,',
+  'die diese aus rechtswissenschaft-',
+  'licher Sicht nicht verdient. Schon',
+  'angesichts der handwerklichen',
+  'Qualitätsmängel handelt es sich',
+  'dabei um ein schlecht gemachtes',
+  'Gesetz, das an diversen Stellen',
+  'Nachbesserungen verdient.',
+]);
+const page3 = ops;
 
 // 48x32 RGB gradient image.
 const IW = 48, IH = 32;
@@ -181,10 +266,10 @@ for (let y = 0; y < IH; y++) for (let x = 0; x < IW; x++) {
 }
 
 const resources = '/Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 7 0 R >> /XObject << /Im1 8 0 R >> >>';
-const streams = { 4: Buffer.from(page1, 'latin1'), 10: Buffer.from(page2, 'latin1') };
+const streams = { 4: Buffer.from(page1, 'latin1'), 10: Buffer.from(page2, 'latin1'), 12: Buffer.from(page3, 'latin1') };
 const objs = [
   '<< /Type /Catalog /Pages 2 0 R >>',
-  '<< /Type /Pages /Kids [3 0 R 9 0 R] /Count 2 >>',
+  '<< /Type /Pages /Kids [3 0 R 9 0 R 11 0 R] /Count 3 >>',
   `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] ${resources} /Contents 4 0 R >>`,
   null,
   '<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>',
@@ -192,6 +277,8 @@ const objs = [
   '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
   null,
   `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] ${resources} /Contents 10 0 R >>`,
+  null,
+  `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] ${resources} /Contents 12 0 R >>`,
   null,
 ];
 const parts = [Buffer.from('%PDF-1.4\n', 'latin1')];

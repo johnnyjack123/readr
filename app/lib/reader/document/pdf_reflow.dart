@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'dart:ui' show Rect, Size;
+import 'dart:ui' show Offset, Rect, Size;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
@@ -31,6 +31,9 @@ class ReflowLine {
   /// Resource key when this "line" is a figure (picture, chart) instead of text.
   String? figure;
 
+  /// The lines on a tinted box when this "line" stands for the whole box.
+  List<ReflowLine>? boxed;
+
   String get text => _sb.toString().trim();
   bool get isEmpty => _sb.isEmpty;
 
@@ -56,7 +59,10 @@ class ReflowLine {
           _noSpaceBefore.contains(ch) ||
           _noSpaceAfter.contains(_lastChar) ||
           // A decimal or thousands separator: "2,5", "1.000".
-          ((_lastChar == ',' || _lastChar == '.') && _isDigit(_beforeLast) && _isDigit(ch));
+          ((_lastChar == ',' || _lastChar == '.') && _isDigit(_beforeLast) && _isDigit(ch)) ||
+          // Digits keep their advance whatever their shape; a narrow "1"
+          // leaves a gap that is no space ("14", "112").
+          (_isDigit(_lastChar) && _isDigit(ch) && x0 - _lastRight < 0.45 * math.max(_maxH, h));
       if ((_pendingSpace || (wordGap && !glued)) && _lastChar != ' ') {
         _sb.write(' ');
         _beforeLast = _lastChar;
@@ -96,6 +102,16 @@ class ReflowLine {
     line.figure = key;
     return line;
   }
+
+  /// A tinted box placed in the reading order like a (tall) line; its own
+  /// [lines] are read apart from the column around it.
+  factory ReflowLine.box(Rect r, List<ReflowLine> lines) {
+    final line = ReflowLine.fromBox('', r.left, r.top, r.right, r.bottom);
+    line.boxed = lines;
+    return line;
+  }
+
+  bool get isText => figure == null && boxed == null;
 }
 
 const _noSpaceBefore = '.,;:!?)]}%’”“';
@@ -245,7 +261,7 @@ List<List<ReflowLine>> xyCut(List<ReflowLine> lines, double pageWidth, double bo
 /// is measured between neighbouring lines instead of derived from the font
 /// size – otherwise every interline gap would look like a region break.
 double paragraphGap(List<ReflowLine> lines, double bodySize) {
-  final ys = [...lines.where((l) => l.figure == null)]..sort((a, b) => a.t.compareTo(b.t));
+  final ys = [...lines.where((l) => l.isText)]..sort((a, b) => a.t.compareTo(b.t));
   final gaps = <double>[];
   for (var i = 0; i < ys.length; i++) {
     final a = ys[i];
@@ -291,16 +307,27 @@ final _midSentence = RegExp(r'[\p{L}\p{N},]$|\p{L}-$', unicode: true);
 /// picture or caption cut off mid-sentence; the inserts follow the joined
 /// paragraph. The continuation must start in lower case, which a new
 /// paragraph practically never does, or follow right after a comma: decks
-/// and bylines often end without a full stop. At most one paragraph (the
-/// box) is skipped, so body text is never pulled across other body text.
+/// and bylines often end without a full stop. At most one paragraph is
+/// skipped, so body text is never pulled across other body text; a tinted
+/// box is skipped as a whole.
+///
+/// A paragraph in [open] ran to the end of its column in a full line, so it
+/// goes on in the next paragraph whatever that starts with (German nouns
+/// start in upper case).
 @visibleForTesting
-List<DocBlock> stitchParagraphs(List<DocBlock> blocks) {
+List<DocBlock> stitchParagraphs(List<DocBlock> blocks, {Set<DocBlock> open = const {}}) {
   final out = [...blocks];
+  final cut = {...open};
   for (var i = 0; i < out.length; i++) {
     while (out[i].kind == BlockKind.paragraph && _midSentence.hasMatch(out[i].text)) {
-      final next = _continuation(out, i);
+      final next = _continuation(out, i, cut.contains(out[i]));
       if (next == null) break;
-      final joined = DocBlock(kind: BlockKind.paragraph, text: joinLine(out[i].text, out[next].text));
+      final joined = DocBlock(
+        kind: BlockKind.paragraph,
+        text: joinLine(out[i].text, out[next].text),
+        boxed: out[i].boxed,
+      );
+      if (cut.contains(out[next])) cut.add(joined);
       out
         ..removeAt(next)
         ..[i] = joined;
@@ -309,34 +336,51 @@ List<DocBlock> stitchParagraphs(List<DocBlock> blocks) {
   return out;
 }
 
-int? _continuation(List<DocBlock> blocks, int i) {
+int? _continuation(List<DocBlock> blocks, int i, bool open) {
+  final boxed = blocks[i].boxed;
   var skipped = 0;
-  for (var j = i + 1; j < blocks.length && j <= i + 4; j++) {
+  var passed = 0;
+  for (var j = i + 1; j < blocks.length; j++) {
     final b = blocks[j];
-    if (b.kind == BlockKind.pageMarker || (b.kind == BlockKind.heading && b.level < 3)) return null;
+    if (b.boxed != boxed) {
+      // The text in a box ends with the box.
+      if (boxed) return null;
+      continue;
+    }
+    if (++passed > 4) return null;
+    if (b.kind == BlockKind.pageMarker || (b.kind == BlockKind.heading && (open || b.level < 3))) return null;
     if (b.kind != BlockKind.paragraph) continue;
-    if (_lowerStart.hasMatch(b.text)) return j;
+    if (open || _lowerStart.hasMatch(b.text)) return j;
     if (j == i + 1 && blocks[i].text.endsWith(',')) return j;
     if (++skipped > 1) return null;
   }
   return null;
 }
 
-/// Turns one region's lines into paragraph blocks.
-List<DocBlock> _paragraphs(List<ReflowLine> region, double bodySize) {
+/// Turns one region's lines into paragraph blocks. A last paragraph that
+/// fills its last line to the edge of the column goes into [open]: the
+/// column ended, not the paragraph.
+List<DocBlock> _paragraphs(List<ReflowLine> region, double bodySize, double pageWidth, Set<DocBlock> open) {
   region.sort((a, b) {
     final dy = a.t - b.t;
     return dy.abs() > math.min(a.size, b.size) * 0.5 ? dy.sign.toInt() : a.l.compareTo(b.l);
   });
-  final textLines = region.where((l) => l.figure == null).toList();
+  final textLines = region.where((l) => l.isText).toList();
   if (textLines.isEmpty) {
-    return [for (final f in region) DocBlock(kind: BlockKind.image, src: f.figure)];
+    return [
+      for (final f in region)
+        if (f.boxed case final lines?)
+          ..._boxBlocks(lines, bodySize, pageWidth)
+        else
+          DocBlock(kind: BlockKind.image, src: f.figure),
+    ];
   }
   final left = textLines.map((l) => l.l).reduce(math.min);
   final right = textLines.map((l) => l.r).reduce(math.max);
   final out = <DocBlock>[];
   var text = '';
   var size = 0.0;
+  var lineCount = 0;
   ReflowLine? prev;
 
   void emit() {
@@ -354,20 +398,25 @@ List<DocBlock> _paragraphs(List<ReflowLine> region, double bodySize) {
 
   // Ordinary gap between consecutive lines of this region; only clearly
   // larger gaps separate paragraphs (glyph boxes are too tight to judge the
-  // gap against the font size).
+  // gap against the font size). The lower quartile, not the median: in a
+  // box of widely spaced labels above a few lines of text, most gaps are
+  // label gaps.
   final gaps = <double>[
     for (var i = 1; i < textLines.length; i++)
       if (textLines[i].t >= textLines[i - 1].b - bodySize * 0.2) math.max(0, textLines[i].t - textLines[i - 1].b),
-  ];
-  final lineGap = gaps.length >= 2 ? _median(gaps) : bodySize * 0.3;
+  ]..sort();
+  final lineGap = gaps.length >= 2 ? gaps[(gaps.length - 1) ~/ 4] : bodySize * 0.3;
   final lineBox = _median(textLines.map((l) => l.b - l.t));
 
   for (final line in region) {
-    if (line.figure != null) {
+    if (!line.isText) {
       emit();
       text = '';
       prev = null;
-      out.add(DocBlock(kind: BlockKind.image, src: line.figure));
+      final lines = line.boxed;
+      out.addAll(
+        lines != null ? _boxBlocks(lines, bodySize, pageWidth) : [DocBlock(kind: BlockKind.image, src: line.figure)],
+      );
       continue;
     }
     final s = line.size;
@@ -376,40 +425,80 @@ List<DocBlock> _paragraphs(List<ReflowLine> region, double bodySize) {
       final gap = line.t - prev.b;
       final sizeJump = (s - prev.size).abs() > prev.size * 0.2;
       final indented = line.l > left + s * 0.9 && prev.l <= left + s * 0.5;
-      final prevShort = prev.r < right - s * 3 && _sentenceEnd.hasMatch(prev.text);
-      newPara = gap > lineGap + 0.6 * lineBox || sizeJump || indented || prevShort;
+      // A heading's lines are all short, and "vs." or "Nr." end one.
+      final prevShort = prev.size < bodySize * 1.3 && prev.r < right - s * 3 && _sentenceEnd.hasMatch(prev.text);
+      // Lines this far apart are no running text, whatever the region's
+      // spacing: rows of a list, labels next to icons.
+      final airy = gap > lineBox * 1.8;
+      newPara = gap > lineGap + 0.6 * lineBox || airy || sizeJump || indented || prevShort;
     }
     if (newPara) {
       emit();
       text = line.text;
       size = s;
+      lineCount = 1;
     } else {
       text = joinLine(text, line.text);
+      lineCount++;
     }
     prev = line;
   }
   emit();
+  final last = prev;
+  if (last != null && lineCount >= 2 && out.isNotEmpty && out.last.kind == BlockKind.paragraph) {
+    if (last.r >= right - math.max(last.size * 2, (right - left) * 0.06)) open.add(out.last);
+  }
   return out;
+}
+
+/// The blocks of a tinted box: read on their own, columns inside the box
+/// included, and marked so they are set apart.
+List<DocBlock> _boxBlocks(List<ReflowLine> lines, double bodySize, double pageWidth) {
+  final open = <DocBlock>{};
+  final blocks = [
+    for (final region in xyCut(lines, pageWidth, bodySize))
+      if (region.isNotEmpty) ..._paragraphs(region, bodySize, pageWidth, open),
+  ];
+  return [
+    for (final b in stitchParagraphs(_labelLists(blocks, inBox: true), open: open))
+      DocBlock(
+        kind: b.kind,
+        text: b.text,
+        runs: b.runs,
+        level: b.level,
+        marker: b.marker,
+        src: b.src,
+        alt: b.alt,
+        page: b.page,
+        boxed: true,
+      ),
+  ];
 }
 
 /// Short lines in a row, two or more of them set like small headings, are a
 /// list of labels (contacts, specs), not headings: a heading leads into text.
-/// They become list items, which keeps them on their own lines when
-/// paragraphs are stitched.
-List<DocBlock> _labelLists(List<DocBlock> blocks) {
+/// In a box ([inBox]) three short lines are enough. They become list items,
+/// which keeps them on their own lines when paragraphs are stitched.
+List<DocBlock> _labelLists(List<DocBlock> blocks, {bool inBox = false}) {
   bool short(DocBlock b) =>
       (b.kind == BlockKind.paragraph || (b.kind == BlockKind.heading && b.level == 3)) &&
       b.text.length < 48 &&
       !_sentenceEnd.hasMatch(b.text);
   for (var i = 0; i < blocks.length; i++) {
     var j = i;
-    while (j < blocks.length && short(blocks[j])) {
+    while (j < blocks.length && short(blocks[j]) && blocks[j].boxed == blocks[i].boxed) {
       j++;
     }
     final run = blocks.sublist(i, j);
-    if (run.length >= 3 && run.where((b) => b.kind == BlockKind.heading).length >= 2) {
+    if (run.length >= 3 && (inBox || run.where((b) => b.kind == BlockKind.heading).length >= 2)) {
       for (var k = i; k < j; k++) {
-        blocks[k] = DocBlock(kind: BlockKind.listItem, text: blocks[k].text, level: 1, marker: '•');
+        blocks[k] = DocBlock(
+          kind: BlockKind.listItem,
+          text: blocks[k].text,
+          level: 1,
+          marker: '•',
+          boxed: blocks[k].boxed,
+        );
       }
     }
     i = math.max(i, j - 1);
@@ -423,24 +512,27 @@ final _furniture = RegExp(r'^(\d{1,4}|[ivxlcdm]{1,6}|seite \d+.*|page \d+.*|\d+ 
 List<DocBlock> reflowLines(List<ReflowLine> lines, double pageWidth, double pageHeight, int page) {
   // Drop running headers/footers and page numbers in the outer 6 %.
   final body = lines.where((l) {
-    if (l.figure != null) return true;
+    if (!l.isText) return true;
     final edge = l.b < pageHeight * 0.06 || l.t > pageHeight * 0.94;
     return !(edge && (l.text.length < 40 || _furniture.hasMatch(l.text)));
   }).toList();
   final blocks = <DocBlock>[DocBlock(kind: BlockKind.pageMarker, page: page)];
   if (body.isEmpty) return blocks;
-  final bodySize = _bodySize(body);
+  final bodySize = _bodySize([
+    for (final l in body) ...(l.boxed ?? [l]),
+  ]);
+  final open = <DocBlock>{};
   for (final region in xyCut(body, pageWidth, bodySize)) {
-    if (region.isNotEmpty) blocks.addAll(_paragraphs(region, bodySize));
+    if (region.isNotEmpty) blocks.addAll(_paragraphs(region, bodySize, pageWidth, open));
   }
-  return stitchParagraphs(_labelLists(blocks));
+  return stitchParagraphs(_labelLists(blocks), open: open);
 }
 
 /// Body text size: the median line size weighted by text length.
 double _bodySize(List<ReflowLine> lines) {
   final weighted = <double>[];
   for (final l in lines) {
-    if (l.figure != null) continue;
+    if (!l.isText) continue;
     for (var i = 0; i < math.max(1, l.text.length ~/ 20); i++) {
       weighted.add(l.size);
     }
@@ -597,6 +689,7 @@ class PdfReflowSource extends ReflowSource {
 
   /// Adds the page's pictures and drawings as figure lines and drops the
   /// text that belongs to them (labels inside a chart, lettering on a photo).
+  /// The lines and pictures on a tinted box are gathered into one box line.
   Future<List<ReflowLine>> withFigures(PdfPage page, List<ReflowLine> lines, {List<Rect> symbols = const []}) async {
     final scale = math.min(300 / page.width, 600 / page.height);
     final w = math.max(1, (page.width * scale).round());
@@ -616,28 +709,66 @@ class PdfReflowSource extends ReflowSource {
     }
     if (image == null) return lines;
     final bodySize = _bodySize(lines);
+    final textBoxes = [for (final l in lines) Rect.fromLTRB(l.l, l.t, l.r, l.b)];
+    final List<TintedBox> boxes;
     final List<(Rect, List<int>)> found;
     try {
+      final px = image.width / page.width;
+      boxes = findTintedBoxes(
+        bgra: image.pixels,
+        width: image.width,
+        height: image.height,
+        scale: px,
+        textBoxes: textBoxes,
+      );
       found = findFigureRegions(
         bgra: image.pixels,
         width: image.width,
         height: image.height,
-        scale: image.width / page.width,
-        textBoxes: [for (final l in lines) Rect.fromLTRB(l.l, l.t, l.r, l.b)],
+        scale: px,
+        textBoxes: textBoxes,
         textChars: [for (final l in lines) l.text.length],
         prose: [for (final l in lines) l.text.length >= 15 && l.size >= bodySize * 0.85],
         symbols: symbols,
+        boxes: boxes,
       );
     } finally {
       image.dispose();
     }
-    if (found.isEmpty) return lines;
+    if (found.isEmpty && boxes.isEmpty) return lines;
     final drop = {for (final (_, inside) in found) ...inside};
-    return [
+    final all = [
       for (var i = 0; i < lines.length; i++)
         if (!drop.contains(i)) lines[i],
       for (final (r, _) in found) ReflowLine.figure(_figureKey(page.pageNumber, r), r),
     ];
+    if (boxes.isEmpty) return all;
+    final inBox = <ReflowLine, int>{};
+    for (final l in all) {
+      final c = Offset((l.l + l.r) / 2, (l.t + l.b) / 2);
+      final k = boxes.indexWhere((b) => b.rect.contains(c));
+      if (k >= 0) inBox[l] = k;
+    }
+    return [
+      for (final l in all)
+        if (!inBox.containsKey(l)) l,
+      for (var k = 0; k < boxes.length; k++)
+        if (inBox.values.contains(k))
+          _box([
+            for (final l in all)
+              if (inBox[l] == k) l,
+          ]),
+    ];
+  }
+
+  /// The box takes the place of what is on it. Its fill may reach into the
+  /// gutter, so the gutter would no longer separate the columns around it.
+  static ReflowLine _box(List<ReflowLine> lines) {
+    var r = Rect.fromLTRB(lines.first.l, lines.first.t, lines.first.r, lines.first.b);
+    for (final l in lines) {
+      r = r.expandToInclude(Rect.fromLTRB(l.l, l.t, l.r, l.b));
+    }
+    return ReflowLine.box(r, lines);
   }
 
   static String _figureKey(int page, Rect r) =>

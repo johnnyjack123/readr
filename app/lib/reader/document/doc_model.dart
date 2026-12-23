@@ -38,6 +38,7 @@ class DocBlock {
     this.src,
     this.alt,
     this.page,
+    this.boxed = false,
   });
 
   final BlockKind kind;
@@ -56,6 +57,10 @@ class DocBlock {
 
   /// Source page (PDF reflow page markers).
   final int? page;
+
+  /// Part of a box set apart from the running text (a tinted info box in a
+  /// PDF). Consecutive boxed blocks share one panel.
+  final bool boxed;
 
   /// Offset of this block's first character inside its section.
   int offset = 0;

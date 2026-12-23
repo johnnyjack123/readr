@@ -109,16 +109,29 @@ class ReaderStyle {
     _ => justify ? TextAlign.justify : TextAlign.start,
   };
 
-  /// Left indent of a block (lists, quotes).
-  double indentFor(DocBlock b) => switch (b.kind) {
-    BlockKind.listItem => fontSize * 1.5 * math.max(1, b.level),
-    BlockKind.quote => fontSize * 1.2,
-    _ => 0,
-  };
+  /// Room between the edge of a tinted box and its text (see [DocBlock.boxed]).
+  double get boxPad => fontSize * 0.9;
 
-  /// Vertical space above [b] when it follows [prev].
+  /// Fill of a tinted box: a wash of the ink, which suits every paper.
+  Color get boxFill => ink.withValues(alpha: 0.07);
+
+  /// Left indent of a block (lists, quotes, the inside of a box).
+  double indentFor(DocBlock b) =>
+      (b.boxed ? boxPad : 0) +
+      switch (b.kind) {
+        BlockKind.listItem => fontSize * 1.5 * math.max(1, b.level),
+        BlockKind.quote => fontSize * 1.2,
+        _ => 0,
+      };
+
+  /// Width [b]'s text is set at in a content box [width] wide.
+  double textWidth(DocBlock b, double width) => width - indentFor(b) - (b.boxed ? boxPad : 0);
+
+  /// Vertical space above [b] when it follows [prev]. Going into or out of a
+  /// box adds the box's own padding, so its fill has room around the text.
   double spacingBefore(DocBlock b, DocBlock? prev) {
     if (prev == null) return 0;
+    if (b.boxed != prev.boxed) return fontSize * 1.2 + boxPad;
     if (b.kind == BlockKind.heading) return fontSize * (b.level <= 2 ? 2.0 : 1.3);
     if (prev.kind == BlockKind.heading) return fontSize * 0.7;
     if (b.kind == BlockKind.listItem && prev.kind == BlockKind.listItem) return fontSize * 0.3;

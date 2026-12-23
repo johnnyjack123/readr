@@ -120,6 +120,16 @@ class BlockFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final framed = _frame(context);
+    return block.boxed
+        ? Padding(
+            padding: EdgeInsets.only(right: style.boxPad),
+            child: framed,
+          )
+        : framed;
+  }
+
+  Widget _frame(BuildContext context) {
     final indent = style.indentFor(block);
     switch (block.kind) {
       case BlockKind.listItem:
@@ -177,8 +187,58 @@ class BlockFrame extends StatelessWidget {
           ),
         );
       default:
-        return child;
+        return indent > 0
+            ? Padding(
+                padding: EdgeInsets.only(left: indent),
+                child: child,
+              )
+            : child;
     }
+  }
+}
+
+/// The fill of a tinted box behind one of its blocks. It reaches [above] and
+/// [below] the block, so the fills of neighbouring boxed blocks meet; only
+/// the [first] and [last] block of the box round their corners.
+class BoxFill extends StatelessWidget {
+  const BoxFill({
+    super.key,
+    required this.style,
+    required this.above,
+    required this.below,
+    required this.first,
+    required this.last,
+    required this.child,
+  });
+
+  final ReaderStyle style;
+  final double above;
+  final double below;
+  final bool first;
+  final bool last;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = Radius.circular(style.fontSize * 0.5);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          left: 0,
+          right: 0,
+          top: -above,
+          bottom: -below,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: style.boxFill,
+              borderRadius: BorderRadius.vertical(top: first ? r : Radius.zero, bottom: last ? r : Radius.zero),
+            ),
+          ),
+        ),
+        child,
+      ],
+    );
   }
 }
 
@@ -243,6 +303,20 @@ class ReflowPage extends StatelessWidget {
               clipBehavior: Clip.none,
               children: [
                 for (final part in parts)
+                  for (final (top, bottom) in _boxes(part))
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: top,
+                      height: bottom - top,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: style.boxFill,
+                          borderRadius: BorderRadius.circular(style.fontSize * 0.5),
+                        ),
+                      ),
+                    ),
+                for (final part in parts)
                   for (final item in part.slice.items)
                     Positioned(left: 0, right: 0, top: item.top, child: _item(part, item)),
               ],
@@ -251,6 +325,24 @@ class ReflowPage extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  /// Top and bottom of the fill of each run of boxed blocks on this page.
+  List<(double, double)> _boxes(PagePart part) {
+    final out = <(double, double)>[];
+    double? top;
+    var bottom = 0.0;
+    for (final item in part.slice.items) {
+      if (part.section.blocks[item.block].boxed) {
+        top ??= item.top - style.boxPad;
+        bottom = item.top + item.height + style.boxPad;
+      } else if (top != null) {
+        out.add((top, bottom));
+        top = null;
+      }
+    }
+    if (top != null) out.add((top, bottom));
+    return out;
   }
 
   Widget _item(PagePart part, PageItem item) {
@@ -316,8 +408,9 @@ class _PagePreviewState extends State<PagePreview> {
         for (var i = first; i < s.blocks.length && chars < 2500; i++) {
           final b = s.blocks[i];
           final start = i == first ? (widget.offset - b.offset).clamp(0, b.length) : 0;
-          if (prev != null) children.add(SizedBox(height: style.spacingBefore(b, prev)));
-          children.add(switch (b.kind) {
+          final spacing = style.spacingBefore(b, prev);
+          if (prev != null) children.add(SizedBox(height: spacing));
+          final Widget content = switch (b.kind) {
             BlockKind.image => SizedBox(
               height: widget.width * 0.6,
               child: ColoredBox(color: style.ink.withValues(alpha: 0.08)),
@@ -333,7 +426,20 @@ class _PagePreviewState extends State<PagePreview> {
                 textScaler: TextScaler.noScaling,
               ),
             ),
-          });
+          };
+          final next = i + 1 < s.blocks.length ? s.blocks[i + 1] : null;
+          children.add(
+            !b.boxed
+                ? content
+                : BoxFill(
+                    style: style,
+                    above: prev?.boxed ?? false ? spacing : style.boxPad,
+                    below: next?.boxed ?? false ? 0 : style.boxPad,
+                    first: !(prev?.boxed ?? false),
+                    last: !(next?.boxed ?? false),
+                    child: content,
+                  ),
+          );
           chars += b.length - start;
           prev = b;
         }

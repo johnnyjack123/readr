@@ -2,6 +2,134 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show Rect;
 
+/// A tinted box on a page: its area in page points and its fill colour.
+typedef TintedBox = ({Rect rect, int b, int g, int r});
+
+/// The page background of a BGRA bitmap: its most common colour, quantised
+/// to 4 bits a channel. Returns blue, green and red.
+(int, int, int) _background(Uint8List bgra, int width, int height) {
+  final counts = <int, int>{};
+  for (var i = 0; i < width * height; i += 5) {
+    final o = i * 4;
+    final key = (bgra[o] >> 4) << 8 | (bgra[o + 1] >> 4) << 4 | (bgra[o + 2] >> 4);
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  var bg = 0xFFF;
+  var best = -1;
+  counts.forEach((k, n) {
+    if (n > best) {
+      best = n;
+      bg = k;
+    }
+  });
+  return (((bg >> 8) & 15) * 16 + 8, ((bg >> 4) & 15) * 16 + 8, (bg & 15) * 16 + 8);
+}
+
+/// Finds tinted boxes: evenly filled areas set off from the page background
+/// with at least two lines of text on them (info boxes, sidebars, contact
+/// boxes). Their text is read as a unit, apart from the column around it,
+/// and their fill is background, not a picture.
+///
+/// Arguments as for [findFigureRegions].
+List<TintedBox> findTintedBoxes({
+  required Uint8List bgra,
+  required int width,
+  required int height,
+  required double scale,
+  required List<Rect> textBoxes,
+}) {
+  const cell = 4;
+  final gw = (width + cell - 1) ~/ cell;
+  final gh = (height + cell - 1) ~/ cell;
+  if (gw < 4 || gh < 4 || bgra.length < width * height * 4) return const [];
+  final (bgB, bgG, bgR) = _background(bgra, width, height);
+  // 5 bits a channel: fine enough to tell a pale grey from white.
+  int key(int o) => (bgra[o] >> 3) << 10 | (bgra[o + 1] >> 3) << 5 | (bgra[o + 2] >> 3);
+  int far(int k) => math.max(
+    ((k >> 10) * 8 + 4 - bgB).abs(),
+    math.max((((k >> 5) & 31) * 8 + 4 - bgG).abs(), ((k & 31) * 8 + 4 - bgR).abs()),
+  );
+
+  final text = Uint8List(gw * gh);
+  for (final r in textBoxes) {
+    final x0 = ((r.left * scale) / cell).floor().clamp(0, gw - 1);
+    final x1 = ((r.right * scale) / cell).floor().clamp(0, gw - 1);
+    final y0 = ((r.top * scale) / cell).floor().clamp(0, gh - 1);
+    final y1 = ((r.bottom * scale) / cell).floor().clamp(0, gh - 1);
+    for (var y = y0; y <= y1; y++) {
+      text.fillRange(y * gw + x0, y * gw + x1 + 1, 1);
+    }
+  }
+
+  // Each cell's most common colour, if it covers enough of the cell: most
+  // of it on bare fill, less where glyphs cover part of the fill.
+  final tint = Int32List(gw * gh)..fillRange(0, gw * gh, -1);
+  final keys = <int>[];
+  for (var cy = 0; cy < gh; cy++) {
+    for (var cx = 0; cx < gw; cx++) {
+      keys.clear();
+      for (var y = cy * cell; y < math.min(height, cy * cell + cell); y++) {
+        for (var x = cx * cell; x < math.min(width, cx * cell + cell); x++) {
+          keys.add(key((y * width + x) * 4));
+        }
+      }
+      keys.sort();
+      var mode = keys.first, best = 0, run = 0;
+      for (var i = 0; i < keys.length; i++) {
+        run = i > 0 && keys[i] == keys[i - 1] ? run + 1 : 1;
+        if (run > best) {
+          best = run;
+          mode = keys[i];
+        }
+      }
+      final c = cy * gw + cx;
+      final need = keys.length * (text[c] == 1 ? 0.2 : 0.45);
+      if (best >= need && far(mode) > 6) tint[c] = mode;
+    }
+  }
+
+  bool similar(int a, int b) =>
+      ((a >> 10) - (b >> 10)).abs() <= 1 &&
+      (((a >> 5) & 31) - ((b >> 5) & 31)).abs() <= 1 &&
+      ((a & 31) - (b & 31)).abs() <= 1;
+
+  final seen = Uint8List(gw * gh);
+  final out = <TintedBox>[];
+  final stack = <int>[];
+  for (var i = 0; i < tint.length; i++) {
+    if (tint[i] < 0 || seen[i] == 1) continue;
+    final seed = tint[i];
+    var n = 0;
+    var x0 = gw, y0 = gh, x1 = -1, y1 = -1;
+    seen[i] = 1;
+    stack.add(i);
+    while (stack.isNotEmpty) {
+      final c = stack.removeLast();
+      n++;
+      final x = c % gw, y = c ~/ gw;
+      x0 = math.min(x0, x);
+      x1 = math.max(x1, x);
+      y0 = math.min(y0, y);
+      y1 = math.max(y1, y);
+      for (final k in [if (x > 0) c - 1, if (x < gw - 1) c + 1, if (y > 0) c - gw, if (y < gh - 1) c + gw]) {
+        if (seen[k] == 0 && tint[k] >= 0 && similar(tint[k], seed)) {
+          seen[k] = 1;
+          stack.add(k);
+        }
+      }
+    }
+    final cellsW = x1 - x0 + 1, cellsH = y1 - y0 + 1;
+    // Evenly filled, which a photo is not, and big enough to hold text.
+    if (n < cellsW * cellsH * 0.85) continue;
+    final rect = Rect.fromLTRB(x0 * cell / scale, y0 * cell / scale, (x1 + 1) * cell / scale, (y1 + 1) * cell / scale);
+    final pageArea = width * height / (scale * scale);
+    if (rect.width < 80 || rect.height < 40 || rect.width * rect.height > pageArea * 0.6) continue;
+    if (textBoxes.where((t) => rect.contains(t.center)).length < 2) continue;
+    out.add((rect: rect, b: (seed >> 10) * 8 + 4, g: ((seed >> 5) & 31) * 8 + 4, r: (seed & 31) * 8 + 4));
+  }
+  return out;
+}
+
 /// Finds pictures, charts and drawings on a rendered PDF page.
 ///
 /// PDF text is known exactly, everything else is not: images and vector
@@ -28,30 +156,33 @@ List<(Rect, List<int>)> findFigureRegions({
   required List<int> textChars,
   required List<bool> prose,
   List<Rect> symbols = const [],
+  List<TintedBox> boxes = const [],
 }) {
   const cell = 4;
   final gw = (width + cell - 1) ~/ cell;
   final gh = (height + cell - 1) ~/ cell;
   if (gw < 4 || gh < 4 || bgra.length < width * height * 4) return const [];
 
-  // Page background: the most common colour, quantised to 4 bits a channel.
-  final counts = <int, int>{};
-  for (var i = 0; i < width * height; i += 5) {
-    final o = i * 4;
-    final key = (bgra[o] >> 4) << 8 | (bgra[o + 1] >> 4) << 4 | (bgra[o + 2] >> 4);
-    counts[key] = (counts[key] ?? 0) + 1;
-  }
-  var bg = 0xFFF;
-  var best = -1;
-  counts.forEach((k, n) {
-    if (n > best) {
-      best = n;
-      bg = k;
+  final (bgB, bgG, bgR) = _background(bgra, width, height);
+  // Inside a tinted box its fill is the background, so the fill does not
+  // read as a picture and rules count against the width of the box.
+  final boxOf = Int8List(gw * gh)..fillRange(0, gw * gh, -1);
+  for (var k = 0; k < boxes.length && k < 127; k++) {
+    final r = boxes[k].rect;
+    for (
+      var y = ((r.top * scale) / cell).floor().clamp(0, gh - 1);
+      y < ((r.bottom * scale) / cell).ceil().clamp(0, gh);
+      y++
+    ) {
+      for (
+        var x = ((r.left * scale) / cell).floor().clamp(0, gw - 1);
+        x < ((r.right * scale) / cell).ceil().clamp(0, gw);
+        x++
+      ) {
+        boxOf[y * gw + x] = k;
+      }
     }
-  });
-  final bgB = ((bg >> 8) & 15) * 16 + 8;
-  final bgG = ((bg >> 4) & 15) * 16 + 8;
-  final bgR = (bg & 15) * 16 + 8;
+  }
 
   // Cells covered by text (1) or by symbol glyphs only (2), with a little
   // room for anti-aliasing.
@@ -88,7 +219,13 @@ List<(Rect, List<int>)> findFigureRegions({
     for (var x = 0; x < width; x++) {
       final c = row + x ~/ cell;
       final o = (y * width + x) * 4;
-      final d = math.max((bgra[o] - bgB).abs(), math.max((bgra[o + 1] - bgG).abs(), (bgra[o + 2] - bgR).abs()));
+      final k = boxOf[c];
+      final d = k < 0
+          ? math.max((bgra[o] - bgB).abs(), math.max((bgra[o + 1] - bgG).abs(), (bgra[o + 2] - bgR).abs()))
+          : math.max(
+              (bgra[o] - boxes[k].b).abs(),
+              math.max((bgra[o + 1] - boxes[k].g).abs(), (bgra[o + 2] - boxes[k].r).abs()),
+            );
       if (d <= 48) continue;
       if (text[c] != 0) {
         filled[c]++;
@@ -128,6 +265,14 @@ List<(Rect, List<int>)> findFigureRegions({
     return bottom - top >= ruleWidth;
   }
 
+  // A rule inside a box spans a good part of the box, not of the page.
+  int ruleLength(int x, int y, int page, {required bool vertical}) {
+    final k = boxOf[y * gw + x];
+    if (k < 0) return page;
+    final r = boxes[k].rect;
+    return math.min(page, math.max(4, ((vertical ? r.height : r.width) * scale / cell * 0.5).round()));
+  }
+
   final drop = <int>[];
   final longV = math.max(6, (gh * 0.2).round());
   for (var x = 0; x < gw; x++) {
@@ -143,7 +288,7 @@ List<(Rect, List<int>)> findFigureRegions({
         if (!joinedX(x, e)) thin++;
         e++;
       }
-      if (e - y >= longV && thin >= (e - y) * 0.6) {
+      if (e - y >= ruleLength(x, y, longV, vertical: true) && thin >= (e - y) * 0.6) {
         for (var k = y; k < e; k++) {
           drop.add(k * gw + x);
         }
@@ -165,7 +310,7 @@ List<(Rect, List<int>)> findFigureRegions({
         if (!joinedY(e, y)) thin++;
         e++;
       }
-      if (e - x >= longH && thin >= (e - x) * 0.6) {
+      if (e - x >= ruleLength(x, y, longH, vertical: false) && thin >= (e - x) * 0.6) {
         for (var k = x; k < e; k++) {
           drop.add(y * gw + k);
         }

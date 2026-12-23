@@ -1158,7 +1158,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
       textAlign: style.alignFor(b),
       textDirection: TextDirection.ltr,
       textScaler: TextScaler.noScaling,
-    )..layout(maxWidth: math.max(10, _contentSize.width - left));
+    )..layout(maxWidth: math.max(10, _contentSize.width - left - (b.boxed ? style.boxPad : 0)));
     final pos = tp.getPositionForOffset(Offset(at.dx - left, at.dy));
     final word = tp.getWordBoundary(pos);
     tp.dispose();
@@ -1413,18 +1413,30 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
               BlockKind.divider || BlockKind.pageMarker => SizedBox(height: h),
               _ => FragmentText(block: b, start: 0, height: h, style: style, highlights: marks[i] ?? const []),
             };
+            final framed = SizedBox(
+              width: width,
+              child: BlockFrame(
+                block: b,
+                style: style,
+                firstFragment: true,
+                onPageMarker: widget.onShowOriginal,
+                child: child,
+              ),
+            );
+            final prevBoxed = i > 0 && section.blocks[i - 1].boxed;
+            final nextBoxed = i + 1 < section.blocks.length && section.blocks[i + 1].boxed;
             return Padding(
               padding: EdgeInsets.only(top: spacing),
-              child: SizedBox(
-                width: width,
-                child: BlockFrame(
-                  block: b,
-                  style: style,
-                  firstFragment: true,
-                  onPageMarker: widget.onShowOriginal,
-                  child: child,
-                ),
-              ),
+              child: !b.boxed
+                  ? framed
+                  : BoxFill(
+                      style: style,
+                      above: prevBoxed ? spacing : style.boxPad,
+                      below: nextBoxed ? 0 : style.boxPad,
+                      first: !prevBoxed,
+                      last: !nextBoxed,
+                      child: framed,
+                    ),
             );
           }),
         ),
