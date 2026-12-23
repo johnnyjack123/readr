@@ -17,6 +17,8 @@ eingeloggt sein musst (Abo-Artikel, Intranet usw.).
 
 Nach Änderungen am Code auf der Erweiterungskarte auf ↻ (Neu laden) klicken.
 
+**Update aus einem Release:** `readr-extension-<version>.zip` in denselben Ordner entpacken und alle Dateien ersetzen, dann auf der Erweiterungskarte auf ↻ klicken. Anmeldung und Einstellungen bleiben erhalten, solange der Ordner am selben Ort liegt (Chrome leitet die ID der Erweiterung aus dem Pfad ab). Die installierte Version steht unten auf der Einstellungsseite.
+
 ## Einrichten
 
 1. Auf das readr-Symbol klicken → **Einrichten** (oder Rechtsklick auf das Symbol →

@@ -62,9 +62,17 @@ and can be switched under *Profile → Settings*.
 
 ### Sync
 
-- Offline first: everything works without the server.
+- Offline first: the apps work without the server.
+- The web app works with an account only. It opens with a sign-in page, needs
+  the server, and forgets the library on this browser when you sign out.
 - Changes are merged field by field using hybrid logical clocks.
 - Real conflicts are shown as two versions. Details: [`docs/SYNC.md`](docs/SYNC.md).
+- Save web pages as articles: *Add → Paste a link*, share a page to readr
+  from another app on Android, or use the browser extension. The server
+  fetches the page, so this needs an account.
+- Books that bring no cover can get one from Open Library. This is off by
+  default (*Settings → Find missing covers online*); it sends the title,
+  author and ISBN to openlibrary.org.
 
 ### OCR and search
 
@@ -101,6 +109,8 @@ on the [Releases page](../../releases/latest):
 
 Notes:
 
+- *Settings → About* shows the installed version, and the server's version
+  when you are signed in.
 - The Windows installer needs no admin rights. It installs readr for your user
   (`%LOCALAPPDATA%\Programs\readr`), adds a Start menu entry and updates an
   existing installation in place; your library stays where it is. The
@@ -124,11 +134,15 @@ mkdir readr && cd readr
 curl -LO https://github.com/johnnyjack123/readr/releases/latest/download/docker-compose.yml
 nano .env             # optional, see below
 docker compose up -d
-docker compose exec readr readr-admin user add alice --admin   # asks for a password
+docker compose logs readr | grep "admin account"   # the first admin's password
 ```
 
-Then open `http://<your-server>:8080` in a browser, or enter that address in the
-app under *Profile → Connect to server*.
+On its first start the server creates the admin account `admin` with a random
+password and writes it to the log, once. Open `http://<your-server>:8080` in a
+browser, or enter that address in the app under *Profile → Connect to
+server*, and sign in with it. Then change the password under *Profile →
+Change password*. To choose the name and password yourself, set
+`ADMIN_USERNAME` and `ADMIN_PASSWORD` in `.env` before the first start.
 
 To update, run `docker compose pull && docker compose up -d`. Your data stays
 in `./data`, so back up that folder.
@@ -156,8 +170,14 @@ READR_PORT=8080
 READR_UID=1000
 READR_GID=1000
 
-# Let anyone who can reach the server create an account.
-# Keep this false and add accounts with readr-admin or in the app instead.
+# The admin account created on the first start, while the server has no
+# accounts. Without a password, a random one is written to the log.
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=
+
+# Let anyone who can reach the server create an account. Only the starting
+# value: an admin opens and closes registration in the app or with
+# readr-admin, and that choice wins.
 ALLOW_REGISTRATION=false
 
 # Secret used to sign login tokens. Leave it empty: the server then creates a
@@ -188,10 +208,11 @@ LOG_LEVEL=info
 
 ### User management
 
-Admins manage accounts in the app under *Profile → Manage users*. They can add
-users, reset passwords, grant admin rights and delete accounts. Every user can
-change their own password under *Profile → Change password*; this signs out
-their other devices.
+Admins manage accounts in the app or the browser under *Profile → Manage
+users*. They can open or close registration, add users, reset passwords,
+grant admin rights and delete accounts. Every user can change their own
+password under *Profile → Change password*; this signs out their other
+devices.
 
 On the server itself, `readr-admin` works even when nobody can sign in:
 
@@ -201,6 +222,7 @@ docker compose exec readr readr-admin user add bob             # asks for a pass
 docker compose exec readr readr-admin user passwd bob          # also signs bob out everywhere
 docker compose exec readr readr-admin user admin bob on        # or off
 docker compose exec readr readr-admin user delete bob
+docker compose exec readr readr-admin registration closed      # or open; no argument shows it
 ```
 
 ### Reaching it from outside your home
@@ -222,6 +244,12 @@ More about the server: [`server/README.md`](server/README.md) and
 
 The extension sends the page you are viewing, including pages behind a login, to
 your server. See [`extension/README.md`](extension/README.md).
+
+To update it, unzip the new release over the same folder (replace all files),
+then click the reload arrow on the readr card in `chrome://extensions`. The
+sign-in and settings stay, because Chrome keeps the extension's ID as long as
+the folder stays in the same place. The options page shows the installed
+version at the bottom.
 
 ## Development
 

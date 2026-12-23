@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-23 · tinted boxes in reflow, book-wide scrollbar, chapter starts clear of the bar, file sizes in the library, Docker data folder fixed_
+_Last updated: 2026-12-23 · web app behind sign-in, first admin in the log, registration switch, add by link, Android share target, Open Library covers, version in Settings, c't page 10 reflow_
 
 ## Where we are
 
@@ -19,11 +19,15 @@ _Last updated: 2026-12-23 · tinted boxes in reflow, book-wide scrollbar, chapte
 - PDF reflow shows pictures and charts (cut out of the rendered page) in reading order, and joins paragraphs that a box or column break cut apart. Tinted boxes (info boxes, the c't letters box) come out as a tinted panel with all their text, after the paragraph they interrupt. In paged mode the pages of a PDF run on, so a page's last lines no longer get a screen to themselves.
 - Scroll mode has a book-wide scrollbar on the right (drag or tap to jump, percentage while dragging). The book's start and, in paged mode, every chapter start sit below the floating bar.
 - The library shows each title's format and file size.
+- **Accounts:** the web app opens with a sign-in page (`LoginScreen`, router redirect) and wipes its local copy on sign-out. Admins open and close registration in *Manage users*. The sign-in form only offers "Create account" where the server says registration is open.
+- **Add** offers "Import files" and "Paste a link" (the server fetches the page). On Android readr is a share target for text/links.
+- **Covers:** optional Open Library lookup for EPUB/MOBI/AZW3 without a cover (setting, off by default) and "Find cover" in the book sheet.
+- *Settings → About* shows the app's release (`READR_VERSION` dart-define) and the server's (`/api/health` `release`); the extension's options page shows its version.
 - Find in book: Ctrl+F (Cmd+F) or the search button, in every reader except comics. Enter / Shift+Enter step through the matches, Escape closes.
 - Contents & bookmarks shows a small preview of each bookmarked page.
 - Scrolling bounces everywhere except in the feed.
 
-**Server:** accounts, offline-first sync, files, articles, conversion, OCR (Tesseract runs here, not in the app) and full-text search. Ships as `ghcr.io/johnnyjack123/readr-server` and bundles the web app. The container starts as root, gives the data folder to `READR_UID:READR_GID` and then drops to that user (`docker-entrypoint.sh`).
+**Server:** creates the first admin at start (random password logged once, or `ADMIN_PASSWORD`); registration is a runtime setting (`/api/admin/settings`, `readr-admin registration`). Accounts, offline-first sync, files, articles, conversion, OCR (Tesseract runs here, not in the app) and full-text search. Ships as `ghcr.io/johnnyjack123/readr-server` and bundles the web app. The container starts as root, gives the data folder to `READR_UID:READR_GID` and then drops to that user (`docker-entrypoint.sh`).
 
 **Releases:** every push to `main` builds `v1.0.<run>`:
 - Windows **installers** (`-setup.exe` for x64 and ARM64; per user, with a Start menu shortcut);
@@ -32,16 +36,17 @@ _Last updated: 2026-12-23 · tinted boxes in reflow, book-wide scrollbar, chapte
 
 ## Next step
 
-1. **Reflow on real magazines** (the user's c't PDFs): pictures, captions, column order and stitched paragraphs. Tune `app/lib/reader/document/pdf_figures.dart` and `stitchParagraphs` against what goes wrong. Rebuild each case in `test/fixtures/make_magazine.mjs` (page 2 is the c't contact box) and assert it in `test/pdf_reflow_test.dart`.
-2. **Install the Android APK on a real device** (`readr-<version>-android-arm64-v8a.apk`). Check:
+1. **Check the new account flow on the CI build** (web app from the image): fresh `./data` → password in `docker compose logs`, sign in in the browser, change the password, toggle registration, sign out (library gone, back at sign-in). On Android: share a page from Chrome to readr; *Settings → About* shows the version.
+2. **Reflow on real magazines** (the user's c't PDFs): pictures, captions, column order and stitched paragraphs. Tune `app/lib/reader/document/pdf_figures.dart` and `stitchParagraphs` against what goes wrong. Rebuild each case in `test/fixtures/make_magazine.mjs` (page 2 is the c't contact box) and assert it in `test/pdf_reflow_test.dart`.
+3. **Install the Android APK on a real device** (`readr-<version>-android-arm64-v8a.apk`). Check:
    - Liquid Glass under Impeller (`app/shaders/liquid_glass.frag`, never run on Android);
    - import, sync, PDF reflow, touch annotations, swipe gestures, long-press selection in reflow, the zoom transition.
-3. **Measure RAM** of the installed v1.0.6 against v1.0.2:
+4. **Measure RAM** of the installed v1.0.6 against v1.0.2:
    - the same window size and an empty `READR_DATA_DIR`;
    - then a library with ~50 covers.
    The baseline is in "Verification state".
-4. Load `extension/` in real Chrome and save an article to a running server.
-5. Deploy the image on the Raspberry Pi and check OCR and Calibre on arm64.
+5. Load `extension/` in real Chrome and save an article to a running server.
+6. Deploy the image on the Raspberry Pi and check OCR and Calibre on arm64.
 
 ## In flight / half-finished
 
@@ -91,6 +96,14 @@ Nothing.
 - **Chapter drop.** `Paginator.paginate(drop:)` starts a chapter (and a PDF's first page) as much lower as the floating bar reaches into the page. It is fixed, not tied to whether the bar is shown, so the layout never changes when the bar hides.
 - **Leaving a book is quicker than opening it.** The zoom route's reverse duration is `quickExitOf` (0.45 × slow, ~200 ms).
 - **The container fixes its data folder.** A bind mount that Docker or Portainer creates is owned by root; with `user: 1000:1000` SQLite then failed with "unable to open database file". The entrypoint chowns `DATA_DIR` and drops privileges with `setpriv`; `assertWritable` in `config.ts` turns the SQLite error into a message with the chown command. CI starts the image on a root-owned folder to prove it.
+- **The server makes its own first admin.** Before, the first person to register became admin, so a fresh server on the network could be claimed by anyone. `ensureAdmin` (`server/src/auth/bootstrap.ts`) runs before `listen`; the password goes to the log at `warn` once and is never stored in plain text.
+- **Registration is a runtime setting.** `ServerSettings` keeps the admin's choice in `meta.registration_open`; `ALLOW_REGISTRATION` is only the value until then, so admins need no restart or `.env` edit.
+- **The web app is account-only.** Its library is a copy of the server's, so it signs in first and `SyncEngine._forgetLibrary` clears records, doc cache and blobs on sign-out or an expired session. Native apps keep working offline and keep their library on sign-out.
+- **Links are saved by the server**, from *Add*, the Android share sheet or the extension, so the app needs no HTML fetching and CORS does not matter on the web. Signed out, the app offers to sign in instead.
+- **Android share target:** `MainActivity` is `singleTask`, so a share while readr runs arrives in `onNewIntent` instead of starting a second engine on the same database. The release manifest now asks for `INTERNET` (Flutter's template grants it to debug builds only).
+- **Open Library covers** only for EPUB/MOBI/AZW3 (PDFs and comics use a page), by ISBN (`dc:identifier`) first, else title + author with a title check; each book is tried once automatically (`covers.tried` in `kv`). Off by default because it sends titles to a third party.
+- **Releases no longer wait for macOS.** The macOS job got no runner for hours and blocked v1.0.23–27; `release-macos` attaches the dmg when it is done. Pushes to `main` no longer cancel a running build.
+- **Reflow sizes lines by cap and ascender height** (lower median of `_capHeight` glyphs), so a 12.5 pt heading over 9.5 pt text measures ~1.3 instead of 1.2; short blocks count as headings from 1.18. Rules partly under a text line's mask count their hidden part (`hidden()` in `findFigureRegions`), so the c't contact rows stay text. A heading above a run of labels is their title, not a label.
 - **Android ships arm64-v8a only.** 32-bit ARM and x86_64 rows can be re-added to the matrix in `build.yml`.
 - Earlier decisions (annotation inks, highlight geometry per view, formatter width 120) still stand. See git history and `docs/DESIGN.md`.
 
@@ -114,7 +127,9 @@ Nothing.
 
 ## Verification state
 
-- **Local, last run:** `dart format` 0 changed; `flutter analyze` no issues; `flutter test` with `READR_PDFIUM=1`: 29 passed, 1 skipped (`READR_TEST_PDF` unset). Server: `npm run lint` clean, `npm test` 91 passed, 2 skipped (root/Windows only).
+- **Local, last run:** `flutter analyze` no issues; `flutter test` with `READR_PDFIUM=1`: 38 passed, 1 skipped (`READR_TEST_PDF` unset). Server: `npm run lint` clean, `npm test` 96 passed, 2 skipped (root/Windows only). Extension: `node --check` on the options script.
+- **The user's c't 26/15, page 10** (local dump, not committed): headings whole ("Hardware gut, Software schwach", "Zeitkristall vs. Schwingungsquarz", "DSGVO einhegen"), the letters box with its title and all six contacts as list items and no picture, the letter joined across the box. Pages 2, 3, 11–13, 16, 17, 20, 21, 24, 30, 40–42, 58, 77 compared with the previous code: no regressions.
+- **Not run:** the web sign-in page, the admin switch in the app, the Android share target and the cover lookup against the real Open Library (only unit tests with a mock client). They need the CI build.
 - **CI:** run 22 (`57edb83`, v1.0.22) all jobs green, including the new Docker start test on amd64 and arm64 (root-owned data folder → server healthy, `readr.db` owned by 1000:1000, `readr-admin user list` works). Later runs were superseded by newer pushes; see "Log" for the last one.
 - **Headless Chrome, CI web build of `ccac2b0` against the scratch server** (3-page fixture added as "Leserbriefe mit Kasten"):
   - library: "PDF · 19 KB", "EPUB · 18 KB", "Artikel · 2 KB", "Comic · 465 KB" under the titles;
@@ -127,7 +142,6 @@ Nothing.
 - **Installer v1.0.3 (ARM64):** silent install exit 0, Start menu shortcut, HKCU uninstall entry.
 - **RAM baseline (v1.0.2, empty library, 1266×683):** working set 192 MB, commit 169 MB, GPU shared 127 MB. Not yet measured after the trimming.
 - **Not verified:**
-  - the real c't PDF from the user's screenshots (only the rebuilt fixture);
   - the zoom transition's way in; long-press selection on touch; the scrollbar with touch;
   - Android on a device; the image on a Pi; the extension against the server;
   - Windows x64 installer (only ARM64 was run).
@@ -135,6 +149,12 @@ Nothing.
 ---
 
 ## Log
+
+### 2026-12-23 (afternoon)
+- Server: first admin created at start (password in the log), registration switch at runtime (`/api/admin/settings`, `readr-admin registration`), `release` in health.
+- App: web sign-in page; local data wiped on web sign-out; registration switch in *Manage users*; *Add → Paste a link*; Android share target; Open Library covers; version in Settings.
+- Extension: version on the options page. CI: release without waiting for macOS; no cancelled builds on `main`; version stamped into app, image and extension.
+- Reflow: c't page 10 (heading sizes, contact rows hidden under text masks, the box title).
 
 ### 2026-12-23
 - Docker: entrypoint gives the data folder to `READR_UID:READR_GID` (fixes "unable to open database file"); clear error for an unwritable folder; CI start test.
