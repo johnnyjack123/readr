@@ -50,6 +50,30 @@ void main() {
     expect(lines.map((l) => l.text), ['nur SFP+, DAC und Fiber', 'der c’t 14/2026 „Smart Home“', 'sind erträglich.']);
   });
 
+  test('boxes as wide as the advance split no word where the PDF has its own spaces', () {
+    // Like the c't's text faces: every box is about as wide as the advance,
+    // so the gaps between boxes are small and even, and a loose pair like
+    // "ur" leaves a gap close to the usual rule. The PDF's spaces are there.
+    const line = 'Guter Journalismus kostet 7 Euro. Der Ingenieur versteht es, fair und wahr.';
+    final text = StringBuffer();
+    final rects = <PdfRect>[];
+    var x = 40.0;
+    for (final ch in line.split('')) {
+      text.write(ch);
+      if (ch == ' ') {
+        rects.add(PdfRect(x + 0.7, 700, x + 4.6, 700));
+        x += 5;
+        continue;
+      }
+      final loose = ch == 'r' && ['u', 'h', 't'].any((p) => text.toString().endsWith('${p}r'));
+      final tall = RegExp(r'[A-Z0-9bdfhklt]').hasMatch(ch);
+      x += loose ? 2.15 : 1.45;
+      rects.add(PdfRect(x, tall ? 706.1 : 704.4, x + 3.8, 700));
+      x += 3.8;
+    }
+    expect(linesFromChars(text.toString(), rects, 800).single.text, line);
+  });
+
   test('a heading two sizes above the text stays one heading', () {
     // 12 on 9.5 pt measures about 1.26: short lines like these are headings,
     // and "vs." at the end of the first line does not end it.

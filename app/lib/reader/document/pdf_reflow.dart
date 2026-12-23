@@ -34,6 +34,10 @@ class ReflowLine {
   String _beforeLast = '';
   int _lastStyle = 0;
 
+  /// Typical word gap of the page relative to the glyph height, when the
+  /// PDF has its own spaces (see [linesFromChars]).
+  double? _spaceRatio;
+
   /// Flags per written unit, created with the first styled one.
   List<int>? _styles;
 
@@ -76,7 +80,12 @@ class ReflowLine {
       // Glyph boxes are tight, so letter gaps vary with side bearings; a word
       // gap is judged against the line's average glyph width instead.
       final avgW = _wN == 0 ? h * 0.5 : _wSum / _wN;
-      final wordGap = x0 - _lastRight > math.max(0.55 * avgW, 0.25 * math.max(_maxH, h));
+      final ref = math.max(_maxH, h);
+      // Where the PDF spaces its words itself, only a gap close to its own
+      // word gap is one: some fonts report boxes as wide as the advance, so
+      // a loose pair like "ur" comes close to the rule above.
+      final minGap = math.max(math.max(0.55 * avgW, 0.25 * ref), 0.6 * (_spaceRatio ?? 0) * ref);
+      final wordGap = x0 - _lastRight > minGap;
       // Punctuation has wide side bearings in some fonts; a gap next to it is
       // no word gap (real spaces in the PDF still count).
       final glued =
@@ -171,6 +180,7 @@ List<ReflowLine> linesFromChars(
   final lines = <ReflowLine>[];
   ReflowLine? cur;
   final n = math.min(text.length, rects.length);
+  final spaceRatio = _pageSpaceRatio(text, rects, n);
   void close() {
     if (cur != null && cur!.text.isNotEmpty) lines.add(cur!);
     cur = null;
@@ -207,7 +217,7 @@ List<ReflowLine> linesFromChars(
       final gap = rect.left - c._lastRight;
       if (!sameLine || gap > 1.6 * ref || gap < -ref * 2) close();
     }
-    cur ??= ReflowLine();
+    cur ??= ReflowLine().._spaceRatio = spaceRatio;
     // PDFium reports a hyphen at a line break as U+0002; soft hyphens as
     // U+00AD. Both become '-' so de-hyphenation can join the word again.
     final style = styles != null && i < styles.length ? styles[i] : 0;
@@ -215,6 +225,25 @@ List<ReflowLine> linesFromChars(
   }
   close();
   return lines;
+}
+
+/// The median gap across the PDF's own spaces, relative to the taller of
+/// the two glyphs beside it, or null when the page has too few of them.
+double? _pageSpaceRatio(String text, List<PdfRect> rects, int n) {
+  final ratios = <double>[];
+  for (var i = 1; i + 1 < n && ratios.length < 400; i++) {
+    if (text[i] != ' ') continue;
+    final a = rects[i - 1];
+    final b = rects[i + 1];
+    final ha = a.top - a.bottom;
+    final hb = b.top - b.bottom;
+    if (text[i - 1].trim().isEmpty || text[i + 1].trim().isEmpty || ha <= 0 || hb <= 0) continue;
+    // Both neighbours on one line.
+    if (math.min(a.top, b.top) - math.max(a.bottom, b.bottom) <= 0) continue;
+    final gap = b.left - a.right;
+    if (gap > 0) ratios.add(gap / math.max(ha, hb));
+  }
+  return ratios.length < 8 ? null : _median(ratios);
 }
 
 double _median(Iterable<double> values) {
