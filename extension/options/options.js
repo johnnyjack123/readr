@@ -30,6 +30,7 @@ const elements = {
   logoutButton: /** @type {HTMLButtonElement} */ (byId('logout-button')),
   shortcutKeys: byId('shortcut-keys'),
   shortcutButton: /** @type {HTMLButtonElement} */ (byId('shortcut-button')),
+  version: byId('version'),
 };
 
 void init();
@@ -41,6 +42,9 @@ void init();
  */
 async function init() {
   applyI18n(document);
+  // CI stamps the release number into the manifest, so this tells whether
+  // an update arrived.
+  elements.version.textContent = t('options_version', chrome.runtime.getManifest().version);
   elements.serverForm.addEventListener('submit', onServerSubmit);
   elements.loginForm.addEventListener('submit', onLoginSubmit);
   elements.logoutButton.addEventListener('click', onLogout);

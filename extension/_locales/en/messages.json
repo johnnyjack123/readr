@@ -274,5 +274,15 @@
   "error_unknown": {
     "message": "Unknown error ($1).",
     "description": "Fallback; $1 = error code"
+  },
+  "options_version": {
+    "message": "Version $VERSION$",
+    "description": "Installed extension version, shown at the bottom of the options page",
+    "placeholders": {
+      "version": {
+        "content": "$1",
+        "example": "1.0.28"
+      }
+    }
   }
 }

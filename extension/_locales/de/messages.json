@@ -274,5 +274,15 @@
   "error_unknown": {
     "message": "Unbekannter Fehler ($1).",
     "description": "Fallback; $1 = error code"
+  },
+  "options_version": {
+    "message": "Version $VERSION$",
+    "description": "Installierte Version unten auf der Einstellungsseite",
+    "placeholders": {
+      "version": {
+        "content": "$1",
+        "example": "1.0.28"
+      }
+    }
   }
 }
