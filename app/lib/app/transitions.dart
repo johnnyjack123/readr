@@ -88,7 +88,8 @@ class _ReadrRoute<T> extends PageRoute<T> {
   };
 
   @override
-  Duration get reverseTransitionDuration => _m.exitOf(transitionDuration);
+  Duration get reverseTransitionDuration =>
+      _kind == PageMotion.zoom ? _m.quickExitOf(transitionDuration) : _m.exitOf(transitionDuration);
 
   @override
   Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) =>

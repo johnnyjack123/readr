@@ -370,6 +370,10 @@ class ReadrMotion {
   /// Exit duration derived from an entrance duration.
   Duration exitOf(Duration d) => Duration(microseconds: (d.inMicroseconds * 0.7).round());
 
+  /// Exit for leaving something the user is done with (closing a book):
+  /// quicker than [exitOf], so the way out never holds them up.
+  Duration quickExitOf(Duration d) => Duration(microseconds: (d.inMicroseconds * 0.45).round());
+
   ReadrMotion asReduced() => ReadrMotion(
     fast: Duration.zero,
     medium: const Duration(milliseconds: 1),
