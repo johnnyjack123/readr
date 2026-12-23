@@ -97,6 +97,45 @@ function stripHeavyMarkup(html: string): string {
     .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, '');
 }
 
+/** Custom elements that stand for an image: `<a-img>` (heise), `<amp-img>`. */
+const IMAGE_COMPONENT = /-(img|image)$/;
+
+/**
+ * Hands the URL of an image component to the `<img>` inside it. The component keeps the
+ * real URL on itself and only a placeholder inside until its script runs, which never
+ * happens on the server and only on screen in the browser; without an `<img>` inside, one
+ * is added.
+ *
+ * @param doc - Parsed page, changed in place.
+ */
+function promoteImageComponents(doc: JSDOM['window']['document']): void {
+  for (const component of Array.from(doc.querySelectorAll('[src]'))) {
+    const src = component.getAttribute('src')?.trim();
+    if (!IMAGE_COMPONENT.test(component.localName) || !src || src.startsWith('data:')) {
+      continue;
+    }
+    const images = Array.from(component.querySelectorAll('img'));
+    if (images.length === 0) {
+      const img = doc.createElement('img');
+      for (const name of ['srcset', 'alt', 'width', 'height']) {
+        const value = component.getAttribute(name);
+        if (value !== null) {
+          img.setAttribute(name, value);
+        }
+      }
+      img.setAttribute('src', src);
+      component.append(img);
+      continue;
+    }
+    for (const img of images) {
+      const own = img.getAttribute('src');
+      if (!own || own.startsWith('data:')) {
+        img.setAttribute('src', src);
+      }
+    }
+  }
+}
+
 /**
  * Extracts the readable article from a page with Mozilla Readability and sanitises it.
  *
@@ -134,6 +173,7 @@ export function extractArticle(html: string, url: string, titleOverride?: string
     const metaDescription = meta(reader, ['meta[property="og:description"]', 'meta[name="description"]']);
     const documentTitle = doc.title;
 
+    promoteImageComponents(doc);
     const parsed = new Readability(doc as unknown as ConstructorParameters<typeof Readability>[0]).parse();
     const container = doc.createElement('div');
     if (parsed?.content) {
