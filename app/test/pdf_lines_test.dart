@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:readr/reader/document/doc_model.dart';
+import 'package:readr/reader/document/pdf_char_styles_ffi.dart';
 import 'package:readr/reader/document/pdf_figures.dart';
 import 'package:readr/reader/document/pdf_reflow.dart';
 
@@ -228,6 +229,69 @@ void main() {
       expect(joinLine('ist der Untersch-', 'ied'), 'ist der Unterschied');
       expect(joinLine('Ein-', 'und Ausgang'), 'Ein- und Ausgang');
       expect(joinLine('Preis 10 -', 'Euro'), 'Preis 10 - Euro');
+    });
+  });
+
+  group('italics', () {
+    test('italic cuts are told by their flags or their names', () {
+      expect(isItalicFont('LyonText-RegularItalic', 0x80006), isTrue);
+      expect(isItalicFont('Graphik-MediumItalic', 0x80044), isTrue);
+      expect(isItalicFont('LyonText-Regular', 0x80046 & ~0x40), isFalse);
+      expect(isItalicFont('ABCDEF+MinionPro-It', 0), isTrue);
+      expect(isItalicFont('MyriadPro-SemiboldIt', 0), isTrue);
+      expect(isItalicFont('Helvetica-Oblique', 0), isTrue);
+      expect(isItalicFont('Arial,Italic', 0), isTrue);
+      expect(isItalicFont('Graphik-Semibold', 0x80004), isFalse);
+      expect(isItalicFont('Courier', 32), isFalse);
+      expect(isItalicFont('Sans-Lit', 0), isFalse);
+      expect(isItalicFont('Itim', 0), isFalse);
+    });
+
+    test('a slanting text matrix is an italic, a rotation is not', () {
+      expect(isSlanted(10, 0, 2, 10), isTrue);
+      expect(isSlanted(10, 0, 0, 10), isFalse);
+      expect(isSlanted(0, 10, -10, 0), isFalse);
+      expect(isSlanted(7.07, 7.07, -7.07, 7.07), isFalse);
+    });
+
+    test('an italic answer stays italic across lines and a hyphenated word', () {
+      final (text, rects) = _typeset([
+        'Die Antwort lautet: Ein Quarz schwingt, weil er',
+        'piezoelektrisch ist und sich gleichmä-',
+        'ßig verformt.',
+      ]);
+      final from = text.indexOf('Ein ');
+      final styles = Uint8List(text.length)..fillRange(from, text.length, Inline.italic);
+      final lines = linesFromChars(text, rects, 800, styles: styles);
+      final para = reflowLines(lines, 600, 800, 1).singleWhere((b) => b.kind == BlockKind.paragraph);
+      expect(
+        para.text,
+        'Die Antwort lautet: Ein Quarz schwingt, weil er piezoelektrisch ist und sich gleichmäßig verformt.',
+      );
+      expect(para.runs, hasLength(1));
+      expect(para.text.substring(para.runs.single.start, para.runs.single.end), startsWith('Ein Quarz'));
+      expect(para.runs.single.end, para.text.length);
+      expect(para.runs.single.flags, Inline.italic);
+    });
+
+    test('stitched paragraphs keep their italics in one run', () {
+      final out = stitchParagraphs([
+        DocBlock(kind: BlockKind.paragraph, text: 'Er schrieb: Die Box regelt', runs: const [InlineRun(12, 26, 2)]),
+        DocBlock(kind: BlockKind.paragraph, text: 'die Thermostate.', runs: const [InlineRun(0, 15, 2)]),
+      ]);
+      expect(out.single.text, 'Er schrieb: Die Box regelt die Thermostate.');
+      expect(out.single.runs, hasLength(1));
+      expect((out.single.runs.single.start, out.single.runs.single.end), (12, 42));
+    });
+
+    test('runs follow the flags', () {
+      expect(runsOf(null), isEmpty);
+      expect(
+        [
+          for (final r in runsOf([0, 2, 2, 0, 0, 2])) (r.start, r.end, r.flags),
+        ],
+        [(1, 3, 2), (5, 6, 2)],
+      );
     });
   });
 }

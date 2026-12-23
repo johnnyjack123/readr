@@ -8,7 +8,11 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:pdfrx/pdfrx.dart';
 
 import 'doc_model.dart';
+import 'pdf_char_styles.dart';
 import 'pdf_figures.dart';
+
+/// Text with one [Inline] flag set per UTF-16 unit; null [styles] is plain.
+typedef _Styled = ({String text, List<int>? styles});
 
 /// One visual text line on a PDF page, in top-left page coordinates (points).
 class ReflowLine {
@@ -28,6 +32,10 @@ class ReflowLine {
   bool _pendingSpace = false;
   String _lastChar = '';
   String _beforeLast = '';
+  int _lastStyle = 0;
+
+  /// Flags per written unit, created with the first styled one.
+  List<int>? _styles;
 
   /// Resource key when this "line" is a figure (picture, chart) instead of text.
   String? figure;
@@ -37,6 +45,15 @@ class ReflowLine {
 
   String get text => _sb.toString().trim();
   bool get isEmpty => _sb.isEmpty;
+
+  /// [text] with the style of each unit.
+  _Styled get _styled => _trim((text: _sb.toString(), styles: _styles));
+
+  void _put(String unit, int style) {
+    if (style != 0) _styles ??= List.filled(_sb.length, 0, growable: true);
+    _sb.write(unit);
+    _styles?.add(style);
+  }
 
   /// Approximate font size: the median height of capitals, digits and
   /// letters with an ascender (the lower median, so one initial letter does
@@ -53,7 +70,7 @@ class ReflowLine {
     return h[((h.length - 1) * 0.85).round()];
   }
 
-  void _add(String ch, double x0, double y0, double x1, double y1) {
+  void _add(String ch, double x0, double y0, double x1, double y1, [int style = 0]) {
     final h = y1 - y0;
     if (!isEmpty) {
       // Glyph boxes are tight, so letter gaps vary with side bearings; a word
@@ -71,7 +88,8 @@ class ReflowLine {
           // leaves a gap that is no space ("14", "112").
           (_isDigit(_lastChar) && _isDigit(ch) && x0 - _lastRight < 0.45 * math.max(_maxH, h));
       if ((_pendingSpace || (wordGap && !glued)) && _lastChar != ' ') {
-        _sb.write(' ');
+        // A space inside an italic phrase is italic, one before it is not.
+        _put(' ', _lastStyle & style);
         _beforeLast = _lastChar;
         _lastChar = ' ';
       }
@@ -80,9 +98,10 @@ class ReflowLine {
     _wSum += x1 - x0;
     _wN++;
     _pendingSpace = false;
-    _sb.write(ch);
+    _put(ch, style);
     _beforeLast = _lastChar;
     _lastChar = ch;
+    _lastStyle = style;
     l = math.min(l, x0);
     r = math.max(r, x1);
     t = math.min(t, y0);
@@ -140,8 +159,15 @@ bool _isJunk(int u) => (u >= 0xE000 && u <= 0xF8FF) || (u >= 0xD800 && u <= 0xDF
 /// PDFium already emits line breaks, but some producers write rows across
 /// several columns in one go; a large horizontal jump therefore also starts
 /// a new line so columns can be separated later. Glyphs without text (icon
-/// fonts) are left out; their boxes go to [symbols] when given.
-List<ReflowLine> linesFromChars(String text, List<PdfRect> rects, double pageHeight, {List<Rect>? symbols}) {
+/// fonts) are left out; their boxes go to [symbols] when given. [styles]
+/// holds the [Inline] flags of each character, as [loadCharStyles] reads them.
+List<ReflowLine> linesFromChars(
+  String text,
+  List<PdfRect> rects,
+  double pageHeight, {
+  List<Rect>? symbols,
+  Uint8List? styles,
+}) {
   final lines = <ReflowLine>[];
   ReflowLine? cur;
   final n = math.min(text.length, rects.length);
@@ -184,7 +210,8 @@ List<ReflowLine> linesFromChars(String text, List<PdfRect> rects, double pageHei
     cur ??= ReflowLine();
     // PDFium reports a hyphen at a line break as U+0002; soft hyphens as
     // U+00AD. Both become '-' so de-hyphenation can join the word again.
-    cur!._add(ch == '\u00AD' || ch == '\u0002' ? '-' : ch, rect.left, y0, rect.right, y1);
+    final style = styles != null && i < styles.length ? styles[i] : 0;
+    cur!._add(ch == '\u00AD' || ch == '\u0002' ? '-' : ch, rect.left, y0, rect.right, y1, style);
   }
   close();
   return lines;
@@ -301,16 +328,71 @@ bool _isLetter(String c) => c.toLowerCase() != c.toUpperCase();
 /// Joins wrapped lines, undoing end-of-line hyphenation.
 @visibleForTesting
 String joinLine(String acc, String next) {
-  if (acc.isEmpty) return next;
+  final (keep, glue) = _joinAt(acc, next);
+  return acc.substring(0, keep) + glue + next;
+}
+
+/// How [joinLine] puts [acc] and [next] together: the length of [acc] that
+/// stays and what goes between.
+(int, String) _joinAt(String acc, String next) {
+  if (acc.isEmpty) return (0, '');
   if (acc.endsWith('-') && acc.length > 1 && _isLetter(acc[acc.length - 2]) && next.isNotEmpty) {
     final firstWord = next.split(' ').first.toLowerCase();
     if (_lowerStart.hasMatch(next)) {
-      return _keepHyphenBefore.contains(firstWord) ? '$acc $next' : acc.substring(0, acc.length - 1) + next;
+      return _keepHyphenBefore.contains(firstWord) ? (acc.length, ' ') : (acc.length - 1, '');
     }
     // A compound broken at its own hyphen ("Smart-" / "Home").
-    if (_isLetter(next[0])) return acc + next;
+    if (_isLetter(next[0])) return (acc.length, '');
   }
-  return '$acc $next';
+  return (acc.length, ' ');
+}
+
+/// [joinLine] for styled text; a space between two italic words is italic.
+_Styled _joinStyled(_Styled acc, _Styled next) {
+  final (keep, glue) = _joinAt(acc.text, next.text);
+  final text = acc.text.substring(0, keep) + glue + next.text;
+  final a = acc.styles;
+  final b = next.styles;
+  if (a == null && b == null) return (text: text, styles: null);
+  final left = a ?? List.filled(acc.text.length, 0);
+  final right = b ?? List.filled(next.text.length, 0);
+  final between = keep > 0 && right.isNotEmpty ? left[keep - 1] & right.first : 0;
+  return (text: text, styles: [...left.take(keep), for (var i = 0; i < glue.length; i++) between, ...right]);
+}
+
+_Styled _trim(_Styled s) {
+  final start = s.text.length - s.text.trimLeft().length;
+  final end = s.text.trimRight().length;
+  if (start == 0 && end == s.text.length) return s;
+  if (end <= start) return (text: '', styles: null);
+  return (text: s.text.substring(start, end), styles: s.styles?.sublist(start, end));
+}
+
+/// Inline runs for the flags in [styles].
+@visibleForTesting
+List<InlineRun> runsOf(List<int>? styles) {
+  if (styles == null) return const [];
+  final runs = <InlineRun>[];
+  for (var i = 0; i < styles.length;) {
+    var j = i + 1;
+    while (j < styles.length && styles[j] == styles[i]) {
+      j++;
+    }
+    if (styles[i] != 0) runs.add(InlineRun(i, j, styles[i]));
+    i = j;
+  }
+  return runs;
+}
+
+_Styled _styledOf(DocBlock b) {
+  if (b.runs.isEmpty) return (text: b.text, styles: null);
+  final styles = List.filled(b.text.length, 0);
+  for (final r in b.runs) {
+    for (var i = r.start; i < r.end && i < styles.length; i++) {
+      styles[i] |= r.flags;
+    }
+  }
+  return (text: b.text, styles: styles);
 }
 
 final _midSentence = RegExp(r'[\p{L}\p{N},]$|\p{L}-$', unicode: true);
@@ -334,9 +416,11 @@ List<DocBlock> stitchParagraphs(List<DocBlock> blocks, {Set<DocBlock> open = con
     while (out[i].kind == BlockKind.paragraph && _midSentence.hasMatch(out[i].text)) {
       final next = _continuation(out, i, cut.contains(out[i]));
       if (next == null) break;
+      final text = _joinStyled(_styledOf(out[i]), _styledOf(out[next]));
       final joined = DocBlock(
         kind: BlockKind.paragraph,
-        text: joinLine(out[i].text, out[next].text),
+        text: text.text,
+        runs: runsOf(text.styles),
         boxed: out[i].boxed,
       );
       if (cut.contains(out[next])) cut.add(joined);
@@ -390,23 +474,25 @@ List<DocBlock> _paragraphs(List<ReflowLine> region, double bodySize, double page
   final left = textLines.map((l) => l.l).reduce(math.min);
   final right = textLines.map((l) => l.r).reduce(math.max);
   final out = <DocBlock>[];
-  var text = '';
+  _Styled text = (text: '', styles: null);
   var size = 0.0;
   var lineCount = 0;
   ReflowLine? prev;
 
   void emit() {
-    final t = text.trim();
+    final styled = _trim(text);
+    final t = styled.text;
     if (t.isEmpty) return;
+    final runs = runsOf(styled.styles);
     final ratio = size / bodySize;
     // Short lines need less: a heading set a size or two above the text
     // (12.5 on 9.5 pt) measures barely 1.3, a lead paragraph is long.
     if ((ratio > 1.3 && t.length < 220) || (ratio > 1.18 && t.length < 90)) {
-      out.add(DocBlock(kind: BlockKind.heading, text: t, level: ratio > 1.8 ? 1 : (ratio > 1.45 ? 2 : 3)));
+      out.add(DocBlock(kind: BlockKind.heading, text: t, runs: runs, level: ratio > 1.8 ? 1 : (ratio > 1.45 ? 2 : 3)));
     } else if (ratio < 0.84 && t.length < 400) {
-      out.add(DocBlock(kind: BlockKind.caption, text: t));
+      out.add(DocBlock(kind: BlockKind.caption, text: t, runs: runs));
     } else {
-      out.add(DocBlock(kind: BlockKind.paragraph, text: t));
+      out.add(DocBlock(kind: BlockKind.paragraph, text: t, runs: runs));
     }
   }
 
@@ -425,7 +511,7 @@ List<DocBlock> _paragraphs(List<ReflowLine> region, double bodySize, double page
   for (final line in region) {
     if (!line.isText) {
       emit();
-      text = '';
+      text = (text: '', styles: null);
       prev = null;
       final lines = line.boxed;
       out.addAll(
@@ -448,11 +534,11 @@ List<DocBlock> _paragraphs(List<ReflowLine> region, double bodySize, double page
     }
     if (newPara) {
       emit();
-      text = line.text;
+      text = line._styled;
       size = s;
       lineCount = 1;
     } else {
-      text = joinLine(text, line.text);
+      text = _joinStyled(text, line._styled);
       lineCount++;
     }
     prev = line;
@@ -515,6 +601,7 @@ List<DocBlock> _labelLists(List<DocBlock> blocks, {bool inBox = false}) {
         blocks[k] = DocBlock(
           kind: BlockKind.listItem,
           text: blocks[k].text,
+          runs: blocks[k].runs,
           level: 1,
           marker: '•',
           boxed: blocks[k].boxed,
@@ -667,7 +754,7 @@ class PdfReflowSource extends ReflowSource {
     if (cached != null) return cached;
     final page = doc.pages[index];
     final symbols = <Rect>[];
-    final lines = await withFigures(page, await pageLines(index + 1, symbols: symbols), symbols: symbols);
+    final lines = await withFigures(page, await pageLines(index + 1, symbols: symbols, styled: true), symbols: symbols);
     final blocks = reflowLines(lines, page.width, page.height, index + 1);
     final s = DocSection(index: index, blocks: blocks);
     _cache[index] = s;
@@ -690,13 +777,15 @@ class PdfReflowSource extends ReflowSource {
   }
 
   /// Lines of a page from the PDF text layer, or from OCR when it has none.
-  /// Boxes of icon glyphs go to [symbols] when given.
-  Future<List<ReflowLine>> pageLines(int pageNumber, {List<Rect>? symbols}) async {
+  /// Boxes of icon glyphs go to [symbols] when given. [styled] reads the
+  /// fonts for italics as well, which search and analysis can do without.
+  Future<List<ReflowLine>> pageLines(int pageNumber, {List<Rect>? symbols, bool styled = false}) async {
     final page = doc.pages[pageNumber - 1];
     final raw = await page.loadText();
+    final styles = raw != null && styled ? await loadCharStyles(page) : null;
     var lines = raw == null
         ? <ReflowLine>[]
-        : linesFromChars(raw.fullText, raw.charRects, page.height, symbols: symbols);
+        : linesFromChars(raw.fullText, raw.charRects, page.height, symbols: symbols, styles: styles);
     final ocr = textLayer?.pages[pageNumber];
     if (lines.length < 2 && ocr != null) {
       lines = [

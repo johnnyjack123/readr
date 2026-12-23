@@ -43,6 +43,9 @@ dependencies:
   path_provider: ^2.1.6
   path: ^1.9.1
   pdfrx: ^2.4.8
+  # pdfrx's own bindings, for the font of each character (italics in reflow).
+  pdfium_dart: ^0.2.5
+  ffi: ^2.2.0
   archive: ^4.7.1
   xml: ^7.0.1
   html: ^0.15.8
