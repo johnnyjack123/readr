@@ -215,7 +215,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           maxCrossAxisExtent: 168,
           mainAxisSpacing: t.space.lg,
           crossAxisSpacing: t.space.md,
-          childAspectRatio: 0.48,
+          childAspectRatio: 0.45,
         ),
         itemCount: shown.length,
         itemBuilder: (context, i) => _entrance(context, i, _GridItem(item: shown[i])),
@@ -265,6 +265,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 }
 
 void _openItem(BuildContext context, LibraryItem item) => context.push('/read/${item.book.id}');
+
+/// "PDF · 12.4 MB"; the size is left out while it is unknown.
+String _formatAndSize(Book b) => [b.format.label, if (b.fileSize > 0) Fmt.bytes(b.fileSize)].join(' · ');
 
 class _GridItem extends StatelessWidget {
   const _GridItem({required this.item});
@@ -327,6 +330,12 @@ class _GridItem extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: t.text.caption.copyWith(color: c.onCanvasMuted),
             ),
+          Text(
+            _formatAndSize(b),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: t.text.caption.copyWith(color: c.onCanvasMuted),
+          ),
         ],
       ),
     );
@@ -372,7 +381,7 @@ class _ListItem extends StatelessWidget {
                     FitWordsText(b.title, maxLines: 2, style: t.text.label.copyWith(color: c.onSurface)),
                     SizedBox(height: t.space.xxs),
                     Text(
-                      [b.author ?? b.siteName, b.format.label].whereType<String>().join(' · '),
+                      [b.author ?? b.siteName, _formatAndSize(b)].whereType<String>().join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: t.text.caption.copyWith(color: c.onSurfaceMuted),
