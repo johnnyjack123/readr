@@ -228,12 +228,20 @@ Future<T?> showReadrSheet<T>(BuildContext context, WidgetBuilder builder, {bool 
     );
 
 /// Shows a short message using the themed snack bar.
+///
+/// It goes away on its own even with an [action]: Flutter keeps such snack
+/// bars until they are dismissed, which left notices over the reader's
+/// scrubber. Only with a screen reader do they stay, so the action can be
+/// reached.
 void toast(BuildContext context, String message, {String? action, VoidCallback? onAction}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
         content: Text(message),
+        persist: MediaQuery.accessibleNavigationOf(context),
+        // An offer (jump, back to the original) gets time to be read and taken.
+        duration: Duration(seconds: action == null ? 4 : 8),
         action: action == null ? null : SnackBarAction(label: action, onPressed: onAction ?? () {}),
       ),
     );
