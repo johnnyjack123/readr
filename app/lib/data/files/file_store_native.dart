@@ -5,12 +5,13 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import '../data_dir.dart';
 import 'file_store.dart';
+import 'fs_guard.dart';
 
 Future<FileStore> openFileStore() async {
   final base = await appDataDir();
-  final root = Directory(p.join(base.path, 'files'));
-  await root.create(recursive: true);
-  return _NativeFileStore(root.path);
+  final root = p.join(base.path, 'files');
+  await FsGuard.createDir(root);
+  return _NativeFileStore(root);
 }
 
 class _NativeFileStore extends FileStore {
@@ -18,15 +19,28 @@ class _NativeFileStore extends FileStore {
 
   final String root;
 
-  String _path(String hash) => p.join(root, hash.substring(0, 2), hash);
+  static final _hash = RegExp(r'^[0-9a-f]{64}$');
+
+  /// Hashes come from records and from the server: anything but a sha256
+  /// digest could point outside the store.
+  String _path(String hash) {
+    if (!_hash.hasMatch(hash)) throw ArgumentError.value(hash, 'hash', 'not a sha256 digest');
+    return p.join(root, hash.substring(0, 2), hash);
+  }
+
+  /// Reading treats a malformed hash as a file that is not there.
+  String? _readPath(String hash) => _hash.hasMatch(hash) ? _path(hash) : null;
 
   @override
-  Future<bool> has(String hash) => File(_path(hash)).exists();
+  Future<bool> has(String hash) async {
+    final path = _readPath(hash);
+    return path != null && await File(path).exists();
+  }
 
   @override
   String? pathOf(String hash) {
-    final path = _path(hash);
-    return File(path).existsSync() ? path : null;
+    final path = _readPath(hash);
+    return path != null && File(path).existsSync() ? path : null;
   }
 
   @override
@@ -34,10 +48,10 @@ class _NativeFileStore extends FileStore {
     final hash = FileStore.hashBytes(bytes);
     final target = File(_path(hash));
     if (!await target.exists()) {
-      await target.parent.create(recursive: true);
-      final tmp = File('${target.path}.part');
-      await tmp.writeAsBytes(bytes, flush: true);
-      await tmp.rename(target.path);
+      await FsGuard.createDir(target.parent.path);
+      final tmp = '${target.path}.part';
+      await FsGuard.writeBytes(tmp, bytes, flush: true);
+      await FsGuard.rename(tmp, target.path);
     }
     return hash;
   }
@@ -48,23 +62,27 @@ class _NativeFileStore extends FileStore {
     final hash = (await sha256.bind(source.openRead()).first).toString();
     final target = File(_path(hash));
     if (!await target.exists()) {
-      await target.parent.create(recursive: true);
-      final tmp = File('${target.path}.part');
-      await source.copy(tmp.path);
-      await tmp.rename(target.path);
+      await FsGuard.createDir(target.parent.path);
+      final tmp = '${target.path}.part';
+      await FsGuard.copy(source.path, tmp);
+      await FsGuard.rename(tmp, target.path);
     }
     return hash;
   }
 
   @override
   Future<Uint8List?> read(String hash) async {
-    final f = File(_path(hash));
+    final path = _readPath(hash);
+    if (path == null) return null;
+    final f = File(path);
     return await f.exists() ? f.readAsBytes() : null;
   }
 
   @override
   Future<Stream<List<int>>?> openRead(String hash) async {
-    final f = File(_path(hash));
+    final path = _readPath(hash);
+    if (path == null) return null;
+    final f = File(path);
     return await f.exists() ? f.openRead() : null;
   }
 
@@ -75,9 +93,9 @@ class _NativeFileStore extends FileStore {
       await data.drain<void>();
       return true;
     }
-    await target.parent.create(recursive: true);
-    final tmp = File('${target.path}.part');
-    final sink = tmp.openWrite();
+    await FsGuard.createDir(target.parent.path);
+    final tmp = '${target.path}.part';
+    final sink = FsGuard.openWrite(tmp);
     final digest = _DigestSink();
     final hasher = sha256.startChunkedConversion(digest);
     try {
@@ -90,23 +108,22 @@ class _NativeFileStore extends FileStore {
       hasher.close();
     }
     if (digest.value.toString() != expectedHash) {
-      await tmp.delete();
+      await FsGuard.delete(tmp);
       return false;
     }
-    await tmp.rename(target.path);
+    await FsGuard.rename(tmp, target.path);
     return true;
   }
 
   @override
   Future<void> delete(String hash) async {
-    final f = File(_path(hash));
-    if (await f.exists()) await f.delete();
+    await FsGuard.delete(_path(hash));
   }
 
   @override
   Future<void> clear() async {
     await for (final e in Directory(root).list()) {
-      await e.delete(recursive: true);
+      await FsGuard.delete(e.path, recursive: true);
     }
   }
 
