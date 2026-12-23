@@ -8,8 +8,9 @@ import { ArticleService } from './articles/articleService.js';
 import type { FetchPolicy, HostResolver } from './articles/fetch.js';
 import { TokenService } from './auth/tokens.js';
 import { UserAdmin } from './auth/userAdmin.js';
+import { ServerSettings } from './auth/serverSettings.js';
 import { UserStore } from './auth/userStore.js';
-import { SERVER_VERSION, type Config } from './config.js';
+import { RELEASE_VERSION, SERVER_VERSION, type Config } from './config.js';
 import { ConvertService } from './convert/convertService.js';
 import { getMeta, openDatabase } from './db/database.js';
 import { FileStore } from './files/fileStore.js';
@@ -97,6 +98,7 @@ export async function buildApp(options: BuildOptions): Promise<ReadrApp> {
     db,
     users,
     admin: new UserAdmin(db, users, files),
+    settings: new ServerSettings(db, { allowRegistration: config.allowRegistration }),
     tokens: new TokenService(config.jwtSecret),
     records,
     sync: new SyncService(db, records),
@@ -159,7 +161,8 @@ export async function buildApp(options: BuildOptions): Promise<ReadrApp> {
       api.get('/health', async () => ({
         name: 'readr',
         version: SERVER_VERSION,
-        registrationOpen: config.allowRegistration || users.count() === 0,
+        release: RELEASE_VERSION,
+        registrationOpen: services.settings.registrationOpen() || users.count() === 0,
         converters: converterFlags({
           ...tools,
           pdftotext: pdfText ? 'pdftotext' : null,

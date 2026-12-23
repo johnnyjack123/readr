@@ -129,6 +129,30 @@ test('user delete removes the account; the last admin stays', async () => {
   assert.equal(server.services.users.findByUsername('carol'), null);
 });
 
+test('registration shows, opens and closes self-registration', async () => {
+  const shown = await cli(['registration']);
+  assert.equal(shown.code, 0, shown.stderr);
+  assert.match(shown.stdout, /Registration is (open|closed)\./);
+
+  const closed = await cli(['registration', 'closed']);
+  assert.equal(closed.code, 0, closed.stderr);
+  assert.match(closed.stdout, /Registration is closed\./);
+  assert.equal(server.services.settings.registrationOpen(), false);
+  const refused = await server.app.inject({
+    method: 'POST',
+    url: '/api/auth/register',
+    payload: { username: 'eve', password: 'eve password 1', deviceName: 'Test' },
+  });
+  assert.equal(refused.statusCode, 403);
+
+  const opened = await cli(['registration', 'open']);
+  assert.match(opened.stdout, /Registration is open\./);
+  assert.equal(server.services.settings.registrationOpen(), true);
+
+  const wrong = await cli(['registration', 'maybe']);
+  assert.equal(wrong.code, 2);
+});
+
 test('usage errors and a missing database exit with clear codes', async () => {
   for (const args of [[], ['users', 'list'], ['user', 'frobnicate'], ['user', 'list', '--bogus'], ['user', 'add']]) {
     const result = await cli(args);

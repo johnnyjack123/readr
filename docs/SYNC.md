@@ -147,13 +147,16 @@ CORS: allow any origin, headers `Authorization, Content-Type, X-Content-Type, X-
 
 ### Health
 
-`GET /api/health` → `{ "name": "readr", "version": "1.1.0", "registrationOpen": bool,
-"converters": { "ebook": bool, "rar": bool, "ocr": bool } }`
+`GET /api/health` → `{ "name": "readr", "version": "1.1.0", "release": "1.0.28" | null,
+"registrationOpen": bool, "converters": { "ebook": bool, "rar": bool, "ocr": bool } }`.
+`release` is the CI build the image came from (`READR_VERSION`), null outside the image.
 
 ### Auth
 
 - `POST /api/auth/register` `{ username, password, displayName? }` → `{ token, user }`.
-  Allowed when no user exists yet (first user becomes admin) or `ALLOW_REGISTRATION=true`.
+  Allowed when no user exists yet (first user becomes admin) or registration is open (an
+  admin's runtime setting, else `ALLOW_REGISTRATION`). The server creates its first admin
+  itself at start (see `docs/SERVER.md`), so the first case only happens in tests.
 - `POST /api/auth/login` `{ username, password, deviceName }` → `{ token, user, sessionId }`.
 - `GET /api/auth/me` → `{ user }`
 - `GET /api/auth/sessions` → `{ sessions: [{ id, deviceName, createdAt, lastSeenAt, current }] }`

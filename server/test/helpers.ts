@@ -38,6 +38,8 @@ export async function createTestServer(
     dataDir,
     jwtSecret: 'test-secret-that-is-long-enough-for-hs256',
     allowRegistration: false,
+    adminUsername: 'admin',
+    adminPassword: null,
     maxUploadBytes: 10 * 1024 * 1024,
     staticDir: null,
     logLevel: 'silent',

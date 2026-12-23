@@ -69,7 +69,9 @@ Alle Einstellungen kommen aus Umgebungsvariablen. `docker compose` liest sie aus
 | `HOST` | `0.0.0.0` | Netzwerkschnittstelle |
 | `DATA_DIR` | `./data` (Docker: `/data`) | Datenbank, Dateien und das erzeugte JWT-Secret |
 | `JWT_SECRET` | – | Signaturschlüssel für Anmelde-Tokens. Leer lassen: wird einmalig zufällig erzeugt und in `DATA_DIR/jwt-secret` gespeichert. Ändern meldet alle Geräte ab. |
-| `ALLOW_REGISTRATION` | `false` | Weitere Personen dürfen sich selbst registrieren |
+| `ADMIN_USERNAME` | `admin` | Name des Admin-Kontos, das beim ersten Start angelegt wird |
+| `ADMIN_PASSWORD` | – | Dessen Passwort. Leer: ein zufälliges wird einmalig ins Log geschrieben. |
+| `ALLOW_REGISTRATION` | `false` | Startwert, ob sich weitere Personen selbst registrieren dürfen. Sobald ein Admin die Registrierung in der App oder mit `readr-admin registration` öffnet oder schließt, gilt seine Wahl. |
 | `MAX_UPLOAD_MB` | `500` | Maximale Größe einer hochgeladenen Datei |
 | `STATIC_DIR` | – (Docker: `/app/web`) | Ordner mit einem Flutter-Web-Build (`flutter build web`), wird unter `/` ausgeliefert. Ohne `index.html` darin bleibt er aus. |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` oder `silent` |
@@ -80,9 +82,19 @@ Alle Einstellungen kommen aus Umgebungsvariablen. `docker compose` liest sie aus
 
 Nur für die `docker-compose.yml` (nicht für den Server selbst): `READR_VERSION` (Image-Tag, Standard `latest`), `READR_PORT` (Port auf dem Host, Standard `8080`), `READR_UID`/`READR_GID` (Benutzer, als der der Server läuft und dem `./data` gehört, Standard `1000`).
 
-## Erstes Konto = Admin
+## Erster Start: Admin-Konto im Log
 
-Solange noch kein Konto existiert, ist die Registrierung immer offen. Das **erste Konto wird Admin**, danach ist die Registrierung geschlossen. Weitere Konten legt ein Admin in der App oder per Kommandozeile an (siehe unten) – `ALLOW_REGISTRATION=true` ist nur nötig, wenn sich Leute selbst registrieren sollen.
+Hat der Server noch kein Konto, legt er vor dem Start das Admin-Konto `admin` (oder `ADMIN_USERNAME`) an und schreibt das zufällige Passwort **einmalig ins Log**:
+
+```bash
+docker compose logs readr | grep "admin account"
+```
+
+Damit meldest du dich im Browser oder in der App an und änderst das Passwort unter *Profil → Passwort ändern*. So kann niemand einen frisch gestarteten Server übernehmen, indem er sich als Erster registriert. Mit `ADMIN_PASSWORD` legst du das Passwort selbst fest; es erscheint dann nicht im Log.
+
+Ob sich weitere Personen selbst registrieren dürfen, stellt ein Admin unter *Profil → Benutzer verwalten* ein (oder mit `readr-admin registration open|closed`). Weitere Konten legt ein Admin dort oder per Kommandozeile an (siehe unten).
+
+Die Web-App beginnt immer mit der Anmeldung: Sie speichert die Bibliothek nur als Kopie des Kontos im Browser und löscht sie beim Abmelden.
 
 Angemeldete Geräte lassen sich in der App einzeln abmelden. Wer sein Passwort ändert, bleibt auf dem aktuellen Gerät angemeldet; alle anderen Geräte werden abgemeldet.
 
@@ -96,6 +108,7 @@ docker compose exec readr readr-admin user add alice --admin --display-name "Ali
 docker compose exec readr readr-admin user passwd alice       # meldet alle Geräte von alice ab
 docker compose exec readr readr-admin user admin alice off    # Admin-Rechte entziehen (on = vergeben)
 docker compose exec readr readr-admin user delete alice       # löscht das Konto mit allen Büchern, Notizen und Dateien
+docker compose exec readr readr-admin registration closed     # oder open; ohne Argument: aktueller Stand
 ```
 
 - Das Passwort wird zweimal verdeckt abgefragt. Für Skripte: `--password-stdin` liest die erste Zeile der Standardeingabe, dann mit `exec -T`:

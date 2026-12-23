@@ -15,7 +15,7 @@ const USER_ID_PARAMS = { type: 'object', properties: { id: { type: 'string', max
  * @param options - Shared services.
  */
 export async function adminRoutes(app: FastifyInstance, { services }: RouteOptions): Promise<void> {
-  const { admin } = services;
+  const { admin, settings } = services;
 
   // Runs after the parent scope's auth hook, so request.auth is already set.
   app.addHook('onRequest', async (request) => {
@@ -25,6 +25,25 @@ export async function adminRoutes(app: FastifyInstance, { services }: RouteOptio
   });
 
   app.get('/admin/users', async () => ({ users: admin.list() }));
+
+  app.get('/admin/settings', async () => settings.toJson());
+
+  app.patch<{ Body: { registrationOpen?: boolean } }>(
+    '/admin/settings',
+    {
+      schema: {
+        body: { type: 'object', additionalProperties: false, properties: { registrationOpen: { type: 'boolean' } } },
+      },
+    },
+    async (request) => {
+      const { registrationOpen } = request.body ?? {};
+      if (registrationOpen !== undefined) {
+        settings.setRegistrationOpen(registrationOpen);
+        request.log.info({ registrationOpen, by: requireAuth(request).user.id }, 'Registration changed by admin');
+      }
+      return settings.toJson();
+    },
+  );
 
   app.post<{ Body: NewUserInput }>(
     '/admin/users',

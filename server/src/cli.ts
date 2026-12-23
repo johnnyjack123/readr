@@ -4,6 +4,7 @@ import { createInterface } from 'node:readline';
 import { createInterface as createPromptInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { passwordProblem, usernameProblem } from './auth/accountRules.js';
+import { ServerSettings } from './auth/serverSettings.js';
 import { UserAdmin, type UserSummary } from './auth/userAdmin.js';
 import { UserStore } from './auth/userStore.js';
 import { loadConfig, resolveDataDir } from './config.js';
@@ -12,6 +13,7 @@ import { FileStore } from './files/fileStore.js';
 import { ApiError } from './http/errors.js';
 
 const USAGE = `Usage: readr-admin user <command> [options]
+       readr-admin registration [open|closed]
 
 Commands:
   user list                                  List all users
@@ -20,6 +22,8 @@ Commands:
   user passwd <username>                     Set a new password and sign out all devices of the user
   user delete <username> [--yes]             Delete a user and all of their data
   user admin <username> on|off               Grant or remove admin rights
+  registration [open|closed]                 Show, open or close self-registration
+                                             (overrides ALLOW_REGISTRATION, like the admin switch in the app)
 
 Options:
   --password-stdin   Read the password from the first line of stdin instead of prompting
@@ -215,7 +219,12 @@ async function run(argv: string[]): Promise<void> {
     return;
   }
   const [group, command, username = '', toggle] = positionals;
-  if (group !== 'user' || command === undefined) {
+  const registration = group === 'registration';
+  if (registration) {
+    if (positionals.length > 2 || (command !== undefined && command !== 'open' && command !== 'closed')) {
+      throw new UsageError('Usage: readr-admin registration [open|closed]');
+    }
+  } else if (group !== 'user' || command === undefined) {
     throw new UsageError(`Unknown command "${positionals.join(' ')}"`);
   }
 
@@ -227,6 +236,14 @@ async function run(argv: string[]): Promise<void> {
   const config = loadConfig();
   const db = openDatabase(dbPath);
   try {
+    if (registration) {
+      const settings = new ServerSettings(db, { allowRegistration: config.allowRegistration });
+      if (command !== undefined) {
+        settings.setRegistrationOpen(command === 'open');
+      }
+      console.log(`Registration is ${settings.registrationOpen() ? 'open' : 'closed'}.`);
+      return;
+    }
     const users = new UserStore(db, config.sessionTtlDays);
     // FileStore.init() is not called: it clears the temp directory a running server uses.
     const admin = new UserAdmin(db, users, new FileStore(db, config.dataDir));

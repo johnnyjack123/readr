@@ -169,8 +169,20 @@ the CLI below.
     stored per user, so no other account references them).
   - Deleting yourself → 409 `cannot_delete_self`; the last admin → 409 `last_admin`;
     unknown id → 404 `not_found`.
+- `GET /api/admin/settings` → `{ registrationOpen }`.
+- `PATCH /api/admin/settings` `{ registrationOpen?: boolean }` → the settings after the
+  change. Stored in the `meta` table (`registration_open`); it survives restarts and wins
+  over `ALLOW_REGISTRATION`, which is only the value until an admin sets one.
 - Error codes: 401, 403 `forbidden`, 404 `not_found`, 409 `username_taken` /
   `last_admin` / `cannot_delete_self`, 400 `invalid_request`.
+
+### First admin
+
+Before it listens, a server without any account creates an admin named `ADMIN_USERNAME`
+(default `admin`, display name "Admin"). Its password is `ADMIN_PASSWORD`, or, when that is
+empty, 16 random characters (no look-alikes such as `l`/`1`/`O`/`0`) that are logged once at
+`warn` level. So no stranger can claim a fresh server by registering first. Servers that
+already have accounts are left alone.
 
 ### Admin CLI
 
@@ -183,6 +195,7 @@ readr-admin user add <username> [--admin] [--display-name <name>] [--password-st
 readr-admin user passwd <username> [--password-stdin]
 readr-admin user delete <username> [--yes]
 readr-admin user admin <username> on|off
+readr-admin registration [open|closed]
 ```
 
 - Docker: `docker compose exec readr readr-admin user add alice --admin`
@@ -194,6 +207,8 @@ readr-admin user admin <username> on|off
 - `user delete` asks to type the username when stdin is a terminal; `--yes` skips that.
 - `user passwd` signs out all devices of the user. The first account created while no admin
   exists always becomes admin.
+- `registration` prints whether self-registration is open; `open` / `closed` set it like the
+  admin API does. A running server sees the change with the next request.
 - Exit codes: `0` success, `1` failure (unknown user, name taken, last admin, invalid
   password, no database), `2` usage error. Messages go to stderr.
 - The CLI refuses to run when `DATA_DIR/readr.db` does not exist, so a wrong `DATA_DIR`
@@ -226,7 +241,9 @@ When `STATIC_DIR/index.html` exists at start-up, the directory is served under `
 | `HOST` | `0.0.0.0` | Interface to bind |
 | `DATA_DIR` | `./data` (Docker: `/data`) | Database, files, generated JWT secret |
 | `JWT_SECRET` | generated | Token signing key; empty → random, stored in `DATA_DIR/jwt-secret`. Changing it signs out all devices. |
-| `ALLOW_REGISTRATION` | `false` | Let anyone register (the first account can always register) |
+| `ADMIN_USERNAME` | `admin` | Name of the admin created on the first start |
+| `ADMIN_PASSWORD` | – | Its password; empty → random, written to the log once |
+| `ALLOW_REGISTRATION` | `false` | Let anyone register, until an admin opens or closes registration at runtime |
 | `MAX_UPLOAD_MB` | `500` | Upload limit per file |
 | `STATIC_DIR` | – (Docker: `/app/web`) | Flutter web build served under `/` |
 | `LOG_LEVEL` | `info` | `fatal` … `trace`, `silent` |

@@ -137,6 +137,7 @@ test('health reports converters and CORS allows any origin', async () => {
     assert.deepEqual(res.json(), {
       name: 'readr',
       version: '1.1.0',
+      release: null,
       registrationOpen: true,
       converters: { ebook: false, rar: false, ocr: false },
     });

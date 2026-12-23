@@ -5,6 +5,9 @@ import { join, resolve } from 'node:path';
 /** Version reported by `/api/health`; bump together with the protocol in docs/SYNC.md. */
 export const SERVER_VERSION = '1.1.0';
 
+/** Release this build belongs to (`1.0.<run>`), set by the image build; `null` in development. */
+export const RELEASE_VERSION: string | null = process.env.READR_VERSION || null;
+
 /** Default for `SESSION_TTL_DAYS`: half a year without any request signs a device out. */
 export const DEFAULT_SESSION_TTL_DAYS = 180;
 
@@ -18,8 +21,12 @@ export interface Config {
   dataDir: string;
   /** HS256 signing secret for session tokens. */
   jwtSecret: string;
-  /** Whether users other than the very first one may register themselves. */
+  /** Whether anyone may register, until an admin changes it in the app. */
   allowRegistration: boolean;
+  /** Login name of the admin created on first start. */
+  adminUsername: string;
+  /** Password of that admin; generated and logged once when not set. */
+  adminPassword: string | null;
   /** Upload limit for a single file in bytes. */
   maxUploadBytes: number;
   /** Optional directory with a Flutter web build served for non-API paths. */
@@ -57,6 +64,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     dataDir,
     jwtSecret: env.JWT_SECRET && env.JWT_SECRET.length > 0 ? env.JWT_SECRET : loadOrCreateSecret(dataDir),
     allowRegistration: parseBoolean(env.ALLOW_REGISTRATION),
+    adminUsername: env.ADMIN_USERNAME?.trim() || 'admin',
+    adminPassword: env.ADMIN_PASSWORD && env.ADMIN_PASSWORD.length > 0 ? env.ADMIN_PASSWORD : null,
     maxUploadBytes: parseInteger(env.MAX_UPLOAD_MB, 500, 'MAX_UPLOAD_MB') * 1024 * 1024,
     staticDir: env.STATIC_DIR ? resolve(env.STATIC_DIR) : null,
     logLevel: env.LOG_LEVEL ?? 'info',

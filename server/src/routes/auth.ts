@@ -32,7 +32,7 @@ interface LoginBody {
  * @param options - Shared services.
  */
 export async function publicAuthRoutes(app: FastifyInstance, { services }: RouteOptions): Promise<void> {
-  const { users, tokens, config } = services;
+  const { users, tokens, settings } = services;
 
   async function openSession(user: User, deviceName: string | undefined): Promise<{ token: string; user: User; sessionId: string }> {
     const session = users.createSession(user.id, deviceName?.trim() || DEFAULT_DEVICE_NAME);
@@ -61,7 +61,7 @@ export async function publicAuthRoutes(app: FastifyInstance, { services }: Route
       const { username, password, displayName, deviceName } = request.body;
       // Hash before the transaction: scrypt is async and must not hold the write lock.
       const passwordHash = await hashPassword(password);
-      const result = users.create({ username, displayName: displayName?.trim() || username, passwordHash }, config.allowRegistration);
+      const result = users.create({ username, displayName: displayName?.trim() || username, passwordHash }, settings.registrationOpen());
       if (result === 'closed') {
         throw new ApiError(403, 'registration_closed', 'Registration is closed on this server');
       }

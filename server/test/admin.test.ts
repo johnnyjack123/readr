@@ -236,3 +236,36 @@ test('the last admin cannot be deleted', async () => {
     await server.close();
   }
 });
+
+test('admins open and close registration at runtime, over the environment default', async () => {
+  const { server, admin, user } = await setup();
+  try {
+    assert.equal((await call(server, user, 'GET', '/api/admin/settings')).statusCode, 403);
+    assert.deepEqual((await call(server, admin, 'GET', '/api/admin/settings')).json(), { registrationOpen: true });
+
+    const closed = await call(server, admin, 'PATCH', '/api/admin/settings', { registrationOpen: false });
+    assert.deepEqual(closed.json(), { registrationOpen: false });
+    assert.equal((await server.app.inject({ method: 'GET', url: '/api/health' })).json().registrationOpen, false);
+    const rejected = await server.app.inject({
+      method: 'POST',
+      url: '/api/auth/register',
+      payload: { username: 'carol', password: 'carol password 1' },
+    });
+    assert.equal(rejected.statusCode, 403);
+    assert.equal(rejected.json().error, 'registration_closed');
+
+    await call(server, admin, 'PATCH', '/api/admin/settings', { registrationOpen: true });
+    const carol = await server.app.inject({
+      method: 'POST',
+      url: '/api/auth/register',
+      payload: { username: 'carol', password: 'carol password 1' },
+    });
+    assert.equal(carol.statusCode, 201);
+    assert.equal(carol.json().user.isAdmin, false);
+
+    const bad = await call(server, admin, 'PATCH', '/api/admin/settings', { registrationOpen: 'yes' });
+    assert.equal(bad.statusCode, 400);
+  } finally {
+    await server.close();
+  }
+});
