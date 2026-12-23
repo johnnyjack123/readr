@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/cupertino.dart' show cupertinoTextSelectionHandleControls;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +10,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import '../../app/providers.dart';
+import '../../app/transitions.dart';
 import '../../app/repositories.dart';
 import '../../core/design/tokens.dart';
 import '../../core/util/format.dart';
@@ -32,6 +34,69 @@ const _smartInvert = ColorFilter.matrix([
   -0.426, -1.43, 0.856, 0, 255,
   0, 0, 0, 1, 0,
 ]);
+
+/// [_smartInvert] is its own inverse, so a colour put through it once shows
+/// as itself inside the inverted viewer.
+Color _throughSmartInvert(Color c) {
+  final r = c.r * 255;
+  final g = c.g * 255;
+  final b = c.b * 255;
+  double ch(double v) => (v / 255).clamp(0.0, 1.0);
+  return Color.from(
+    alpha: c.a,
+    red: ch(0.574 * r - 1.43 * g - 0.144 * b + 255),
+    green: ch(-0.426 * r - 0.43 * g - 0.144 * b + 255),
+    blue: ch(-0.426 * r - 1.43 * g + 0.856 * b + 255),
+  );
+}
+
+/// A text selection handle as the platform draws it, in a finger-sized box
+/// whose corner touching the text is the handle's tip: top right for the
+/// start, top left for the end.
+class _SelectionHandle extends StatelessWidget {
+  const _SelectionHandle({required this.start, required this.lineHeight, required this.color});
+
+  final bool start;
+  final double lineHeight;
+  final Color color;
+
+  static const extent = kMinInteractiveDimension;
+
+  @override
+  Widget build(BuildContext context) {
+    final controls = switch (Theme.of(context).platform) {
+      TargetPlatform.iOS || TargetPlatform.macOS => cupertinoTextSelectionHandleControls,
+      _ => materialTextSelectionHandleControls,
+    };
+    final type = start ? TextSelectionHandleType.left : TextSelectionHandleType.right;
+    final size = controls.getHandleSize(lineHeight);
+    final anchor = controls.getHandleAnchor(type, lineHeight);
+    // The tip (the anchor) goes to the box's corner at the text.
+    final tip = start ? const Offset(extent, 0) : Offset.zero;
+    // The whole box takes the touch, not just the drawn drop.
+    return SizedBox.square(
+      dimension: extent,
+      child: ColoredBox(
+        color: const Color(0x00000000),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              left: tip.dx - anchor.dx,
+              top: tip.dy - anchor.dy,
+              width: size.width,
+              height: size.height,
+              child: TextSelectionTheme(
+                data: TextSelectionTheme.of(context).copyWith(selectionHandleColor: color),
+                child: controls.buildHandle(context, type, lineHeight),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 /// A PDF page as a bookmark preview, on the page's own white paper.
 Widget pdfPagePreview(PdfDocument doc, int page) => PdfPageView(
@@ -620,6 +685,19 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
           // About six rendered pages at desktop size; pdfrx re-renders the
           // rest on demand.
           maxImageBytesCachedOnMemory: 24 * 1024 * 1024,
+          // The platform's own selection handles instead of pdfrx's
+          // triangles; both hang below the line like in a text field.
+          textSelectionParams: PdfTextSelectionParams(
+            buildSelectionHandle: (context, anchor, state) => _SelectionHandle(
+              start: anchor.type == PdfTextSelectionAnchorType.a,
+              lineHeight: anchor.rect.height * _ctrl.currentZoom,
+              color: dark ? _throughSmartInvert(c.accent) : c.accent,
+            ),
+            calcSelectionHandleOffset: (context, anchor, state) => anchor.type == PdfTextSelectionAnchorType.a
+                // pdfrx sets the start handle's bottom at the top of the line.
+                ? Offset(0, anchor.rect.height * _ctrl.currentZoom + _SelectionHandle.extent)
+                : Offset.zero,
+          ),
           matchTextColor: c.accent.withValues(alpha: 0.22),
           activeMatchTextColor: c.accent.withValues(alpha: 0.5),
           pagePaintCallbacks: [if (_searchOpen && _searcher != null) _searcher!.pageTextMatchPaintCallback],
@@ -641,179 +719,188 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
       return viewer;
     }
 
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): () {
-          if (_searchOpen) {
-            _closeSearch();
-          } else if (_tool != null) {
-            _setTool(null);
-          } else {
-            widget.onClose();
-          }
+    // A swipe to the right goes back only while the page fits the width:
+    // zoomed in, it pans; tools draw; a selection's handles drag.
+    return SwipeBackGuard(
+      allow: () =>
+          _tool == null &&
+          (!_ctrl.isReady ||
+              (!_ctrl.textSelectionDelegate.hasSelectedText &&
+                  _ctrl.documentSize.width * _ctrl.currentZoom <= _ctrl.viewSize.width + 2)),
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): () {
+            if (_searchOpen) {
+              _closeSearch();
+            } else if (_tool != null) {
+              _setTool(null);
+            } else {
+              widget.onClose();
+            }
+          },
+          const SingleActivator(LogicalKeyboardKey.keyF, control: true): _openSearch,
+          const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _openSearch,
+          const SingleActivator(LogicalKeyboardKey.keyZ, control: true): () => setState(_history.undo),
+          const SingleActivator(LogicalKeyboardKey.keyY, control: true): () => setState(_history.redo),
         },
-        const SingleActivator(LogicalKeyboardKey.keyF, control: true): _openSearch,
-        const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _openSearch,
-        const SingleActivator(LogicalKeyboardKey.keyZ, control: true): () => setState(_history.undo),
-        const SingleActivator(LogicalKeyboardKey.keyY, control: true): () => setState(_history.redo),
-      },
-      child: Focus(
-        autofocus: true,
-        focusNode: _keys,
-        child: GlassStage(
-          child: ColoredBox(
-            color: paper,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: GlassBackdrop(
-                    child: ColoredBox(
-                      color: Color.lerp(paper, ink, 0.07)!,
-                      child: LayoutBuilder(builder: (context, box) => viewerFor(box.maxWidth)),
-                    ),
-                  ),
-                ),
-                // While a tool is active, single-pointer input draws instead of
-                // scrolling; the wheel still turns pages.
-                if (tool != null)
+        child: Focus(
+          autofocus: true,
+          focusNode: _keys,
+          child: GlassStage(
+            child: ColoredBox(
+              color: paper,
+              child: Stack(
+                children: [
                   Positioned.fill(
-                    child: Listener(
-                      behavior: HitTestBehavior.opaque,
-                      onPointerDown: _pointerDown,
-                      onPointerMove: _pointerMove,
-                      onPointerUp: _pointerUp,
-                      onPointerCancel: (_) {
-                        _activePointer = null;
-                        _live.value = null;
-                      },
-                      onPointerSignal: (e) {
-                        if (e is PointerScrollEvent) {
-                          _ctrl.goToPage(pageNumber: (_page + (e.scrollDelta.dy > 0 ? 1 : -1)).clamp(1, _count));
-                        }
-                      },
-                      child: MouseRegion(
-                        cursor: tool == InkTool.textbox ? SystemMouseCursors.text : SystemMouseCursors.precise,
+                    child: GlassBackdrop(
+                      child: ColoredBox(
+                        color: Color.lerp(paper, ink, 0.07)!,
+                        child: LayoutBuilder(builder: (context, box) => viewerFor(box.maxWidth)),
                       ),
                     ),
                   ),
-                ReaderChrome(
-                  visible: _chrome,
-                  pinned: pinned,
-                  title: widget.book.title,
-                  subtitle: l.commonPageOf(_page, _count),
-                  onBack: widget.onClose,
-                  actions: [
-                    IconBtn(icon: LucideIcons.search, label: l.readerSearch, color: c.onChrome, onTap: _openSearch),
-                    IconBtn(
-                      icon: LucideIcons.penLine,
-                      label: l.readerAnnotate,
-                      color: c.onChrome,
-                      active: tool != null,
-                      activeColor: c.onAccent,
-                      activeBackground: c.accent,
-                      onTap: () => _setTool(tool == null ? InkTool.marker : null),
-                    ),
-                    IconBtn(
-                      icon: LucideIcons.wrapText,
-                      label: l.readerReflow,
-                      color: c.onChrome,
-                      onTap: () async {
-                        final hasText = (await analysePdf(widget.document, layer: widget.textLayer)).hasText;
-                        if (!context.mounted) return;
-                        if (!hasText) {
-                          toast(context, l.readerNoTextLayer);
-                          return;
-                        }
-                        _saveProgress();
-                        await _enterReflow();
-                      },
-                    ),
-                    IconBtn(icon: LucideIcons.listTree, label: l.readerContents, color: c.onChrome, onTap: _openToc),
-                    IconBtn(
-                      icon: LucideIcons.sunMoon,
-                      label: l.readerPaper,
-                      color: c.onChrome,
-                      onTap: () => showReadrSheet(context, (_) => const ReaderSettingsSheet(reflowable: false)),
-                    ),
-                    IconBtn(
-                      icon: here ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
-                      label: here ? l.readerBookmarkRemove : l.readerBookmarkAdd,
-                      color: c.onChrome,
-                      active: here,
-                      activeColor: c.onChrome,
-                      onTap: () => _toggleBookmark(marks),
-                    ),
-                  ],
-                  bottom: ReaderScrubber(
-                    percent: _percent,
-                    label: '${l.commonPageOf(_page, _count)} · ${Fmt.percent(_percent)}',
-                    preview: (v) => l.commonPage((v * (_count - 1)).round() + 1),
-                    onSeek: (v) => _ctrl.goToPage(pageNumber: (v * (_count - 1)).round() + 1),
-                  ),
-                ),
-                Positioned.fill(
-                  child: FloatingPanel(
-                    visible: tool != null,
-                    margin: EdgeInsets.fromLTRB(
-                      t.space.md,
-                      ReaderChrome.reserve(context),
-                      t.space.md,
-                      ReaderChrome.reserveBottom(context, visible: _chrome),
-                    ),
-                    builder: (context, grip) => FittedBox(
-                      child: AnnotationToolbar(
-                        grip: grip,
-                        tool: tool ?? InkTool.marker,
-                        color: _colorFor(tool ?? InkTool.marker),
-                        onTool: _setTool,
-                        onColor: (col) => setState(() => _toolColors[tool ?? InkTool.marker] = col),
-                        onUndo: _history.canUndo ? () => setState(_history.undo) : null,
-                        onRedo: _history.canRedo ? () => setState(_history.redo) : null,
-                        onDone: () => _setTool(null),
+                  // While a tool is active, single-pointer input draws instead of
+                  // scrolling; the wheel still turns pages.
+                  if (tool != null)
+                    Positioned.fill(
+                      child: Listener(
+                        behavior: HitTestBehavior.opaque,
+                        onPointerDown: _pointerDown,
+                        onPointerMove: _pointerMove,
+                        onPointerUp: _pointerUp,
+                        onPointerCancel: (_) {
+                          _activePointer = null;
+                          _live.value = null;
+                        },
+                        onPointerSignal: (e) {
+                          if (e is PointerScrollEvent) {
+                            _ctrl.goToPage(pageNumber: (_page + (e.scrollDelta.dy > 0 ? 1 : -1)).clamp(1, _count));
+                          }
+                        },
+                        child: MouseRegion(
+                          cursor: tool == InkTool.textbox ? SystemMouseCursors.text : SystemMouseCursors.precise,
+                        ),
                       ),
                     ),
+                  ReaderChrome(
+                    visible: _chrome,
+                    pinned: pinned,
+                    title: widget.book.title,
+                    subtitle: l.commonPageOf(_page, _count),
+                    onBack: widget.onClose,
+                    actions: [
+                      IconBtn(icon: LucideIcons.search, label: l.readerSearch, color: c.onChrome, onTap: _openSearch),
+                      IconBtn(
+                        icon: LucideIcons.penLine,
+                        label: l.readerAnnotate,
+                        color: c.onChrome,
+                        active: tool != null,
+                        activeColor: c.onAccent,
+                        activeBackground: c.accent,
+                        onTap: () => _setTool(tool == null ? InkTool.marker : null),
+                      ),
+                      IconBtn(
+                        icon: LucideIcons.wrapText,
+                        label: l.readerReflow,
+                        color: c.onChrome,
+                        onTap: () async {
+                          final hasText = (await analysePdf(widget.document, layer: widget.textLayer)).hasText;
+                          if (!context.mounted) return;
+                          if (!hasText) {
+                            toast(context, l.readerNoTextLayer);
+                            return;
+                          }
+                          _saveProgress();
+                          await _enterReflow();
+                        },
+                      ),
+                      IconBtn(icon: LucideIcons.listTree, label: l.readerContents, color: c.onChrome, onTap: _openToc),
+                      IconBtn(
+                        icon: LucideIcons.sunMoon,
+                        label: l.readerPaper,
+                        color: c.onChrome,
+                        onTap: () => showReadrSheet(context, (_) => const ReaderSettingsSheet(reflowable: false)),
+                      ),
+                      IconBtn(
+                        icon: here ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
+                        label: here ? l.readerBookmarkRemove : l.readerBookmarkAdd,
+                        color: c.onChrome,
+                        active: here,
+                        activeColor: c.onChrome,
+                        onTap: () => _toggleBookmark(marks),
+                      ),
+                    ],
+                    bottom: ReaderScrubber(
+                      percent: _percent,
+                      label: '${l.commonPageOf(_page, _count)} · ${Fmt.percent(_percent)}',
+                      preview: (v) => l.commonPage((v * (_count - 1)).round() + 1),
+                      onSeek: (v) => _ctrl.goToPage(pageNumber: (v * (_count - 1)).round() + 1),
+                    ),
                   ),
-                ),
-                if (_searchOpen)
-                  Positioned(
-                    top: pinned || _chrome
-                        ? ReaderChrome.reserve(context)
-                        : MediaQuery.paddingOf(context).top + t.space.sm,
-                    left: t.space.md,
-                    right: t.space.md,
-                    child: Align(
-                      alignment: Alignment.topRight,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 520),
-                        child: ReaderSearchBar(
-                          controller: _searchText,
-                          focusNode: _searchFocus,
-                          onChanged: _searchChanged,
-                          onNext: () => _stepHit(1),
-                          onPrevious: () => _stepHit(-1),
-                          onClose: _closeSearch,
-                          current: _matchTarget ?? _searcher?.currentIndex,
-                          total: _searcher?.matches.length ?? 0,
-                          searching: _searcher?.isSearching ?? false,
+                  Positioned.fill(
+                    child: FloatingPanel(
+                      visible: tool != null,
+                      margin: EdgeInsets.fromLTRB(
+                        t.space.md,
+                        ReaderChrome.reserve(context),
+                        t.space.md,
+                        ReaderChrome.reserveBottom(context, visible: _chrome),
+                      ),
+                      builder: (context, grip) => FittedBox(
+                        child: AnnotationToolbar(
+                          grip: grip,
+                          tool: tool ?? InkTool.marker,
+                          color: _colorFor(tool ?? InkTool.marker),
+                          onTool: _setTool,
+                          onColor: (col) => setState(() => _toolColors[tool ?? InkTool.marker] = col),
+                          onUndo: _history.canUndo ? () => setState(_history.undo) : null,
+                          onRedo: _history.canRedo ? () => setState(_history.redo) : null,
+                          onDone: () => _setTool(null),
                         ),
                       ),
                     ),
                   ),
-                Positioned(
-                  top: inset,
-                  right: 24,
-                  child: ClipRect(
-                    child: IgnorePointer(
-                      child: AnimatedSlide(
-                        duration: context.motion.medium,
-                        curve: context.motion.emphasized,
-                        offset: here ? Offset.zero : const Offset(0, -1.2),
-                        child: Icon(Icons.bookmark_rounded, size: 40, color: c.accent),
+                  if (_searchOpen)
+                    Positioned(
+                      top: pinned || _chrome
+                          ? ReaderChrome.reserve(context)
+                          : MediaQuery.paddingOf(context).top + t.space.sm,
+                      left: t.space.md,
+                      right: t.space.md,
+                      child: Align(
+                        alignment: Alignment.topRight,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 520),
+                          child: ReaderSearchBar(
+                            controller: _searchText,
+                            focusNode: _searchFocus,
+                            onChanged: _searchChanged,
+                            onNext: () => _stepHit(1),
+                            onPrevious: () => _stepHit(-1),
+                            onClose: _closeSearch,
+                            current: _matchTarget ?? _searcher?.currentIndex,
+                            total: _searcher?.matches.length ?? 0,
+                            searching: _searcher?.isSearching ?? false,
+                          ),
+                        ),
+                      ),
+                    ),
+                  Positioned(
+                    top: inset,
+                    right: 24,
+                    child: ClipRect(
+                      child: IgnorePointer(
+                        child: AnimatedSlide(
+                          duration: context.motion.medium,
+                          curve: context.motion.emphasized,
+                          offset: here ? Offset.zero : const Offset(0, -1.2),
+                          child: Icon(Icons.bookmark_rounded, size: 40, color: c.accent),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

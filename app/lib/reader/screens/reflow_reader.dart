@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/cupertino.dart' show cupertinoTextSelectionHandleControls;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app/providers.dart';
+import '../../app/transitions.dart';
 import '../../app/repositories.dart';
 import '../../app/settings.dart';
 import '../../core/design/tokens.dart';
@@ -124,6 +126,16 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
   Rect? _barAt;
   Offset _dragFrom = Offset.zero;
   Offset _dragAt = Offset.zero;
+
+  /// The selection was made by touch, so it gets the platform's handles to
+  /// widen or narrow it.
+  bool _selByTouch = false;
+
+  /// The handle being dragged, and how far the touch sits from the text
+  /// position it moves (the handle hangs below the line).
+  bool? _dragsEnd;
+  Offset _handleGrab = Offset.zero;
+  final _stackKey = GlobalKey();
 
   // Annotating: the marker turns drags into highlights, the eraser removes
   // highlights it touches. Null while reading.
@@ -872,226 +884,239 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     final c = t.colors;
     final l = context.l10n;
 
-    return LayoutBuilder(
-      builder: (context, box) {
-        final viewport = box.biggest;
-        final pinned = ReaderChrome.pinnedFor(context);
-        var padding = style.pagePadding(viewport, MediaQuery.paddingOf(context));
-        if (pinned) padding = padding.copyWith(top: math.max(padding.top, ReaderChrome.reserve(context) + t.space.lg));
-        _startPad = math.max(padding.top, ReaderChrome.reserve(context) + t.space.md);
-        final key =
-            '${style.layoutKey}|${viewport.width.round()}x${viewport.height.round()}|${settings.readerMode.name}';
-        if (key != _layoutKey) {
-          _layoutKey = key;
-          _style = style;
-          _viewport = viewport;
-          _padding = padding;
-          _ready = false;
-          WidgetsBinding.instance.addPostFrameCallback((_) => _relayout());
-        } else {
-          // Colour-only changes don't need a new layout.
-          _style = style;
-        }
+    // The marker draws and a selection's handles drag sideways too.
+    return SwipeBackGuard(
+      allow: () => _tool == null && _sel == null,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final viewport = box.biggest;
+          final pinned = ReaderChrome.pinnedFor(context);
+          var padding = style.pagePadding(viewport, MediaQuery.paddingOf(context));
+          if (pinned) {
+            padding = padding.copyWith(top: math.max(padding.top, ReaderChrome.reserve(context) + t.space.lg));
+          }
+          _startPad = math.max(padding.top, ReaderChrome.reserve(context) + t.space.md);
+          final key =
+              '${style.layoutKey}|${viewport.width.round()}x${viewport.height.round()}|${settings.readerMode.name}';
+          if (key != _layoutKey) {
+            _layoutKey = key;
+            _style = style;
+            _viewport = viewport;
+            _padding = padding;
+            _ready = false;
+            WidgetsBinding.instance.addPostFrameCallback((_) => _relayout());
+          } else {
+            // Colour-only changes don't need a new layout.
+            _style = style;
+          }
 
-        final Widget content;
-        if (!_ready) {
-          content = ColoredBox(
-            color: style.paper,
-            child: Center(child: CircularProgressIndicator(color: style.inkMuted)),
-          );
-        } else if (settings.readerMode == ReaderMode.paged) {
-          content = _pagedView(style, settings.pageTurn);
-        } else {
-          content = _scrollView(style);
-        }
+          final Widget content;
+          if (!_ready) {
+            content = ColoredBox(
+              color: style.paper,
+              child: Center(child: CircularProgressIndicator(color: style.inkMuted)),
+            );
+          } else if (settings.readerMode == ReaderMode.paged) {
+            content = _pagedView(style, settings.pageTurn);
+          } else {
+            content = _scrollView(style);
+          }
 
-        final here = _bookmarkHere(marks) != null;
-        final total = _pageTotal;
-        final page = _pageNumber;
-        return CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.arrowRight): () => _turn(1),
-            const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _turn(-1),
-            const SingleActivator(LogicalKeyboardKey.pageDown): () => _turn(1),
-            const SingleActivator(LogicalKeyboardKey.pageUp): () => _turn(-1),
-            const SingleActivator(LogicalKeyboardKey.space): () => _turn(1),
-            const SingleActivator(LogicalKeyboardKey.keyC, control: true): _copySelection,
-            const SingleActivator(LogicalKeyboardKey.keyC, meta: true): _copySelection,
-            const SingleActivator(LogicalKeyboardKey.keyZ, control: true): () => setState(_history.undo),
-            const SingleActivator(LogicalKeyboardKey.keyY, control: true): () => setState(_history.redo),
-            const SingleActivator(LogicalKeyboardKey.keyF, control: true): _openSearch,
-            const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _openSearch,
-            const SingleActivator(LogicalKeyboardKey.escape): () {
-              if (_searchOpen) {
-                _closeSearch();
-              } else if (_sel != null) {
-                _clearSelection();
-              } else if (_tool != null) {
-                setState(() => _tool = null);
-              } else {
-                widget.onClose();
-              }
+          final here = _bookmarkHere(marks) != null;
+          final total = _pageTotal;
+          final page = _pageNumber;
+          return CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.arrowRight): () => _turn(1),
+              const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _turn(-1),
+              const SingleActivator(LogicalKeyboardKey.pageDown): () => _turn(1),
+              const SingleActivator(LogicalKeyboardKey.pageUp): () => _turn(-1),
+              const SingleActivator(LogicalKeyboardKey.space): () => _turn(1),
+              const SingleActivator(LogicalKeyboardKey.keyC, control: true): _copySelection,
+              const SingleActivator(LogicalKeyboardKey.keyC, meta: true): _copySelection,
+              const SingleActivator(LogicalKeyboardKey.keyZ, control: true): () => setState(_history.undo),
+              const SingleActivator(LogicalKeyboardKey.keyY, control: true): () => setState(_history.redo),
+              const SingleActivator(LogicalKeyboardKey.keyF, control: true): _openSearch,
+              const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _openSearch,
+              const SingleActivator(LogicalKeyboardKey.escape): () {
+                if (_searchOpen) {
+                  _closeSearch();
+                } else if (_sel != null) {
+                  _clearSelection();
+                } else if (_tool != null) {
+                  setState(() => _tool = null);
+                } else {
+                  widget.onClose();
+                }
+              },
             },
-          },
-          child: Focus(
-            autofocus: true,
-            focusNode: _keys,
-            child: GlassStage(
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: GlassBackdrop(
-                      child: ColoredBox(
-                        color: style.paper,
-                        child: NotificationListener<ScrollStartNotification>(
-                          onNotification: (n) {
-                            if (n.dragDetails != null) _userMoved();
-                            return false;
-                          },
-                          child: AnimatedSwitcher(duration: context.motion.medium, child: content),
-                        ),
-                      ),
-                    ),
-                  ),
-                  // Bookmark ribbon on the page corner.
-                  Positioned(
-                    top: pinned ? ReaderChrome.reserve(context) : 0,
-                    right: padding.right * 0.4 + 8,
-                    child: ClipRect(
-                      child: IgnorePointer(
-                        child: AnimatedSlide(
-                          duration: context.motion.medium,
-                          curve: context.motion.emphasized,
-                          offset: here ? Offset.zero : const Offset(0, -1.2),
-                          child: Icon(Icons.bookmark_rounded, size: 40, color: style.accent),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (_sel != null && _barAt != null)
+            child: Focus(
+              autofocus: true,
+              focusNode: _keys,
+              child: GlassStage(
+                child: Stack(
+                  key: _stackKey,
+                  children: [
                     Positioned.fill(
-                      child: CustomSingleChildLayout(
-                        delegate: _AnchorLayout(_barAt!, EdgeInsets.all(t.space.md)),
-                        child: _SelectionBar(
-                          onCopy: _copySelection,
-                          onColor: (col) {
-                            _highlight(_sel!, col);
-                            _clearSelection();
-                          },
-                          onNote: _noteOnSelection,
-                        ),
-                      ),
-                    ),
-                  ReaderChrome(
-                    visible: _chrome,
-                    pinned: pinned,
-                    title: widget.book.title,
-                    subtitle: [
-                      if (_sectionTitle != widget.book.title) _sectionTitle,
-                      if (page != null) total != null ? l.commonPageOf(page, total) : l.commonPage(page),
-                    ].join(' · '),
-                    onBack: widget.onClose,
-                    actions: [
-                      IconBtn(icon: LucideIcons.search, label: l.readerSearch, color: c.onChrome, onTap: _openSearch),
-                      IconBtn(
-                        icon: LucideIcons.penLine,
-                        label: l.readerAnnotate,
-                        color: c.onChrome,
-                        active: _tool != null,
-                        activeColor: c.onAccent,
-                        activeBackground: c.accent,
-                        onTap: () => setState(() {
-                          _tool = _tool == null ? InkTool.marker : null;
-                          _sel = null;
-                          _barAt = null;
-                        }),
-                      ),
-                      ...widget.extraActions,
-                      IconBtn(icon: LucideIcons.listTree, label: l.readerContents, color: c.onChrome, onTap: _openToc),
-                      IconBtn(
-                        icon: LucideIcons.aLargeSmall,
-                        label: l.readerAppearance,
-                        color: c.onChrome,
-                        onTap: () => showReadrSheet(context, (_) => const ReaderSettingsSheet(), scrollable: true),
-                      ),
-                      IconBtn(
-                        icon: here ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
-                        label: here ? l.readerBookmarkRemove : l.readerBookmarkAdd,
-                        color: c.onChrome,
-                        active: here,
-                        activeColor: c.onChrome,
-                        onTap: () => _toggleBookmark(marks),
-                      ),
-                    ],
-                    bottom: ReaderScrubber(
-                      percent: _percent,
-                      label: [
-                        if (page != null) total != null ? l.commonPageOf(page, total) : l.commonPage(page),
-                        Fmt.percent(_percent),
-                      ].join(' · '),
-                      preview: (v) => widget.pageLocators && total != null
-                          ? l.commonPage((v * (total - 1)).round() + 1)
-                          : Fmt.percent(v),
-                      onSeek: _seekPercent,
-                    ),
-                  ),
-                  if (_searchOpen)
-                    Positioned(
-                      top: pinned || _chrome
-                          ? ReaderChrome.reserve(context)
-                          : MediaQuery.paddingOf(context).top + t.space.sm,
-                      left: t.space.md,
-                      right: t.space.md,
-                      child: Align(
-                        alignment: Alignment.topRight,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 520),
-                          child: ReaderSearchBar(
-                            controller: _searchText,
-                            focusNode: _searchFocus,
-                            onChanged: _searchChanged,
-                            onNext: () => _stepHit(1),
-                            onPrevious: () => _stepHit(-1),
-                            onClose: _closeSearch,
-                            current: _hit,
-                            total: _hits.length,
-                            searching: _searching,
+                      child: GlassBackdrop(
+                        child: ColoredBox(
+                          color: style.paper,
+                          child: NotificationListener<ScrollStartNotification>(
+                            onNotification: (n) {
+                              if (n.dragDetails != null) _userMoved();
+                              return false;
+                            },
+                            child: AnimatedSwitcher(duration: context.motion.medium, child: content),
                           ),
                         ),
                       ),
                     ),
-                  // Reflowed text has no fixed page geometry, so only tools
-                  // anchored to the text itself make sense here.
-                  Positioned.fill(
-                    child: FloatingPanel(
-                      visible: _tool != null,
-                      margin: EdgeInsets.fromLTRB(
-                        t.space.md,
-                        ReaderChrome.reserve(context),
-                        t.space.md,
-                        ReaderChrome.reserveBottom(context, visible: _chrome),
-                      ),
-                      builder: (context, grip) => FittedBox(
-                        child: AnnotationToolbar(
-                          grip: grip,
-                          tools: const [InkTool.marker, InkTool.eraser],
-                          tool: _tool ?? InkTool.marker,
-                          color: _marker,
-                          onTool: (k) => setState(() => _tool = k),
-                          onColor: (col) => setState(() => _marker = col),
-                          onUndo: _history.canUndo ? () => setState(_history.undo) : null,
-                          onRedo: _history.canRedo ? () => setState(_history.redo) : null,
-                          onDone: () => setState(() => _tool = null),
+                    // Bookmark ribbon on the page corner.
+                    Positioned(
+                      top: pinned ? ReaderChrome.reserve(context) : 0,
+                      right: padding.right * 0.4 + 8,
+                      child: ClipRect(
+                        child: IgnorePointer(
+                          child: AnimatedSlide(
+                            duration: context.motion.medium,
+                            curve: context.motion.emphasized,
+                            offset: here ? Offset.zero : const Offset(0, -1.2),
+                            child: Icon(Icons.bookmark_rounded, size: 40, color: style.accent),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                    if (_sel != null && _selByTouch && _ready) Positioned.fill(child: _selectionHandles(style)),
+                    if (_sel != null && _barAt != null)
+                      Positioned.fill(
+                        child: CustomSingleChildLayout(
+                          delegate: _AnchorLayout(_barAt!, EdgeInsets.all(t.space.md)),
+                          child: _SelectionBar(
+                            onCopy: _copySelection,
+                            onColor: (col) {
+                              _highlight(_sel!, col);
+                              _clearSelection();
+                            },
+                            onNote: _noteOnSelection,
+                          ),
+                        ),
+                      ),
+                    ReaderChrome(
+                      visible: _chrome,
+                      pinned: pinned,
+                      title: widget.book.title,
+                      subtitle: [
+                        if (_sectionTitle != widget.book.title) _sectionTitle,
+                        if (page != null) total != null ? l.commonPageOf(page, total) : l.commonPage(page),
+                      ].join(' · '),
+                      onBack: widget.onClose,
+                      actions: [
+                        IconBtn(icon: LucideIcons.search, label: l.readerSearch, color: c.onChrome, onTap: _openSearch),
+                        IconBtn(
+                          icon: LucideIcons.penLine,
+                          label: l.readerAnnotate,
+                          color: c.onChrome,
+                          active: _tool != null,
+                          activeColor: c.onAccent,
+                          activeBackground: c.accent,
+                          onTap: () => setState(() {
+                            _tool = _tool == null ? InkTool.marker : null;
+                            _sel = null;
+                            _barAt = null;
+                          }),
+                        ),
+                        ...widget.extraActions,
+                        IconBtn(
+                          icon: LucideIcons.listTree,
+                          label: l.readerContents,
+                          color: c.onChrome,
+                          onTap: _openToc,
+                        ),
+                        IconBtn(
+                          icon: LucideIcons.aLargeSmall,
+                          label: l.readerAppearance,
+                          color: c.onChrome,
+                          onTap: () => showReadrSheet(context, (_) => const ReaderSettingsSheet(), scrollable: true),
+                        ),
+                        IconBtn(
+                          icon: here ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
+                          label: here ? l.readerBookmarkRemove : l.readerBookmarkAdd,
+                          color: c.onChrome,
+                          active: here,
+                          activeColor: c.onChrome,
+                          onTap: () => _toggleBookmark(marks),
+                        ),
+                      ],
+                      bottom: ReaderScrubber(
+                        percent: _percent,
+                        label: [
+                          if (page != null) total != null ? l.commonPageOf(page, total) : l.commonPage(page),
+                          Fmt.percent(_percent),
+                        ].join(' · '),
+                        preview: (v) => widget.pageLocators && total != null
+                            ? l.commonPage((v * (total - 1)).round() + 1)
+                            : Fmt.percent(v),
+                        onSeek: _seekPercent,
+                      ),
+                    ),
+                    if (_searchOpen)
+                      Positioned(
+                        top: pinned || _chrome
+                            ? ReaderChrome.reserve(context)
+                            : MediaQuery.paddingOf(context).top + t.space.sm,
+                        left: t.space.md,
+                        right: t.space.md,
+                        child: Align(
+                          alignment: Alignment.topRight,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 520),
+                            child: ReaderSearchBar(
+                              controller: _searchText,
+                              focusNode: _searchFocus,
+                              onChanged: _searchChanged,
+                              onNext: () => _stepHit(1),
+                              onPrevious: () => _stepHit(-1),
+                              onClose: _closeSearch,
+                              current: _hit,
+                              total: _hits.length,
+                              searching: _searching,
+                            ),
+                          ),
+                        ),
+                      ),
+                    // Reflowed text has no fixed page geometry, so only tools
+                    // anchored to the text itself make sense here.
+                    Positioned.fill(
+                      child: FloatingPanel(
+                        visible: _tool != null,
+                        margin: EdgeInsets.fromLTRB(
+                          t.space.md,
+                          ReaderChrome.reserve(context),
+                          t.space.md,
+                          ReaderChrome.reserveBottom(context, visible: _chrome),
+                        ),
+                        builder: (context, grip) => FittedBox(
+                          child: AnnotationToolbar(
+                            grip: grip,
+                            tools: const [InkTool.marker, InkTool.eraser],
+                            tool: _tool ?? InkTool.marker,
+                            color: _marker,
+                            onTool: (k) => setState(() => _tool = k),
+                            onColor: (col) => setState(() => _marker = col),
+                            onUndo: _history.canUndo ? () => setState(_history.undo) : null,
+                            onRedo: _history.canRedo ? () => setState(_history.redo) : null,
+                            onDone: () => setState(() => _tool = null),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
@@ -1255,7 +1280,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     return null;
   }
 
-  void _selectStart(Offset local) {
+  void _selectStart(Offset local, {bool touch = false}) {
     _dragFrom = local;
     _dragAt = local;
     final h = _hitText(local);
@@ -1265,6 +1290,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     _selTo = h.wordEnd;
     setState(() {
       _barAt = null;
+      _selByTouch = touch;
       _sel = (h.section, h.wordStart, h.wordEnd);
     });
   }
@@ -1291,6 +1317,209 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
       return;
     }
     setState(() => _barAt = Rect.fromPoints(_dragFrom, _dragAt));
+  }
+
+  // ------------------------------------------------------ selection handles
+
+  /// Where the selection's start (or end) sits: the bottom of the caret and
+  /// the height of its line. In scroll mode in content coordinates (the
+  /// scroll offset not taken off), in paged mode in reader coordinates.
+  (Offset, double)? _selectionEnd(int s, int offset, {required bool start}) {
+    final style = _style;
+    final section = _sections[s];
+    if (style == null || section == null) return null;
+    bool inside(DocBlock b, int from) {
+      final local = offset - b.offset;
+      return b.isText && (start ? local >= from && local < b.length : local > from && local <= b.length);
+    }
+
+    if (_mode == ReaderMode.paged) {
+      final c = _pager;
+      if (c == null || !c.hasClients || _flat.isEmpty) return null;
+      for (final (ps, p) in _flat[(c.page ?? 0).round().clamp(0, _flat.length - 1)]) {
+        final slice = _pages[ps]?[p];
+        if (ps != s || slice == null) continue;
+        for (final item in slice.items) {
+          final b = section.blocks[item.block];
+          if (!inside(b, item.start)) continue;
+          final (x, bottom, h) = _caret(b, item.start, offset - b.offset, start, style);
+          // Past the page's end: the rest of the block is on the next page.
+          if (bottom - h > item.height) continue;
+          return (Offset(_padding.left + x, _padding.top + item.top + bottom), h);
+        }
+      }
+      return null;
+    }
+
+    final hs = _heights[s];
+    final sectionTop = _sectionTop(s);
+    if (hs == null || sectionTop == null) return null;
+    var top = sectionTop;
+    for (var i = 0; i < hs.length && i < section.blocks.length; i++) {
+      final b = section.blocks[i];
+      if (inside(b, 0)) {
+        final spacing = style.spacingBefore(b, i == 0 ? null : section.blocks[i - 1]);
+        final (x, bottom, h) = _caret(b, 0, offset - b.offset, start, style);
+        return (Offset(_padding.left + x, top + spacing + bottom), h);
+      }
+      top += hs[i];
+    }
+    return null;
+  }
+
+  /// Scroll mode: top of section [s] in scroll coordinates (the centre
+  /// section starts at 0, the ones before it above).
+  double? _sectionTop(int s) {
+    if (!_heights.containsKey(s)) return null;
+    var y = 0.0;
+    for (var k = math.min(s, _scrollCenter); k < math.max(s, _scrollCenter); k++) {
+      if (!_heights.containsKey(k) || !_scrollSections.contains(k)) return null;
+      y += _total(k);
+    }
+    return s >= _scrollCenter ? y : -y;
+  }
+
+  /// Caret at [local] in [b] (laid out from [from], like [_hitBlock]):
+  /// x and bottom relative to the block's content box, and the line height.
+  (double, double, double) _caret(DocBlock b, int from, int local, bool start, ReaderStyle style) {
+    final left = _textLeft(b, style);
+    final tp = TextPainter(
+      text: style.span(b, from, b.text.length),
+      textAlign: style.alignFor(b),
+      textDirection: TextDirection.ltr,
+      textScaler: TextScaler.noScaling,
+    )..layout(maxWidth: math.max(10, _contentSize.width - left - (b.boxed ? style.boxPad : 0)));
+    final at = local - from;
+    final boxes = tp.getBoxesForSelection(
+      TextSelection(baseOffset: start ? at : math.max(0, at - 1), extentOffset: start ? at + 1 : at),
+    );
+    final double x;
+    final double bottom;
+    final double h;
+    if (boxes.isEmpty) {
+      final o = tp.getOffsetForCaret(TextPosition(offset: at), Rect.zero);
+      h = tp.preferredLineHeight;
+      x = o.dx;
+      bottom = o.dy + h;
+    } else {
+      final box = start ? boxes.first : boxes.last;
+      x = start ? box.left : box.right;
+      bottom = box.bottom;
+      h = box.bottom - box.top;
+    }
+    tp.dispose();
+    return (left + x, bottom, h);
+  }
+
+  /// The platform's selection handles at both ends of a touch selection.
+  /// In scroll mode they ride along with the text.
+  Widget _selectionHandles(ReaderStyle style) {
+    final sel = _sel!;
+    final a = _selectionEnd(sel.$1, sel.$2, start: true);
+    final b = _selectionEnd(sel.$1, sel.$3, start: false);
+    final controls = switch (Theme.of(context).platform) {
+      TargetPlatform.iOS || TargetPlatform.macOS => cupertinoTextSelectionHandleControls,
+      _ => materialTextSelectionHandleControls,
+    };
+    final scroll = _mode == ReaderMode.scroll ? _scroll : null;
+    final pager = _mode == ReaderMode.paged ? _pager : null;
+    return TextSelectionTheme(
+      data: TextSelectionTheme.of(context).copyWith(selectionHandleColor: style.accent),
+      child: AnimatedBuilder(
+        animation: Listenable.merge([?scroll, ?pager]),
+        builder: (context, _) {
+          // Mid page turn the handles would hang beside moving text.
+          if (pager != null && pager.hasClients && ((pager.page ?? 0) - (pager.page ?? 0).round()).abs() > 0.01) {
+            return const SizedBox.shrink();
+          }
+          final dy = scroll != null && scroll.hasClients ? -scroll.offset : 0.0;
+          return Stack(
+            children: [
+              if (a != null) _handle(controls, TextSelectionHandleType.left, a.$1.translate(0, dy), a.$2, end: false),
+              if (b != null) _handle(controls, TextSelectionHandleType.right, b.$1.translate(0, dy), b.$2, end: true),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _handle(
+    TextSelectionControls controls,
+    TextSelectionHandleType type,
+    Offset at,
+    double lineH, {
+    required bool end,
+  }) {
+    final size = controls.getHandleSize(lineH);
+    final anchor = controls.getHandleAnchor(type, lineH);
+    final box = (at - anchor) & size;
+    // A finger-sized target around the drawn handle.
+    final hit = Rect.fromCenter(
+      center: box.center,
+      width: math.max(kMinInteractiveDimension, box.width),
+      height: math.max(kMinInteractiveDimension, box.height),
+    );
+    return Positioned.fromRect(
+      rect: hit,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        dragStartBehavior: DragStartBehavior.down,
+        onPanStart: (d) => _handleStart(end: end, caret: at.translate(0, -lineH / 2), global: d.globalPosition),
+        onPanUpdate: (d) => _handleMove(d.globalPosition),
+        onPanEnd: (_) => _handleEnd(),
+        onPanCancel: _handleEnd,
+        child: Stack(
+          children: [
+            Positioned.fromRect(rect: box.shift(-hit.topLeft), child: controls.buildHandle(context, type, lineH)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Offset? _toLocal(Offset global) {
+    final box = _stackKey.currentContext?.findRenderObject();
+    return box is RenderBox && box.hasSize ? box.globalToLocal(global) : null;
+  }
+
+  void _handleStart({required bool end, required Offset caret, required Offset global}) {
+    final local = _toLocal(global);
+    if (local == null) return;
+    _dragsEnd = end;
+    // What moves is the text position the handle points at, a line up.
+    _handleGrab = caret - local;
+    setState(() => _barAt = null);
+  }
+
+  void _handleMove(Offset global) {
+    final sel = _sel;
+    final end = _dragsEnd;
+    final local = _toLocal(global);
+    if (sel == null || end == null || local == null) return;
+    final h = _hitText(local + _handleGrab);
+    if (h == null || h.section != sel.$1) return;
+    final fixed = end ? sel.$2 : sel.$3;
+    if (h.offset == fixed) return;
+    // Dragged past the other end: the handles swap roles.
+    final next = (sel.$1, math.min(fixed, h.offset), math.max(fixed, h.offset));
+    if (h.offset < fixed && end || h.offset > fixed && !end) _dragsEnd = !end;
+    if (next == sel) return;
+    Haptics.selection();
+    setState(() => _sel = next);
+  }
+
+  void _handleEnd() {
+    if (_dragsEnd == null) return;
+    _dragsEnd = null;
+    final sel = _sel;
+    if (sel == null) return;
+    // The bar comes back beside the selection as it now is.
+    final a = _selectionEnd(sel.$1, sel.$2, start: true);
+    final b = _selectionEnd(sel.$1, sel.$3, start: false);
+    if (a == null || b == null) return;
+    final dy = _mode == ReaderMode.scroll && (_scroll?.hasClients ?? false) ? -_scroll!.offset : 0.0;
+    setState(() => _barAt = Rect.fromPoints(a.$1.translate(0, dy - a.$2), b.$1.translate(0, dy)));
   }
 
   void _clearSelection() => setState(() {
@@ -1384,7 +1613,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     );
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onLongPressStart: _tool == null ? (d) => _selectStart(d.localPosition) : null,
+      onLongPressStart: _tool == null ? (d) => _selectStart(d.localPosition, touch: true) : null,
       onLongPressMoveUpdate: _tool == null ? (d) => _selectMove(d.localPosition) : null,
       onLongPressEnd: _tool == null ? (_) => _selectEnd() : null,
       onTapUp: _tapUp,
@@ -1666,6 +1895,8 @@ class _SelectionBar extends StatelessWidget {
             Pressable(
               onTap: () => onColor(col),
               radius: BorderRadius.circular(99),
+              pressedScale: 1.12,
+              bulge: true,
               semanticLabel: l.readerHighlight,
               child: SizedBox.square(
                 dimension: t.space.hitTarget,
