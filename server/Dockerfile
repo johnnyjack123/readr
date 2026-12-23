@@ -50,6 +50,10 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
+# Last, so a new release number does not rebuild the layers above.
+ARG READR_VERSION=dev
+ENV READR_VERSION=${READR_VERSION}
+
 # tini reaps the worker processes Calibre and tesseract leave behind.
 ENTRYPOINT ["/usr/bin/tini", "--", "readr-entrypoint"]
 CMD ["node", "dist/index.js"]

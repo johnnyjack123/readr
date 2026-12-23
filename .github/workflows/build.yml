@@ -13,9 +13,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A push to main waits for the run before it instead of cancelling it, so every
+# run gets to its release; only the newest waiting run is kept. Pull requests
+# cancel their older runs.
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -85,7 +88,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
-      - run: flutter build web --release --build-name "$VERSION" --build-number "$BUILD_NUMBER"
+      - run: flutter build web --release --build-name "$VERSION" --build-number "$BUILD_NUMBER" --dart-define=READR_VERSION="$VERSION"
       - uses: actions/upload-artifact@v4
         with: { name: readr-web, path: app/build/web, retention-days: 14 }
 
@@ -111,7 +114,7 @@ jobs:
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
       - run: >-
           flutter build apk --release --split-per-abi --target-platform ${{ matrix.platform }}
-          --build-name "$VERSION" --build-number "$BUILD_NUMBER"
+          --build-name "$VERSION" --build-number "$BUILD_NUMBER" --dart-define=READR_VERSION="$VERSION"
       - run: mv "build/app/outputs/flutter-apk/app-${{ matrix.abi }}-release.apk" "build/app/outputs/flutter-apk/readr-$VERSION-android-${{ matrix.abi }}.apk"
       - uses: actions/upload-artifact@v4
         with: { name: 'readr-android-${{ matrix.abi }}', path: 'app/build/app/outputs/flutter-apk/readr-*.apk', retention-days: 14 }
@@ -124,7 +127,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
-      - run: flutter build windows --release --build-name "$env:VERSION" --build-number "$env:BUILD_NUMBER"
+      - run: flutter build windows --release --build-name "$env:VERSION" --build-number "$env:BUILD_NUMBER" --dart-define=READR_VERSION="$env:VERSION"
       - run: windows/installer/build-installer.ps1 -Arch x64 -Version $env:VERSION -BuildDir build/windows/x64/runner/Release -OutDir dist
       - uses: actions/upload-artifact@v4
         with: { name: readr-windows-x64, path: 'app/dist/*.exe', retention-days: 14 }
@@ -153,7 +156,7 @@ jobs:
           }
           "C:\flutter-sdk\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - run: flutter --version
-      - run: flutter build windows --release --build-name "$env:VERSION" --build-number "$env:BUILD_NUMBER"
+      - run: flutter build windows --release --build-name "$env:VERSION" --build-number "$env:BUILD_NUMBER" --dart-define=READR_VERSION="$env:VERSION"
       - run: windows/installer/build-installer.ps1 -Arch arm64 -Version $env:VERSION -BuildDir build/windows/arm64/runner/Release -OutDir dist
       - uses: actions/upload-artifact@v4
         with: { name: readr-windows-arm64, path: 'app/dist/*.exe', retention-days: 14 }
@@ -167,7 +170,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
-      - run: flutter build linux --release --build-name "$VERSION" --build-number "$BUILD_NUMBER"
+      - run: flutter build linux --release --build-name "$VERSION" --build-number "$BUILD_NUMBER" --dart-define=READR_VERSION="$VERSION"
       - uses: actions/upload-artifact@v4
         with: { name: readr-linux-x64, path: app/build/linux/x64/release/bundle, retention-days: 14 }
 
@@ -179,7 +182,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
-      - run: flutter build macos --release --build-name "$VERSION" --build-number "$BUILD_NUMBER"
+      - run: flutter build macos --release --build-name "$VERSION" --build-number "$BUILD_NUMBER" --dart-define=READR_VERSION="$VERSION"
       # Drag-to-Applications disk image.
       - run: |
           mkdir dmg
@@ -223,6 +226,7 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           load: true
           tags: readr-start-test
+          build-args: READR_VERSION=${{ env.VERSION }}
           cache-from: type=gha,scope=server-${{ matrix.arch }}
       - name: Start test
         run: |
@@ -234,8 +238,10 @@ jobs:
             curl -fsS http://127.0.0.1:8080/api/health && break
             sleep 2
           done
-          curl -fsS http://127.0.0.1:8080/api/health > /dev/null
-          docker exec readr-start-test readr-admin user list
+          curl -fsS http://127.0.0.1:8080/api/health | grep -q "\"release\":\"$VERSION\""
+          # The first start creates an admin and logs its password.
+          docker logs readr-start-test 2>&1 | grep -q 'created the admin account'
+          docker exec readr-start-test readr-admin user list | grep -q admin
           test "$(sudo stat -c %u:%g "$data/readr.db")" = 1000:1000
           test -z "$(sudo find "$data" -user 0)"
       - id: meta
@@ -248,6 +254,7 @@ jobs:
           context: server
           platforms: linux/${{ matrix.arch }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: READR_VERSION=${{ env.VERSION }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=${{ env.PUBLISH }}
           cache-from: type=gha,scope=server-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=server-${{ matrix.arch }}
@@ -295,7 +302,9 @@ jobs:
   release:
     name: Release
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [app-check, server-check, extension, web, android, windows-x64, windows-arm64, linux, macos, docker-manifest]
+    # macOS runners sometimes wait for a long time; its disk image is added by
+    # the job below once it is built.
+    needs: [app-check, server-check, extension, web, android, windows-x64, windows-arm64, linux, docker-manifest]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -310,7 +319,7 @@ jobs:
           mkdir dist
           (cd artifacts/readr-web && zip -qr "$GITHUB_WORKSPACE/dist/readr-$VERSION-web.zip" .)
           tar -czf "dist/readr-$VERSION-linux-x64.tar.gz" -C artifacts/readr-linux-x64 .
-          cp artifacts/readr-windows-*/*.exe artifacts/readr-android-*/*.apk artifacts/readr-macos/*.dmg artifacts/readr-extension/*.zip dist/
+          cp artifacts/readr-windows-*/*.exe artifacts/readr-android-*/*.apk artifacts/readr-extension/*.zip dist/
           cp docker-compose.yml dist/
           ls -la dist
       - name: Create release
@@ -326,9 +335,24 @@ jobs:
           | Windows on ARM (Snapdragon) | \`readr-$VERSION-windows-arm64-setup.exe\` |
           | Windows x64 | \`readr-$VERSION-windows-x64-setup.exe\` |
           | Android (most phones) | \`readr-$VERSION-android-arm64-v8a.apk\` |
-          | macOS | \`readr-$VERSION-macos.dmg\` |
+          | macOS (added once its build is done) | \`readr-$VERSION-macos.dmg\` |
           | Linux x64 | \`readr-$VERSION-linux-x64.tar.gz\` |
           | Web (static files, also served by the server image) | \`readr-$VERSION-web.zip\` |
           | Chrome extension (unzip, then "Load unpacked") | \`readr-extension-$VERSION.zip\` |
           NOTES
           gh release create "v$VERSION" dist/* --title "readr $VERSION" --notes-file notes.md --generate-notes --target "$GITHUB_SHA" --latest
+
+  release-macos:
+    name: Release · macOS
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [release, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: readr-macos, path: macos }
+      - name: Add the disk image to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "v$VERSION" macos/*.dmg --repo "$GITHUB_REPOSITORY" --clobber
