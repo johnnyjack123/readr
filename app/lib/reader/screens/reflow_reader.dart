@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -142,6 +143,13 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
   /// The reader's own keys (page turns, shortcuts) take focus back when the
   /// search closes.
   final _keys = FocusNode(debugLabel: 'reader');
+
+  /// Scroll mode: where the top of the view is in the book (0–1).
+  final _scrollAt = ValueNotifier<double>(0);
+
+  /// Scroll mode: room above the start of the book, so its title is clear
+  /// of the top bar.
+  double _startPad = 0;
   RegExp? _searchPattern;
   List<(int, int, int)> _hits = [];
   int? _hit;
@@ -175,6 +183,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     _searchText.dispose();
     _searchFocus.dispose();
     _keys.dispose();
+    _scrollAt.dispose();
     _saveTimer?.cancel();
     _saveProgress();
     _session.end(_percent);
@@ -415,6 +424,8 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
       await _measure(center - 1);
       _scrollSections.insert(0, center - 1);
     }
+    // At the very start the room above the title is in view too.
+    if (center == 0 && _pos.offset == 0) offset = -_startPad;
     final old = _scroll;
     _scroll = ScrollController(initialScrollOffset: offset - lead)..addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
@@ -427,8 +438,32 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
   void _onScroll() {
     final c = _scroll;
     if (c == null || !c.hasClients) return;
-    var px = c.offset + _contentSize.height * 0.1;
-    // Find (section, block) at the top of the viewport.
+    final top = _scrollPosAt(c.offset);
+    if (top != null) _scrollAt.value = widget.source.percentAt(top.section, top.offset);
+    final p = _scrollPosAt(c.offset + _contentSize.height * 0.1);
+    if (p != null) _moved(p);
+    // Extend the loaded range near the edges.
+    if (_loadingMore) return;
+    final pos = c.position;
+    final last = _scrollSections.last;
+    final first = _scrollSections.first;
+    if (pos.extentAfter < _viewport!.height * 1.5 && last + 1 < widget.source.sectionCount) {
+      _loadingMore = true;
+      _measure(last + 1).then((_) {
+        _loadingMore = false;
+        if (mounted) setState(() => _scrollSections.add(last + 1));
+      });
+    } else if (pos.extentBefore < _viewport!.height * 1.5 && first > 0) {
+      _loadingMore = true;
+      _measure(first - 1).then((_) {
+        _loadingMore = false;
+        if (mounted) setState(() => _scrollSections.insert(0, first - 1));
+      });
+    }
+  }
+
+  /// The (section, offset) at [px] in scroll coordinates.
+  _Pos? _scrollPosAt(double px) {
     var s = _scrollCenter;
     if (px >= 0) {
       while (px > _total(s) && _heights.containsKey(s + 1) && _scrollSections.contains(s + 1)) {
@@ -452,26 +487,24 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
       }
       final b = section.blocks[bi];
       final frac = hs[bi] == 0 ? 0.0 : ((px - acc) / hs[bi]).clamp(0.0, 1.0);
-      _moved(_Pos(s, b.offset + (b.length * frac).round()));
+      return _Pos(s, b.offset + (b.length * frac).round());
     }
-    // Extend the loaded range near the edges.
-    if (_loadingMore) return;
-    final pos = c.position;
-    final last = _scrollSections.last;
-    final first = _scrollSections.first;
-    if (pos.extentAfter < _viewport!.height * 1.5 && last + 1 < widget.source.sectionCount) {
-      _loadingMore = true;
-      _measure(last + 1).then((_) {
-        _loadingMore = false;
-        if (mounted) setState(() => _scrollSections.add(last + 1));
-      });
-    } else if (pos.extentBefore < _viewport!.height * 1.5 && first > 0) {
-      _loadingMore = true;
-      _measure(first - 1).then((_) {
-        _loadingMore = false;
-        if (mounted) setState(() => _scrollSections.insert(0, first - 1));
-      });
+    return null;
+  }
+
+  /// Share of the book one screen shows, estimated from the sections laid
+  /// out so far.
+  double _viewShare() {
+    var px = 0.0;
+    var units = 0;
+    for (final s in _scrollSections) {
+      if (!_heights.containsKey(s) || s >= widget.source.sectionChars.length) continue;
+      px += _total(s);
+      units += widget.source.sectionChars[s];
     }
+    final total = widget.source.totalChars;
+    if (px <= 0 || units == 0 || total == 0) return 1;
+    return ((_viewport?.height ?? 0) / (px / units * total)).clamp(0.0, 1.0);
   }
 
   // ------------------------------------------------------------ navigation
@@ -811,6 +844,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
         final pinned = ReaderChrome.pinnedFor(context);
         var padding = style.pagePadding(viewport, MediaQuery.paddingOf(context));
         if (pinned) padding = padding.copyWith(top: math.max(padding.top, ReaderChrome.reserve(context) + t.space.lg));
+        _startPad = math.max(padding.top, ReaderChrome.reserve(context) + t.space.md);
         final key =
             '${style.layoutKey}|${viewport.width.round()}x${viewport.height.round()}|${settings.readerMode.name}';
         if (key != _layoutKey) {
@@ -1443,18 +1477,42 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
       );
     }
 
-    return _gestures(
-      Scrollbar(
-        controller: controller,
-        child: CustomScrollView(
-          controller: controller,
-          center: _centerKey,
-          slivers: [
-            for (final s in _scrollSections) sectionSliver(s),
-            SliverToBoxAdapter(child: SizedBox(height: _padding.bottom + 40)),
-          ],
+    final share = _viewShare();
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: _gestures(
+            CustomScrollView(
+              controller: controller,
+              center: _centerKey,
+              // The scroll view only holds a few sections; its own bar would
+              // measure those alone.
+              scrollBehavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+              slivers: [
+                for (final s in _scrollSections) ...[
+                  if (s == 0) SliverToBoxAdapter(child: SizedBox(height: _startPad)),
+                  sectionSliver(s),
+                ],
+                SliverToBoxAdapter(child: SizedBox(height: _padding.bottom + 40)),
+              ],
+            ),
+          ),
         ),
-      ),
+        if (share < 0.98)
+          Positioned(
+            top: _padding.top,
+            bottom: _padding.bottom,
+            right: 0,
+            width: 28,
+            child: _BookScrollbar(
+              at: _scrollAt,
+              share: share,
+              color: style.inkMuted,
+              label: Fmt.percent,
+              onSeek: _seekPercent,
+            ),
+          ),
+      ],
     );
   }
 }
@@ -1590,6 +1648,146 @@ class _SelectionBar extends StatelessWidget {
           IconBtn(icon: LucideIcons.stickyNote, label: l.readerAddNote, color: c.onChrome, onTap: onNote),
         ],
       ),
+    );
+  }
+}
+
+/// Scroll mode's scrollbar for the whole book. Only a few sections are laid
+/// out at a time, so the scroll view's own bar would measure those alone;
+/// this one follows the position in the book and the estimated share of it
+/// on screen. It shows while the text moves or the pointer is near; dragging
+/// it shows where it will land and goes there on release.
+class _BookScrollbar extends StatefulWidget {
+  const _BookScrollbar({
+    required this.at,
+    required this.share,
+    required this.color,
+    required this.label,
+    required this.onSeek,
+  });
+
+  /// Where the top of the view is in the book (0–1).
+  final ValueListenable<double> at;
+
+  /// Share of the book on screen.
+  final double share;
+  final Color color;
+  final String Function(double) label;
+
+  /// Goes to a fraction of the book.
+  final ValueChanged<double> onSeek;
+
+  @override
+  State<_BookScrollbar> createState() => _BookScrollbarState();
+}
+
+class _BookScrollbarState extends State<_BookScrollbar> {
+  bool _moving = false;
+  bool _hover = false;
+  double? _drag;
+  Timer? _hide;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.at.addListener(_moved);
+  }
+
+  @override
+  void didUpdateWidget(_BookScrollbar old) {
+    super.didUpdateWidget(old);
+    if (old.at != widget.at) {
+      old.at.removeListener(_moved);
+      widget.at.addListener(_moved);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.at.removeListener(_moved);
+    _hide?.cancel();
+    super.dispose();
+  }
+
+  void _moved() {
+    if (!_moving) setState(() => _moving = true);
+    _hide?.cancel();
+    _hide = Timer(const Duration(milliseconds: 1400), () {
+      if (mounted) setState(() => _moving = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = context.motion;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final track = box.maxHeight;
+        final thumb = (track * widget.share).clamp(math.min(40.0, track), track).toDouble();
+        final travel = math.max(1.0, track - thumb);
+        double fromY(double y) => ((y - thumb / 2) / travel).clamp(0.0, 1.0);
+        // The thumb's travel covers the positions the top of the view can take.
+        void seek(double t) => widget.onSeek(t * (1 - widget.share));
+        final active = _drag != null || _hover;
+        final shown = active || _moving;
+        return MouseRegion(
+          onEnter: (_) => setState(() => _hover = true),
+          onExit: (_) => setState(() => _hover = false),
+          child: IgnorePointer(
+            ignoring: !shown,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onVerticalDragStart: (d) => setState(() => _drag = fromY(d.localPosition.dy)),
+              onVerticalDragUpdate: (d) => setState(() => _drag = fromY(d.localPosition.dy)),
+              onVerticalDragCancel: () => setState(() => _drag = null),
+              onVerticalDragEnd: (_) {
+                final t = _drag;
+                setState(() => _drag = null);
+                if (t != null) seek(t);
+              },
+              onTapUp: (d) => seek(fromY(d.localPosition.dy)),
+              child: ValueListenableBuilder(
+                valueListenable: widget.at,
+                builder: (context, at, _) {
+                  final t = _drag ?? (at / math.max(1e-6, 1 - widget.share)).clamp(0.0, 1.0);
+                  return AnimatedOpacity(
+                    opacity: shown ? 1 : 0,
+                    duration: shown ? m.fast : m.medium,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned(
+                          right: 4,
+                          top: t * travel,
+                          child: AnimatedContainer(
+                            duration: m.fast,
+                            width: active ? 8.0 : 5.0,
+                            height: thumb,
+                            decoration: BoxDecoration(
+                              color: widget.color.withValues(alpha: active ? 0.7 : 0.45),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                          ),
+                        ),
+                        if (_drag != null)
+                          Positioned(
+                            right: 20,
+                            top: t * travel + thumb / 2 - 14,
+                            child: Badge(
+                              label: Text(widget.label(t * (1 - widget.share))),
+                              largeSize: 28,
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
