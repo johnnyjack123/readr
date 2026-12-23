@@ -23,7 +23,11 @@ class Glass extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final r = radius ?? t.shape.chipRadius;
-    final content = Padding(padding: padding ?? EdgeInsets.zero, child: child);
+    final pad = padding ?? EdgeInsets.zero;
+    final content = GlassSurface(
+      inset: pad.resolve(Directionality.maybeOf(context) ?? TextDirection.ltr).vertical / 2,
+      child: Padding(padding: pad, child: child),
+    );
     final liquid = t.depth.liquid;
     if (liquid != null && GlassStage.maybeOf(context) != null) {
       return DecoratedBox(
@@ -39,23 +43,47 @@ class Glass extends StatelessWidget {
         child: content,
       );
     }
-    // Shadow outside the clip, blur inside it.
+    // Shadow outside the clip, blur inside it. The content is not clipped,
+    // so a pressed button's bulge may reach past the edge.
     return DecoratedBox(
       decoration: BoxDecoration(borderRadius: r, boxShadow: t.depth.shadows(level)),
-      child: ClipRRect(
-        borderRadius: r,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-          child: DecoratedBox(
-            decoration: t.depth
-                .decoration(color: fill, radius: r, level: 0)
-                .copyWith(border: t.depth.separation == Separation.shadow ? null : Border.all(color: t.depth.hairline)),
-            child: content,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            child: ClipRRect(
+              borderRadius: r,
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                child: DecoratedBox(
+                  decoration: t.depth
+                      .decoration(color: fill, radius: r, level: 0)
+                      .copyWith(
+                        border: t.depth.separation == Separation.shadow ? null : Border.all(color: t.depth.hairline),
+                      ),
+                ),
+              ),
+            ),
           ),
-        ),
+          content,
+        ],
       ),
     );
   }
+}
+
+/// Marks the content of a [Glass] surface, so a pressed button on it can
+/// swell the surface (see `Pressable.bulge`). [inset] is the surface's
+/// padding around its content, top and bottom.
+class GlassSurface extends InheritedWidget {
+  const GlassSurface({super.key, required this.inset, required super.child});
+
+  final double inset;
+
+  static GlassSurface? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<GlassSurface>();
+
+  @override
+  bool updateShouldNotify(GlassSurface old) => old.inset != inset;
 }
 
 /// A static chrome surface for places where nothing scrolls behind it (the

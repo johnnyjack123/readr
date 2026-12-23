@@ -262,6 +262,8 @@ class AnnotationToolbar extends StatelessWidget {
                             child: Pressable(
                               onTap: () => onColor(p),
                               radius: BorderRadius.circular(99),
+                              pressedScale: 1.12,
+                              bulge: true,
                               child: SizedBox.square(
                                 dimension: t.space.hitTarget,
                                 child: Center(
@@ -419,6 +421,7 @@ Future<void> showHighlightActions(
                     Navigator.pop(sheetContext);
                   },
                   radius: BorderRadius.circular(99),
+                  pressedScale: 1.12,
                   semanticLabel: l.annotChangeColor,
                   child: SizedBox.square(
                     dimension: t.space.hitTarget,

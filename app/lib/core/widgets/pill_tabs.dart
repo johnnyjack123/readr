@@ -75,6 +75,7 @@ class _PillTabsState extends State<PillTabs> {
               key: _keys.putIfAbsent(i, GlobalKey.new),
               radius: t.shape.chipRadius,
               semanticLabel: widget.labels[i],
+              pressedScale: 1.06,
               onTap: () {
                 Haptics.selection();
                 widget.onSelect(i);

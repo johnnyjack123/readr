@@ -43,7 +43,8 @@ class IconBtn extends StatelessWidget {
         onTap: onTap,
         semanticLabel: label,
         radius: BorderRadius.circular(t.space.hitTarget),
-        pressedScale: 0.88,
+        pressedScale: 1.15,
+        bulge: true,
         child: AnimatedContainer(
           duration: m.medium,
           curve: m.standard,

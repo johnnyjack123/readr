@@ -543,6 +543,7 @@ class _PaperSwatch extends StatelessWidget {
     return Pressable(
       onTap: onTap,
       radius: BorderRadius.circular(40),
+      pressedScale: 1.08,
       semanticLabel: switch (mode) {
         PaperMode.theme => context.l10n.readerPaperTheme,
         PaperMode.white => context.l10n.readerPaperWhite,

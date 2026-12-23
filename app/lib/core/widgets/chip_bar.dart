@@ -94,6 +94,7 @@ class _ChipBarState extends State<ChipBar> {
               },
               radius: t.shape.chipRadius,
               semanticLabel: widget.labels[i],
+              pressedScale: 1.06,
               child: AnimatedContainer(
                 duration: m.medium,
                 curve: m.standard,
