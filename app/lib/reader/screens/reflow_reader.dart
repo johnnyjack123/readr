@@ -1483,6 +1483,9 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
         Positioned.fill(
           child: _gestures(
             CustomScrollView(
+              // A new controller comes with every jump; a reused scroll view
+              // would carry its old offset over to it.
+              key: ObjectKey(controller),
               controller: controller,
               center: _centerKey,
               // The scroll view only holds a few sections; its own bar would
