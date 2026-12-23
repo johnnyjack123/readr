@@ -13,6 +13,7 @@ import '../features/search/search_screen.dart';
 import '../features/settings/gallery_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/shell/app_shell.dart';
+import '../features/shell/branch_pager.dart';
 import '../features/shell/share_receiver.dart';
 import '../features/stats/stats_screen.dart';
 import '../reader/screens/reader_screen.dart';
@@ -23,6 +24,10 @@ import 'transitions.dart';
 /// theme's enter curve, exits are faster (asymmetric motion).
 Page<void> _page(BuildContext context, GoRouterState state, Widget child, PageMotion motion) =>
     ReadrPage<void>(key: state.pageKey, name: state.name, child: child, motion: motion, tokens: context.tokens);
+
+/// Phones and tablets swipe between the tabs (see [BranchPager]).
+final _swipesTabs =
+    !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
 
 final routerProvider = Provider<GoRouter>((ref) {
   // In the browser the library is the account's: nothing is stored for
@@ -45,19 +50,25 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/login',
         pageBuilder: (context, state) => _page(context, state, const LoginScreen(), PageMotion.fade),
       ),
-      StatefulShellRoute.indexedStack(
+      StatefulShellRoute(
         builder: (context, state, shell) => ShareReceiver(child: AppShell(shell: shell)),
+        navigatorContainerBuilder: (context, shell, children) => BranchPager(shell: shell, children: children),
         branches: [
           StatefulShellBranch(
             routes: [GoRoute(path: '/', builder: (_, _) => const FeedScreen())],
           ),
+          // On phones the tabs are swiped through, so the next one has to be
+          // there before it slides in.
           StatefulShellBranch(
+            preload: _swipesTabs,
             routes: [GoRoute(path: '/library', builder: (_, _) => const LibraryScreen())],
           ),
           StatefulShellBranch(
+            preload: _swipesTabs,
             routes: [GoRoute(path: '/stats', builder: (_, _) => const StatsScreen())],
           ),
           StatefulShellBranch(
+            preload: _swipesTabs,
             routes: [GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen())],
           ),
         ],

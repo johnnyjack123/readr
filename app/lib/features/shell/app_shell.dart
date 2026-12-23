@@ -10,6 +10,7 @@ import '../../import/importer.dart';
 import '../../l10n/l10n.dart';
 import '../../core/util/haptics.dart';
 import 'add_sheet.dart';
+import 'branch_pager.dart';
 
 /// Whether floating chrome (the nav bar) is shown; the feed hides it while
 /// the user swipes so cards get the full stage.
@@ -81,7 +82,7 @@ class AppShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final wide = MediaQuery.sizeOf(context).width >= BranchPager.wideFrom;
     final t = context.tokens;
     // The pages and their canvas form the backdrop that glass navigation
     // floats over (and refracts in liquid glass themes).
@@ -202,7 +203,8 @@ class _NavItem extends StatelessWidget {
       onTap: onTap,
       semanticLabel: label,
       radius: t.shape.chipRadius,
-      pressedScale: 0.92,
+      pressedScale: 1.06,
+      bulge: true,
       child: AnimatedContainer(
         duration: m.medium,
         curve: m.emphasized,
@@ -283,7 +285,7 @@ class _SideNav extends StatelessWidget {
                       onTap: () => onSelect(i),
                       semanticLabel: _dests[i].label(l),
                       radius: itemRadius,
-                      pressedScale: 0.97,
+                      pressedScale: 1.03,
                       child: AnimatedContainer(
                         duration: m.medium,
                         curve: m.standard,
@@ -311,6 +313,7 @@ class _SideNav extends StatelessWidget {
                   onTap: onAdd,
                   semanticLabel: l.commonAdd,
                   radius: itemRadius,
+                  pressedScale: 1.04,
                   child: Container(
                     height: t.space.hitTarget,
                     padding: EdgeInsets.symmetric(horizontal: t.space.md),

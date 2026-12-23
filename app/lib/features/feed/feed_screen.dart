@@ -52,8 +52,8 @@ List<FeedTab> buildFeedTabs(AppLocalizations l, List<LibraryItem> items, List<Co
   ];
 }
 
-/// The reels-style home: swipe vertically through books, horizontally
-/// through categories.
+/// The reels-style home: swipe vertically through books; the chips switch
+/// categories. A horizontal swipe belongs to the tabs (see `BranchPager`).
 class FeedScreen extends ConsumerStatefulWidget {
   const FeedScreen({super.key});
 
@@ -165,8 +165,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         },
         child: PageView.builder(
           controller: _tabs,
-          // The feed pages like a stack of cards: no springy overscroll.
-          physics: const ClampingScrollPhysics(),
+          // Categories change by their chips (and the arrow keys) only.
+          physics: const NeverScrollableScrollPhysics(),
           itemCount: tabs.length,
           onPageChanged: (i) {
             Haptics.selection();
