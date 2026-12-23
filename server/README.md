@@ -17,10 +17,10 @@ Das genaue Protokoll steht in [`docs/SYNC.md`](../docs/SYNC.md), Server-spezifis
 Die `docker-compose.yml` liegt im **Hauptordner des Repos** und zieht das fertige Image `ghcr.io/johnnyjack123/readr-server:latest` (amd64 und arm64, also auch für den Raspberry Pi). Gebaut wird nichts – im Hauptordner (bzw. in dem Ordner, in den du `docker-compose.yml` kopiert hast):
 
 ```bash
-mkdir -p data
-sudo chown 1000:1000 data          # der Container läuft als Benutzer 1000
 docker compose up -d
 ```
+
+Der Container startet als root, gibt `./data` dem Benutzer aus `READR_UID`/`READR_GID` (Standard `1000`) und läuft danach nur noch als dieser Benutzer. Ein Ordner, den Docker oder Portainer als root angelegt hat, ist deshalb kein Problem.
 
 Danach ist der Server unter `http://<host>:8080` erreichbar, die Web-App direkt unter `http://<host>:8080/`. Prüfen:
 
@@ -78,7 +78,7 @@ Alle Einstellungen kommen aus Umgebungsvariablen. `docker compose` liest sie aus
 | `SESSION_TTL_DAYS` | `180` | Ein Gerät, das so viele Tage keine Anfrage gestellt hat, wird abgemeldet. Jede Synchronisierung verlängert die Frist. |
 | `FETCH_ALLOW_PRIVATE` | `false` | Beim Speichern von Artikeln darf der Server auch private Adressen abrufen (Heimnetz, Intranet, `localhost`). Standardmäßig blockiert, damit niemand über den Server interne Dienste abfragt. |
 
-Nur für die `docker-compose.yml` (nicht für den Server selbst): `READR_VERSION` (Image-Tag, Standard `latest`), `READR_PORT` (Port auf dem Host, Standard `8080`), `READR_UID`/`READR_GID` (Benutzer im Container, Standard `1000`).
+Nur für die `docker-compose.yml` (nicht für den Server selbst): `READR_VERSION` (Image-Tag, Standard `latest`), `READR_PORT` (Port auf dem Host, Standard `8080`), `READR_UID`/`READR_GID` (Benutzer, als der der Server läuft und dem `./data` gehört, Standard `1000`).
 
 ## Erstes Konto = Admin
 

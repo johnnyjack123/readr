@@ -122,8 +122,7 @@ or 5 with a 64-bit OS.
 ```bash
 mkdir readr && cd readr
 curl -LO https://github.com/johnnyjack123/readr/releases/latest/download/docker-compose.yml
-mkdir data            # create it yourself so it belongs to your user, not root
-nano .env             # see below; every variable is optional
+nano .env             # optional, see below
 docker compose up -d
 docker compose exec readr readr-admin user add alice --admin   # asks for a password
 ```
@@ -133,6 +132,12 @@ app under *Profile → Connect to server*.
 
 To update, run `docker compose pull && docker compose up -d`. Your data stays
 in `./data`, so back up that folder.
+
+At every start the container gives `./data` to the user in `READR_UID` and
+`READR_GID` and then drops root, so a folder that Docker or Portainer created
+as root works too. An older `docker-compose.yml` with a `user:` line starts
+the container without root, so it cannot: download the current file, or run
+`sudo chown -R 1000:1000 ./data`.
 
 ### `.env`
 
@@ -146,7 +151,8 @@ READR_VERSION=latest
 # Host port the server listens on.
 READR_PORT=8080
 
-# User and group that own ./data on the host (`id -u`, `id -g`).
+# User and group the server runs as; ./data is given to them at start.
+# Set them to your own (`id -u`, `id -g`) to edit ./data without sudo.
 READR_UID=1000
 READR_GID=1000
 

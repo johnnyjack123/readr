@@ -213,6 +213,31 @@ jobs:
       - uses: docker/login-action@v3
         if: env.PUBLISH == 'true'
         with: { registry: ghcr.io, username: '${{ github.actor }}', password: '${{ secrets.GITHUB_TOKEN }}' }
+      # Docker creates a missing bind-mount folder as root; the server must still
+      # be able to write its database there, as uid 1000 and never as root.
+      - name: Build for the start test
+        uses: docker/build-push-action@v6
+        env: { DOCKER_BUILD_RECORD_UPLOAD: 'false' }
+        with:
+          context: server
+          platforms: linux/${{ matrix.arch }}
+          load: true
+          tags: readr-start-test
+          cache-from: type=gha,scope=server-${{ matrix.arch }}
+      - name: Start test
+        run: |
+          data="$RUNNER_TEMP/data"
+          sudo mkdir -p "$data"
+          trap 'docker logs readr-start-test' EXIT
+          docker run -d --name readr-start-test -p 8080:8080 -v "$data:/data" readr-start-test
+          for _ in $(seq 60); do
+            curl -fsS http://127.0.0.1:8080/api/health && break
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8080/api/health > /dev/null
+          docker exec readr-start-test readr-admin user list
+          test "$(sudo stat -c %u:%g "$data/readr.db")" = 1000:1000
+          test -z "$(sudo find "$data" -user 0)"
       - id: meta
         uses: docker/metadata-action@v5
         with: { images: '${{ env.IMAGE }}' }

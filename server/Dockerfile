@@ -35,18 +35,21 @@ COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY web-dist/ ./web/
+COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/readr-entrypoint
 # `docker compose exec readr readr-admin user add alice --admin` manages accounts offline.
-RUN printf '#!/bin/sh\nexec node /app/dist/cli.js "$@"\n' > /usr/local/bin/readr-admin \
+# It goes through the entrypoint too, so files it creates belong to the server user.
+RUN printf '#!/bin/sh\nexec readr-entrypoint node /app/dist/cli.js "$@"\n' > /usr/local/bin/readr-admin \
  && chmod 755 /usr/local/bin/readr-admin \
  && rm -f ./web/.gitkeep \
  && mkdir -p /data && chown node:node /data
 
-USER node
+# No USER: the entrypoint starts as root only to give /data to READR_UID:READR_GID
+# (default 1000, "node"), then drops to that user before anything else runs.
 VOLUME ["/data"]
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 # tini reaps the worker processes Calibre and tesseract leave behind.
-ENTRYPOINT ["/usr/bin/tini", "--"]
+ENTRYPOINT ["/usr/bin/tini", "--", "readr-entrypoint"]
 CMD ["node", "dist/index.js"]

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { accessSync, constants, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 /** Version reported by `/api/health`; bump together with the protocol in docs/SYNC.md. */
@@ -44,11 +44,12 @@ export interface Config {
  *
  * @param env - Environment to read, defaults to `process.env`.
  * @returns The resolved configuration.
- * @throws {Error} If a numeric variable is not a valid number.
+ * @throws {Error} If a numeric variable is not a valid number, or `DATA_DIR` is not writable.
  */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const dataDir = resolveDataDir(env);
   mkdirSync(dataDir, { recursive: true });
+  assertWritable(dataDir);
 
   return {
     port: parseInteger(env.PORT, 8080, 'PORT'),
@@ -74,6 +75,40 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
  */
 export function resolveDataDir(env: NodeJS.ProcessEnv = process.env): string {
   return resolve(env.DATA_DIR ?? './data');
+}
+
+/**
+ * Fails with a fix the operator can copy when `DATA_DIR` or the database in it is not writable.
+ *
+ * SQLite would otherwise only say "unable to open database file". The usual cause is a host
+ * folder owned by root (Docker creates a missing bind-mount source as root) while the server
+ * runs as uid 1000.
+ *
+ * @param dataDir - Absolute path of the data directory.
+ * @throws {Error} If the directory, or a database file already in it, cannot be written.
+ */
+export function assertWritable(dataDir: string): void {
+  const paths = [dataDir, ...['readr.db', 'readr.db-wal', 'readr.db-shm'].map((name) => join(dataDir, name))];
+  const blocked = paths.find((path) => existsSync(path) && !canWrite(path));
+  if (blocked === undefined) {
+    return;
+  }
+  const uid = process.getuid?.() ?? 'the server user';
+  const gid = process.getgid?.() ?? '';
+  const owner = gid === '' ? `${uid}` : `${uid}:${gid}`;
+  throw new Error(
+    `${blocked} is not writable for ${owner}. Give the data folder to that user on the host, ` +
+      `e.g. "sudo chown -R ${owner} ./data" next to docker-compose.yml.`,
+  );
+}
+
+function canWrite(path: string): boolean {
+  try {
+    accessSync(path, constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
