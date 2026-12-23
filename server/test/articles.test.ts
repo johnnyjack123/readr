@@ -146,6 +146,25 @@ test('an article from inline HTML becomes a valid EPUB 3 and a book record', asy
   assert.equal(nav.querySelector('nav a')?.getAttribute('href'), 'article.xhtml');
 });
 
+test('the further pages of a split article are appended in order', async () => {
+  const page = (n: number, text: string) =>
+    `<html lang="de"><head><title>Langer Artikel – Seite ${n}</title></head><body><article><h1>Langer Artikel</h1>` +
+    `${`<p>${text} ${'Ein Satz, der lang genug ist, damit Readability ihn als Fließtext erkennt. '.repeat(6)}</p>`.repeat(4)}` +
+    '</article></body></html>';
+  const res = await postArticle({
+    url: 'https://magazin.example/langer-artikel',
+    html: page(1, 'Anfang des Artikels.'),
+    pages: [page(2, 'Mitte des Artikels.'), page(3, 'Schluss des Artikels.')],
+  });
+  assert.equal(res.statusCode, 201, res.body);
+  const { record } = res.json() as { record: { fields: Record<string, unknown> } };
+  const download = await server.app.inject({ method: 'GET', url: `/api/files/${record.fields.fileHash}`, headers: bearer(token) });
+  const body = (await readZip(download.rawPayload)).get('OEBPS/article.xhtml')?.toString() ?? '';
+  const at = ['Anfang des Artikels.', 'Mitte des Artikels.', 'Schluss des Artikels.'].map((t) => body.indexOf(t));
+  assert.ok(at.every((i) => i >= 0), 'every page is in the book');
+  assert.deepEqual([...at].sort((a, b) => a - b), at, 'in page order');
+});
+
 test('the same URL is detected as duplicate unless forced', async () => {
   const first = await postArticle({ url: 'https://magazin.example/dup', html: fixtureHtml });
   assert.equal(first.statusCode, 201);

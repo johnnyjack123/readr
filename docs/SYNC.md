@@ -230,8 +230,13 @@ convenience for the extension).
 
 ### Articles (web clipping)
 
-`POST /api/articles` `{ url, html?, title?, collectionIds?: [] , force?: false }`
+`POST /api/articles` `{ url, html?, pages?: [], title?, collectionIds?: [] , force?: false }`
 → `{ record, duplicate: bool }`
+
+`pages` (only with `html`, at most 30) holds the further pages of an article the site
+splits and offers no single page for; their extracted text is appended in order. The
+extension first looks for the site's single-page version (heise: `<link rel="canonical"
+href="…?seite=all">`) and sends that as `html` instead.
 
 1. If `html` is given (the extension sends the live DOM, so logged-in pages work) it is
    parsed with `url` as base URL; otherwise the server fetches `url` itself

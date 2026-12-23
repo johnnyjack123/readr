@@ -42,6 +42,7 @@ export async function contentRoutes(app: FastifyInstance, { services }: RouteOpt
           properties: {
             url: { type: 'string', minLength: 1, maxLength: 8192 },
             html: { type: 'string' },
+            pages: { type: 'array', maxItems: 30, items: { type: 'string' } },
             title: { type: 'string', maxLength: 500 },
             collectionIds: { type: 'array', maxItems: 100, items: { type: 'string', minLength: 1, maxLength: 64 } },
             force: { type: 'boolean' },

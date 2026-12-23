@@ -300,6 +300,7 @@ export async function fetchCollections(serverUrl, token) {
  * @typedef {object} SaveArticleInput
  * @property {string} url - Page URL.
  * @property {string} [html] - Live DOM; omitted when the page could not be captured.
+ * @property {string[]} [pages] - Further pages of a split article, in order (with `html`).
  * @property {string} [title] - Tab title as a fallback for the extracted title.
  * @property {string[]} [collectionIds] - Collections to add the article to.
  * @property {boolean} [force] - Save again even if the URL is already in the library.

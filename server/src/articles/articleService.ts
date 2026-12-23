@@ -17,6 +17,11 @@ export interface SaveArticleRequest {
   url: string;
   /** Live DOM captured by the extension; the server fetches `url` when absent. */
   html?: string;
+  /**
+   * The article's further pages, in order, when the site splits it and offers no single
+   * page; their text is appended to the first page's (only together with `html`).
+   */
+  pages?: string[];
   /** Title override. */
   title?: string;
   /** Collections the new book is added to. */
@@ -141,7 +146,11 @@ export class ArticleService {
         html = fetched.html;
         baseUrl = fetched.finalUrl;
       }
-      return { record: await this.saveHtml(userId, html, baseUrl, sourceUrl, request.title, collections), duplicate: false };
+      const pages = request.html === undefined ? [] : (request.pages ?? []);
+      return {
+        record: await this.saveHtml(userId, html, baseUrl, sourceUrl, request.title, collections, pages),
+        duplicate: false,
+      };
     });
   }
 
@@ -152,10 +161,18 @@ export class ArticleService {
     sourceUrl: string,
     titleOverride: string | undefined,
     collections: Record<string, FieldValue>,
+    pages: string[] = [],
   ): Promise<SyncRecord> {
     const article = extractArticle(html, baseUrl, titleOverride);
     if (!article) {
       throw new ApiError(422, 'extraction_failed', 'The page contains no readable text');
+    }
+    // A split article reads on with the text of its further pages.
+    for (const page of pages) {
+      const next = extractArticle(page, baseUrl);
+      if (next) {
+        article.content = [...article.content, ...next.content];
+      }
     }
 
     const sources = [...new Set(findAll(article.content, 'img').map((img) => img.attrs.src ?? ''))].filter(Boolean).slice(0, MAX_IMAGES);
