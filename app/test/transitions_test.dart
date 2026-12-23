@@ -39,4 +39,79 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  group('back swipe', () {
+    Future<StateSetter> open(
+      WidgetTester tester,
+      List<Page<void>> Function() pages,
+      void Function(List<Page<void>>) set,
+    ) async {
+      late StateSetter setPages;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (context, setState) {
+              setPages = setState;
+              return Navigator(pages: pages(), onDidRemovePage: (page) => setState(() => set(pages().sublist(0, 1))));
+            },
+          ),
+        ),
+      );
+      return setPages;
+    }
+
+    for (final (name, child) in [
+      ('a page swiped right goes back', const SizedBox.expand(child: Text('above'))),
+      (
+        'a guarded page stays',
+        SizedBox.expand(
+          child: SwipeBackGuard(allow: () => false, child: const Text('above')),
+        ),
+      ),
+    ]) {
+      testWidgets(name, (tester) async {
+        var pages = <Page<void>>[const MaterialPage(child: Text('below'))];
+        final setPages = await open(tester, () => pages, (p) => pages = p);
+        setPages(
+          () => pages = [...pages, ReadrPage<void>(child: child, motion: PageMotion.push, tokens: paperTheme.tokens)],
+        );
+        await tester.pumpAndSettle();
+
+        final width = tester.view.physicalSize.width / tester.view.devicePixelRatio;
+        final drag = await tester.startGesture(Offset(width * 0.3, 300));
+        for (var i = 0; i < 10; i++) {
+          await drag.moveBy(Offset(width * 0.06, 0));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final guarded = child.child is SwipeBackGuard;
+        // The page follows the finger while it is down.
+        if (!guarded) expect(tester.getTopLeft(find.text('above')).dx, greaterThan(width * 0.4));
+        await drag.up();
+        await tester.pumpAndSettle();
+        expect(find.text('above'), guarded ? findsOneWidget : findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('scrolling down is no swipe', (tester) async {
+      var pages = <Page<void>>[const MaterialPage(child: Text('below'))];
+      final setPages = await open(tester, () => pages, (p) => pages = p);
+      setPages(
+        () => pages = [
+          ...pages,
+          ReadrPage<void>(
+            child: ListView(children: [for (var i = 0; i < 60; i++) Text('line $i')]),
+            motion: PageMotion.push,
+            tokens: paperTheme.tokens,
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+      // Mostly down, a little to the right.
+      await tester.drag(find.text('line 5'), const Offset(30, -300));
+      await tester.pumpAndSettle();
+      expect(find.text('line 0'), findsNothing);
+      expect(find.byType(ListView), findsOneWidget);
+    });
+  });
 }
