@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-22 · find in book (Ctrl+F), bookmark previews, reflowed PDF pages run on, pictures no longer cut into the text beside them_
+_Last updated: 2026-12-23 · tinted boxes in reflow, book-wide scrollbar, chapter starts clear of the bar, file sizes in the library, Docker data folder fixed_
 
 ## Where we are
 
@@ -16,12 +16,14 @@ _Last updated: 2026-12-22 · find in book (Ctrl+F), bookmark previews, reflowed 
 - Annotations sync and show in both PDF views.
   - PDF: the pen in the bar turns annotating on and off; the toolbar can be dragged anywhere.
   - Reflow (PDF, EPUB, articles): select by mouse drag or long press, in paged and scroll mode; a bar offers copy, colours and a note. The pen gives a marker (every drag highlights) and an eraser. Pen strokes and text boxes stay in the original PDF view.
-- PDF reflow shows pictures and charts (cut out of the rendered page) in reading order, and joins paragraphs that a box or column break cut apart. In paged mode the pages of a PDF run on, so a page's last lines no longer get a screen to themselves.
+- PDF reflow shows pictures and charts (cut out of the rendered page) in reading order, and joins paragraphs that a box or column break cut apart. Tinted boxes (info boxes, the c't letters box) come out as a tinted panel with all their text, after the paragraph they interrupt. In paged mode the pages of a PDF run on, so a page's last lines no longer get a screen to themselves.
+- Scroll mode has a book-wide scrollbar on the right (drag or tap to jump, percentage while dragging). The book's start and, in paged mode, every chapter start sit below the floating bar.
+- The library shows each title's format and file size.
 - Find in book: Ctrl+F (Cmd+F) or the search button, in every reader except comics. Enter / Shift+Enter step through the matches, Escape closes.
 - Contents & bookmarks shows a small preview of each bookmarked page.
 - Scrolling bounces everywhere except in the feed.
 
-**Server:** accounts, offline-first sync, files, articles, conversion, OCR (Tesseract runs here, not in the app) and full-text search. Ships as `ghcr.io/johnnyjack123/readr-server` and bundles the web app.
+**Server:** accounts, offline-first sync, files, articles, conversion, OCR (Tesseract runs here, not in the app) and full-text search. Ships as `ghcr.io/johnnyjack123/readr-server` and bundles the web app. The container starts as root, gives the data folder to `READR_UID:READR_GID` and then drops to that user (`docker-entrypoint.sh`).
 
 **Releases:** every push to `main` builds `v1.0.<run>`:
 - Windows **installers** (`-setup.exe` for x64 and ARM64; per user, with a Start menu shortcut);
@@ -83,6 +85,12 @@ Nothing.
 - **PDF search scrolls itself first.** `_goToMatch` in `pdf_reader.dart` brings the match clear of the bars, then lets pdfrx mark it (pdfrx's own 50 px margin lies under the bars); `_matchTarget` keeps the count and quick steps right meanwhile.
 - **Search in reflowed PDFs skips picture detection** (`ReflowSource.searchSection`), which makes searching fast; a page's matches are corrected from the real text when it is shown (`_checkHits`).
 - **Search fields re-enable the text editing shortcuts** (`DefaultTextEditingShortcuts`), because the readers' `CallbackShortcuts` took Space and the arrows for page turns.
+- **Tinted boxes are their own unit in reflow.** `findTintedBoxes` (`pdf_figures.dart`) finds large evenly filled rectangles with at least two text lines; `withFigures` groups every line inside into one `ReflowLine.box` placeholder, so XY-cut moves the box as a whole and `_boxBlocks` reflows its inside separately (`DocBlock.boxed`). The placeholder takes the bounds of its lines, not the fill, so fill in the gutter does not merge columns. Inside a box, rules may be half the box wide and ink is measured against the box tint, so icons and labels no longer turn into a cropped picture. Why: the c't letters box was cut up into body text and a picture without its icons.
+- **Open paragraphs.** A region's last paragraph that reaches the right margin is "open" (`stitchParagraphs(open:)`): it takes the next text paragraph whatever its case, passing boxes and up to four other blocks, but never a heading. The line gap is the region's lower quartile, so a few airy gaps (labels) cannot make every gap look normal.
+- **Book-wide scrollbar.** `_BookScrollbar` in `reflow_reader.dart` is drawn by hand (the Material one only knows the loaded slivers): position from `percentAt`, thumb size from the loaded sections' pixels per character × the book's characters. A jump keys the `CustomScrollView` by its new controller, or the old view would keep its offset.
+- **Chapter drop.** `Paginator.paginate(drop:)` starts a chapter (and a PDF's first page) as much lower as the floating bar reaches into the page. It is fixed, not tied to whether the bar is shown, so the layout never changes when the bar hides.
+- **Leaving a book is quicker than opening it.** The zoom route's reverse duration is `quickExitOf` (0.45 × slow, ~200 ms).
+- **The container fixes its data folder.** A bind mount that Docker or Portainer creates is owned by root; with `user: 1000:1000` SQLite then failed with "unable to open database file". The entrypoint chowns `DATA_DIR` and drops privileges with `setpriv`; `assertWritable` in `config.ts` turns the SQLite error into a message with the chown command. CI starts the image on a root-owned folder to prove it.
 - **Android ships arm64-v8a only.** 32-bit ARM and x86_64 rows can be re-added to the matrix in `build.yml`.
 - Earlier decisions (annotation inks, highlight geometry per view, formatter width 120) still stand. See git history and `docs/DESIGN.md`.
 
@@ -96,7 +104,8 @@ Nothing.
 - **[medium]** Liquid Glass is untested on Android/Impeller and on macOS/Linux.
 - **[medium]** No offline full-text search across the library in the app (title/author/subjects only); find in the open book works offline.
 - **[low]** Find in book: a word split by a hyphen at a line end in an EPUB is found only if the book uses a soft hyphen; matches in a PDF reflow page can move slightly once the page is shown (picture labels leave the text).
-- **[medium]** Figure detection is heuristic: a picture on a tinted background with text beside it, or a table drawn with lines, can be missed or cut. Figures are not inverted for dark reading themes.
+- **[medium]** Figure detection is heuristic: a picture on a tinted background with text beside it, or a table drawn with lines, can be missed or cut. Figures are not inverted for dark reading themes. Boxes without a fill (only a frame) are not recognised as boxes.
+- **[low]** XY-cut splits columns first, so a box at the top of a column comes after the whole column to its left (fixture page 2); the reading order is still sensible.
 - **[low]** No widget test mounts a reader; the dispose crash and the scroll-mode crash were found in the browser.
 - **[low]** Escape does not close Settings (only the back button does).
 - **[low]** No `server/.env.example` (writing `.env*` is blocked locally). The README lists every variable.
@@ -105,41 +114,34 @@ Nothing.
 
 ## Verification state
 
-- **Local, last run:** `dart format` 0 changed; `flutter analyze` no issues; `flutter test` with `READR_PDFIUM=1`: 26 passed, 1 skipped (`READR_TEST_PDF` unset).
-- **CI:** runs 51144317149 (`6965718`) and 51147337318 (`4dad7c6`) all jobs green. Run 51149452410 (`4a93325`): web and analyze & test green; the platform builds were still running when this note was written.
-- **Headless Chrome, CI web builds of `6965718` / `4dad7c6` against the scratch server** (two-page magazine fixture added as "Leserforum Testseiten"):
-  - Ctrl+F in the PDF view (3 matches over both pages, Enter / Shift+Enter, Escape closes), in reflow scroll mode (matches on both pages, Space types into the field without moving the page) and in an EPUB on a 360 px phone ("18 von 76" from the reading position);
-  - the "⋯" menu on the phone holds search and the pen;
-  - fixture page 2 reflows in order (left column, then the box); the contact labels are a bulleted list; "2,5" stays together;
-  - paged reflow at 1280×1000 and 1100×900: page 2 starts on the screen where page 1 ends; no text lost or doubled at the seam; the chart shrinks into the room left;
-  - bookmark previews: a miniature text page for the EPUB, the original page for the PDF.
-- **Headless Chrome, CI web build of `4a93325`:** PDF search counts each step at once (two quick Enters go 3 → 1 → 2) and every match stops clear of the top bar, the search bar and the scrubber.
-- **Headless Chrome, v1.0.17 web build against the scratch server** (magazine fixture added to the library):
-  - transitions: the reader shrinks back into its feed card; Settings slide in while Profile drifts left and dims;
-  - PDF: the pen shows as active and turns annotating off again; the toolbar can be dragged by its grip and sits above the progress bar; a tap clears a PDF text selection;
-  - reflow, paged and scroll mode: mouse-drag selection with the bar above it, marker highlights, the wheel scrolls with the marker on; chart and caption in reading order; "Unterschied" joined across the info box;
-  - a highlight made in reflow shows on the original PDF page;
-  - closing a reader logs no exception and keeps its position (feed shows 34 %);
-  - Paper Night on feed and settings.
-- **Headless Chrome against a scratch server with the CI web builds (v1.0.3–v1.0.6):**
-  - English UI.
-  - Desktop 1280×800: side nav, Feed/Library/Stats/Profile headers, bento stats, the settings theme picker, and the PDF reader with the pinned bar and all annotation tools.
-  - Liquid Glass: refraction is visible on the nav bars; text stays legible over the PDF.
-  - Mobile 360×770: the chip bar starts at "Continue reading"; the bottom bar fits at 310 px.
-  - The README screenshots come from these runs.
-- **Installer v1.0.3 (ARM64):** silent install exit 0, 68 files in `%LOCALAPPDATA%\Programs\readr`, Start menu `readr.lnk`, and an HKCU uninstall entry with version 1.0.3.
-- **RAM baseline (v1.0.2, empty library, 1266×683):** working set 192 MB, commit 169 MB, GPU shared 127 MB. For comparison, another Flutter app on the same machine: 72 / 182 / 110 MB. Not yet measured after the trimming.
+- **Local, last run:** `dart format` 0 changed; `flutter analyze` no issues; `flutter test` with `READR_PDFIUM=1`: 29 passed, 1 skipped (`READR_TEST_PDF` unset). Server: `npm run lint` clean, `npm test` 91 passed, 2 skipped (root/Windows only).
+- **CI:** run 22 (`57edb83`, v1.0.22) all jobs green, including the new Docker start test on amd64 and arm64 (root-owned data folder → server healthy, `readr.db` owned by 1000:1000, `readr-admin user list` works). Later runs were superseded by newer pushes; see "Log" for the last one.
+- **Headless Chrome, CI web build of `ccac2b0` against the scratch server** (3-page fixture added as "Leserbriefe mit Kasten"):
+  - library: "PDF · 19 KB", "EPUB · 18 KB", "Artikel · 2 KB", "Comic · 465 KB" under the titles;
+  - reflow, paged: the page 1 info box and the page 3 letters box are tinted panels with every label as a list item; "Zeitkristall vs. Schwingungsquarz" is one heading; the letter reads on across the box ("(beziehungsweise die Kombination …");
+  - EPUB in scroll mode: the scrollbar on the right matches the bottom scrubber (27 %); after a jump to 0 % the view stayed put;
+- **CI web build of `055bd44`:** the reflow notice shows on opening and is gone after 8 s without a tap; the first PDF page starts below the bar.
+- **CI web build of `18c6f01`:** scroll-mode jumps land (0 % shows "Low Tide" below the bar, 50 % opens "The Ladder in the Fog"); in paged mode on a 360 px phone the chapter title sits below the bar;
+  - README screenshots retaken (annotation toolbar, reader, reflow).
+- **Earlier browser checks** (v1.0.3–v1.0.17 and 2026-12-22 builds): find in book in every reader, bookmark previews, run-on PDF pages, transitions, PDF annotation toolbar, reflow selection and marker, Liquid Glass legibility, Paper Night. Details are in git history of this file.
+- **Installer v1.0.3 (ARM64):** silent install exit 0, Start menu shortcut, HKCU uninstall entry.
+- **RAM baseline (v1.0.2, empty library, 1266×683):** working set 192 MB, commit 169 MB, GPU shared 127 MB. Not yet measured after the trimming.
 - **Not verified:**
-  - the zoom transition's way in (the screenshots came after it ended; the way back was captured);
-  - long-press selection on touch, and copying to the clipboard;
-  - Android on a device;
-  - the image on a Pi;
-  - the extension against the server;
+  - the real c't PDF from the user's screenshots (only the rebuilt fixture);
+  - the zoom transition's way in; long-press selection on touch; the scrollbar with touch;
+  - Android on a device; the image on a Pi; the extension against the server;
   - Windows x64 installer (only ARM64 was run).
 
 ---
 
 ## Log
+
+### 2026-12-23
+- Docker: entrypoint gives the data folder to `READR_UID:READR_GID` (fixes "unable to open database file"); clear error for an unwritable folder; CI start test.
+- Reflow: tinted boxes as panels with all their text, letters that read on across a box, two-line headings kept whole, digit groups ("14/2026") kept together; fixture page 3.
+- Reader: book start clear of the bar in scroll mode and chapter starts in paged mode; book-wide scrollbar; jumps land in scroll mode; faster zoom back out.
+- Library: format and file size under each title. README screenshots refreshed.
+- Toasts with an action (reflow notice, "jump" offer) close after 8 s; Flutter had kept them until dismissed.
 
 ### 2026-12-22
 - Find in book (Ctrl+F) in the PDF, reflow and EPUB/article readers; "⋯" menu for tools that do not fit the bar.
@@ -154,7 +156,4 @@ Nothing.
 - Fixed: readers threw on close instead of saving the position; reflow scroll mode never rendered (a disposed `TextPainter` was measured).
 
 ### 2026-12-20
-- (4) PDF pages scroll under the pinned bar; slim scrubber; liquid glass rim, adaptive tint and refresh-order fix; Android arm64-v8a only.
-- (3) Design overhaul (one `PageHeader`, concentric corners, bento stats, bouncy scrolling, reader top bar); Liquid Glass themes; English UI with German; Windows installers and macOS DMG; RAM trimming. A crash corrupted `reflow_reader.dart`; restored from git.
-- (2) Server: session expiry, admin API and CLI, SSRF protection, web app in the image; one parallel CI workflow, Windows ARM64, GHCR image.
-- (1) Built app, server and extension from scratch; public repo with CI.
+- Design overhaul (one `PageHeader`, concentric corners, bento stats, reader top bar), Liquid Glass themes, English UI, installers, RAM trimming; server hardening, admin CLI, GHCR image, parallel CI; first build of app, server and extension.

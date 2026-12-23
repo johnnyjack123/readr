@@ -169,11 +169,16 @@ position) with the same height and shape as the top bar.
 Where the bar is too narrow for all tools, the first ones move into a "⋯"
 menu; a tool that is switched on stays in the bar. Find in book (Ctrl+F)
 floats under the bar, right-aligned and at most 520 px wide.
+On phones the bar floats over the page, so a book's start (scroll mode) and
+every chapter's first page (paged mode) begin below it; later pages use the
+full height. Scroll mode has its own scrollbar for the whole book on the
+right edge: hidden at rest, it shows while moving or on hover, widens while
+dragged and shows the percentage in a badge.
 
 ## 5. Motion
 
 - Use only `context.motion` durations and curves.
-- Exits use `motion.exitOf(duration)` (faster) and the `exit` curve.
+- Exits use `motion.exitOf(duration)` (faster) and the `exit` curve. Leaving a book (the zoom route's way back) uses `motion.quickExitOf`, faster still, because the reader wants out.
 - Animate transform and opacity; don't animate layout on lists.
 - **Reduced motion:** when the platform asks for it, `motion.reduced` is true. Then:
   - Route transitions become cross-fades.
@@ -213,6 +218,7 @@ Feature components are built from these:
 - `BookCover` / `GeneratedCover`
 - `BarChart`
 - `ReaderChrome`, `ReaderScrubber`, `ReaderSettingsSheet`
+- `BoxFill`: the tint behind a tinted box from a PDF (`DocBlock.boxed`) in reflow. One fill per run of boxed blocks, rounded only at the run's ends, with `ReaderStyle.boxPad` around the text and `ReaderStyle.boxFill` (ink at 7 %) as the colour, so it follows every reading theme.
 - `ReaderSearchBar`: glass bar with the query, "x of y", previous/next and close. Enter and Shift+Enter step, Escape closes.
 - `BookmarkThumb` (48×64 frame, divider border) around the page preview of a bookmark: `PagePreview` for reflowed books (the text from the bookmark on, scaled down, pictures as a tint), `pdfPagePreview` for PDFs.
 - `AnnotationToolbar`: corners concentric with its round buttons (`ReadrShape.enclosing`), not a pill; floats in a `FloatingPanel`. The pen in the reader bar shows it is on and turns it off again.
