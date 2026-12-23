@@ -20,6 +20,7 @@ class ReflowLine {
   double r = -double.infinity;
   double b = -double.infinity;
   final _heights = <double>[];
+  final _tall = <double>[];
   double _lastRight = -1;
   double _maxH = 0;
   double _wSum = 0;
@@ -37,10 +38,16 @@ class ReflowLine {
   String get text => _sb.toString().trim();
   bool get isEmpty => _sb.isEmpty;
 
-  /// Approximate font size: the 85th percentile of glyph heights, i.e. the
-  /// ascender/cap height. The median would follow the share of lower-case
-  /// letters and jump between lines of the same paragraph.
+  /// Approximate font size: the median height of capitals, digits and
+  /// letters with an ascender (the lower median, so one initial letter does
+  /// not count). Without such glyphs, the 85th percentile of all glyph
+  /// heights. A percentile of all glyphs would follow the mix of letters:
+  /// headings in the same type came out a tenth apart.
   double get size {
+    if (_tall.isNotEmpty) {
+      final h = [..._tall]..sort();
+      return h[(h.length - 1) ~/ 2];
+    }
     if (_heights.isEmpty) return math.max(1, b - t);
     final h = [..._heights]..sort();
     return h[((h.length - 1) * 0.85).round()];
@@ -81,6 +88,7 @@ class ReflowLine {
     t = math.min(t, y0);
     b = math.max(b, y1);
     _heights.add(h);
+    if (_tall.length < 400 && _capHeight.contains(ch)) _tall.add(h);
     _lastRight = x1;
   }
 
@@ -115,6 +123,10 @@ class ReflowLine {
 }
 
 const _noSpaceBefore = '.,;:!?)]}%’”“';
+
+/// Capitals and digits without accents or parts below the line, and lower
+/// case letters with an ascender: their height follows the font size.
+const _capHeight = 'ABCDEFGHIJKLMNOPRSTUVWXYZ0123456789bdfhkl';
 
 bool _isDigit(String c) => c.length == 1 && c.codeUnitAt(0) >= 0x30 && c.codeUnitAt(0) <= 0x39;
 const _noSpaceAfter = '([{„‘“’/';
@@ -387,7 +399,9 @@ List<DocBlock> _paragraphs(List<ReflowLine> region, double bodySize, double page
     final t = text.trim();
     if (t.isEmpty) return;
     final ratio = size / bodySize;
-    if (ratio > 1.3 && t.length < 220) {
+    // Short lines need less: a heading set a size or two above the text
+    // (12.5 on 9.5 pt) measures barely 1.3, a lead paragraph is long.
+    if ((ratio > 1.3 && t.length < 220) || (ratio > 1.18 && t.length < 90)) {
       out.add(DocBlock(kind: BlockKind.heading, text: t, level: ratio > 1.8 ? 1 : (ratio > 1.45 ? 2 : 3)));
     } else if (ratio < 0.84 && t.length < 400) {
       out.add(DocBlock(kind: BlockKind.caption, text: t));
@@ -426,7 +440,7 @@ List<DocBlock> _paragraphs(List<ReflowLine> region, double bodySize, double page
       final sizeJump = (s - prev.size).abs() > prev.size * 0.2;
       final indented = line.l > left + s * 0.9 && prev.l <= left + s * 0.5;
       // A heading's lines are all short, and "vs." or "Nr." end one.
-      final prevShort = prev.size < bodySize * 1.3 && prev.r < right - s * 3 && _sentenceEnd.hasMatch(prev.text);
+      final prevShort = prev.size < bodySize * 1.18 && prev.r < right - s * 3 && _sentenceEnd.hasMatch(prev.text);
       // Lines this far apart are no running text, whatever the region's
       // spacing: rows of a list, labels next to icons.
       final airy = gap > lineBox * 1.8;
@@ -488,6 +502,12 @@ List<DocBlock> _labelLists(List<DocBlock> blocks, {bool inBox = false}) {
     var j = i;
     while (j < blocks.length && short(blocks[j]) && blocks[j].boxed == blocks[i].boxed) {
       j++;
+    }
+    // A heading over plain labels is their title, not one of them.
+    if (j - i > 3 &&
+        blocks[i].kind == BlockKind.heading &&
+        blocks.sublist(i + 1, j).every((b) => b.kind != BlockKind.heading)) {
+      i++;
     }
     final run = blocks.sublist(i, j);
     if (run.length >= 3 && (inBox || run.where((b) => b.kind == BlockKind.heading).length >= 2)) {

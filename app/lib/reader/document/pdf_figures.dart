@@ -273,6 +273,19 @@ List<(Rect, List<int>)> findFigureRegions({
     return math.min(page, math.max(4, ((vertical ? r.height : r.width) * scale / cell * 0.5).round()));
   }
 
+  // A rule just above or below a line of text is partly under that line's
+  // mask, which hides its ink. The hidden stretch at either end still counts
+  // toward its length, up to as much as is visible.
+  int hidden(int x, int y, int dx, int dy) {
+    var n = 0;
+    while (x >= 0 && y >= 0 && x < gw && y < gh && text[y * gw + x] != 0) {
+      n++;
+      x += dx;
+      y += dy;
+    }
+    return n;
+  }
+
   final drop = <int>[];
   final longV = math.max(6, (gh * 0.2).round());
   for (var x = 0; x < gw; x++) {
@@ -288,7 +301,8 @@ List<(Rect, List<int>)> findFigureRegions({
         if (!joinedX(x, e)) thin++;
         e++;
       }
-      if (e - y >= ruleLength(x, y, longV, vertical: true) && thin >= (e - y) * 0.6) {
+      final length = e - y + math.min(e - y, hidden(x, y - 1, 0, -1) + hidden(x, e, 0, 1));
+      if (length >= ruleLength(x, y, longV, vertical: true) && thin >= (e - y) * 0.6) {
         for (var k = y; k < e; k++) {
           drop.add(k * gw + x);
         }
@@ -310,7 +324,8 @@ List<(Rect, List<int>)> findFigureRegions({
         if (!joinedY(e, y)) thin++;
         e++;
       }
-      if (e - x >= ruleLength(x, y, longH, vertical: false) && thin >= (e - x) * 0.6) {
+      final length = e - x + math.min(e - x, hidden(x - 1, y, -1, 0) + hidden(e, y, 1, 0));
+      if (length >= ruleLength(x, y, longH, vertical: false) && thin >= (e - x) * 0.6) {
         for (var k = x; k < e; k++) {
           drop.add(y * gw + k);
         }

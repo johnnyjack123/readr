@@ -9,12 +9,12 @@ import 'package:readr/reader/document/pdf_reflow.dart';
 
 /// Glyph boxes as PDFium reports them: tight around the ink, so
 /// punctuation sits high (’ “ +) or low (, „) on the line.
-(String, List<PdfRect>) _typeset(List<String> lines, {double size = 10, double leading = 12}) {
+(String, List<PdfRect>) _typeset(List<String> lines, {double size = 10, double leading = 12, double top = 100}) {
   final text = StringBuffer();
   final rects = <PdfRect>[];
   const pageHeight = 800.0;
   for (var li = 0; li < lines.length; li++) {
-    final base = pageHeight - 100 - li * leading;
+    final base = pageHeight - top - li * leading;
     var x = 50.0;
     for (final ch in lines[li].split('')) {
       final (lo, hi) = switch (ch) {
@@ -47,6 +47,23 @@ void main() {
     final (text, rects) = _typeset(['nur SFP+, DAC und Fiber', 'der c’t 14/2026 „Smart Home“', 'sind erträglich.']);
     final lines = linesFromChars(text, rects, 800);
     expect(lines.map((l) => l.text), ['nur SFP+, DAC und Fiber', 'der c’t 14/2026 „Smart Home“', 'sind erträglich.']);
+  });
+
+  test('a heading two sizes above the text stays one heading', () {
+    // 12 on 9.5 pt measures about 1.26: short lines like these are headings,
+    // and "vs." at the end of the first line does not end it.
+    final (ht, hr) = _typeset(['Zeitkristall vs.', 'Schwingungsquarz'], size: 12, leading: 15, top: 100);
+    final (bt, br) = _typeset(
+      List.filled(10, 'Wie muss ich mir den grundlegenden Unterschied'),
+      size: 9.5,
+      leading: 11.5,
+      top: 150,
+    );
+    final lines = linesFromChars(ht + bt, [...hr, ...br], 800);
+    final blocks = reflowLines(lines, 600, 800, 1).where((b) => b.kind != BlockKind.pageMarker).toList();
+    expect(blocks.first.kind, BlockKind.heading);
+    expect(blocks.first.text, 'Zeitkristall vs. Schwingungsquarz');
+    expect(blocks[1].kind, BlockKind.paragraph);
   });
 
   test('glyphs from symbol fonts are dropped', () {
@@ -102,6 +119,31 @@ void main() {
         textBoxes: boxes,
         textChars: List.filled(6, 40),
         prose: List.filled(6, true),
+      );
+      expect(found, isEmpty);
+    });
+
+    test('rules between labels in a box stay rules where a label hides them', () {
+      // A contact box: labels with a rule under each, the rule so close above
+      // the next label that the label's mask covers its left part.
+      final px = page();
+      fill(px, 100, 40, 185, 170, [236, 236, 236]);
+      final labels = <Rect>[];
+      for (var i = 0; i < 5; i++) {
+        final top = 136 + i * 23.3;
+        labels.add(Rect.fromLTRB(244, top, 290, top + 8.5));
+        final y = ((top + 16.3) * scale).round();
+        fill(px, 120, y, 183, y + 1, [40, 40, 40]);
+      }
+      final found = findFigureRegions(
+        bgra: px,
+        width: w,
+        height: h,
+        scale: scale,
+        textBoxes: labels,
+        textChars: List.filled(5, 10),
+        prose: List.filled(5, false),
+        boxes: [(rect: const Rect.fromLTRB(200, 80, 370, 340), b: 236, g: 236, r: 236)],
       );
       expect(found, isEmpty);
     });
