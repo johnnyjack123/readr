@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-23 · swipe gestures, press animation, smooth reflow scrolling, platform selection handles, file guards, split articles_
+_Last updated: 2026-12-24 · fsguard in server and app, one Android signing key_
 
 ## Where we are
 
@@ -28,9 +28,9 @@ _Last updated: 2026-12-23 · swipe gestures, press animation, smooth reflow scro
 - Find in book: Ctrl+F (Cmd+F) or the search button, in every reader except comics. Enter / Shift+Enter step through the matches, Escape closes.
 - Contents & bookmarks shows a small preview of each bookmarked page.
 - Scrolling bounces everywhere except in the feed.
-- **File guard:** `FsGuard` (`app/lib/data/files/fs_guard.dart`) lets the app change files only inside its data folder; `test/fs_guard_test.dart` fails if `dart:io` code changes files any other way.
+- **File guard:** the native app touches files only through [fsguard](https://github.com/johnnyjack123/fsguard) 1.0.0 (`app/lib/data/files/app_guard.dart`): the data folder may gain and change files (SQLite), `files/` may gain, rename and delete blobs but never change one. A picked file is read once for its copy (`putPath`, in an isolate with a one-off grant). `test/app_guard_test.dart` runs fsguard's `assertConfined` and the store's own cases. The analyzer uses fsguard's strict settings.
 
-**Server:** every file change goes through `src/util/fsGuard.ts` (only inside `DATA_DIR`). Articles split over pages arrive whole (`pages[]`, see SYNC.md). Creates the first admin at start (random password logged once, or `ADMIN_PASSWORD`); registration is a runtime setting (`/api/admin/settings`, `readr-admin registration`). Accounts, offline-first sync, files, articles, conversion, OCR (Tesseract runs here, not in the app) and full-text search. Ships as `ghcr.io/johnnyjack123/readr-server` and bundles the web app. The container starts as root, gives the data folder to `READR_UID:READR_GID` and then drops to that user (`docker-entrypoint.sh`).
+**Server:** every file access goes through fsguard 1.0.0 (`src/util/guard.ts`, roots and permissions in `docs/SERVER.md`); fsguard's ESLint rules run in `npm run lint`. Articles split over pages arrive whole (`pages[]`, see SYNC.md). Creates the first admin at start (random password logged once, or `ADMIN_PASSWORD`); registration is a runtime setting (`/api/admin/settings`, `readr-admin registration`). Accounts, offline-first sync, files, articles, conversion, OCR (Tesseract runs here, not in the app) and full-text search. Ships as `ghcr.io/johnnyjack123/readr-server` and bundles the web app. The container starts as root, gives the data folder to `READR_UID:READR_GID` and then drops to that user (`docker-entrypoint.sh`).
 
 **Releases:** every push to `main` builds `v1.0.<run>`:
 - Windows **installers** (`-setup.exe` for x64 and ARM64; per user, with a Start menu shortcut);
@@ -39,25 +39,31 @@ _Last updated: 2026-12-23 · swipe gestures, press animation, smooth reflow scro
 
 ## Next step
 
-1. **Try the new touch features on the Android APK** (none were run on a device): tab swipe vs. horizontal lists in Library/Stats, swipe back from Settings and both readers (not while selecting or zoomed), the reflow selection handles (drag both ends, cross them, then copy), the PDF view's handles in light and dark, the glass bulge on the bottom bar and the reader toolbars, and whether reflow scrolling is smooth on the c't PDF.
-2. **Clip a multi-page heise/c't article with the extension** (signed in): it should fetch `?seite=all` and arrive whole. `collectPage` in `extension/lib/capture.js` was only run against jsdom fakes.
-3. **Check the new account flow on the CI build** (web app from the image): fresh `./data` → password in `docker compose logs`, sign in in the browser, change the password, toggle registration, sign out (library gone, back at sign-in). On Android: share a page from Chrome to readr; *Settings → About* shows the version.
-4. **Reflow on real magazines** (the user's c't PDFs): pictures, captions, column order and stitched paragraphs. Tune `app/lib/reader/document/pdf_figures.dart` and `stitchParagraphs` against what goes wrong. Rebuild each case in `test/fixtures/make_magazine.mjs` (page 2 is the c't contact box) and assert it in `test/pdf_reflow_test.dart`.
-5. **Install the Android APK on a real device** (`readr-<version>-android-arm64-v8a.apk`). Check:
+1. **Android: uninstall readr once, then install 1.0.32 or later.** Older APKs each had their own debug key. From 1.0.32 CI signs with one cached key; set `ANDROID_KEYSTORE_*` secrets (README, "Android signing key") so the key survives cache eviction. Then check that import, sync and reading work on the device: fsguard's Dart FFI is untested on Android upstream.
+2. **Try the new touch features on the Android APK** (none were run on a device): tab swipe vs. horizontal lists in Library/Stats, swipe back from Settings and both readers (not while selecting or zoomed), the reflow selection handles (drag both ends, cross them, then copy), the PDF view's handles in light and dark, the glass bulge on the bottom bar and the reader toolbars, and whether reflow scrolling is smooth on the c't PDF.
+3. **Clip a multi-page heise/c't article with the extension** (signed in): it should fetch `?seite=all` and arrive whole. `collectPage` in `extension/lib/capture.js` was only run against jsdom fakes.
+4. **Check the new account flow on the CI build** (web app from the image): fresh `./data` → password in `docker compose logs`, sign in in the browser, change the password, toggle registration, sign out (library gone, back at sign-in). On Android: share a page from Chrome to readr; *Settings → About* shows the version.
+5. **Reflow on real magazines** (the user's c't PDFs): pictures, captions, column order and stitched paragraphs. Tune `app/lib/reader/document/pdf_figures.dart` and `stitchParagraphs` against what goes wrong. Rebuild each case in `test/fixtures/make_magazine.mjs` (page 2 is the c't contact box) and assert it in `test/pdf_reflow_test.dart`.
+6. **Install the Android APK on a real device** (`readr-<version>-android-arm64-v8a.apk`). Check:
    - Liquid Glass under Impeller (`app/shaders/liquid_glass.frag`, never run on Android);
    - import, sync, PDF reflow, touch annotations, swipe gestures, long-press selection in reflow, the zoom transition.
-6. **Measure RAM** of the installed v1.0.6 against v1.0.2:
+7. **Measure RAM** of the installed v1.0.6 against v1.0.2:
    - the same window size and an empty `READR_DATA_DIR`;
    - then a library with ~50 covers.
    The baseline is in "Verification state".
-7. Load `extension/` in real Chrome and save an article to a running server. The user has a c't subscription: clip a heise+ article while signed in to heise and check that the whole text and its pictures arrive (not "Das war die Leseprobe").
-8. Deploy the image on the Raspberry Pi and check OCR and Calibre on arm64.
+8. Load `extension/` in real Chrome and save an article to a running server. The user has a c't subscription: clip a heise+ article while signed in to heise and check that the whole text and its pictures arrive (not "Das war die Leseprobe").
+9. Deploy the image on the Raspberry Pi and check OCR and Calibre on arm64.
 
 ## In flight / half-finished
 
 Nothing.
 
 ## Decisions made this session
+
+- **fsguard instead of the home-grown guards** — the user wants one guard in all their apps. Pinned by release commit with a `# v1.0.0` comment; the server installs the verified release tarball. `renovate.json` and `fsguard-update.yml` report new releases; CI runs the bypass scanner.
+- **Blobs are never modified in place** — no `modify` on `users/` (server) and `files/` (app); a blob is written once under its hash. User deletion is capped by what the `files` table records (+100 files / +256 MiB).
+- **The server's convert step copies instead of hard-linking** — fsguard refuses files with hard links.
+- **Android signing:** the debug-keystore cache never saved anything, so every APK had a new key and Android refused updates. Now one key (secret, or generated once and cached).
 
 - **Liquid Glass without Impeller.**
   - How it works: `GlassStage` takes a snapshot of the `GlassBackdrop` subtree (`OffsetLayer.toImageSync`) at 0.35 × DPR. The fragment shader `liquid_glass.frag` draws it with refraction, dispersion, frost and a rim light.
@@ -124,7 +130,7 @@ Nothing.
 ## Open questions for the user
 
 - Licence for the public repo (none yet means "all rights reserved").
-- Android upload key: not wanted for now (no Play Store). APKs use a cached debug key.
+- Android signing key: CI signs with a key it generated and cached (`android-ci-keystore-v1`); it changes if the cache is evicted (7 days without a build). A key of the user's own as a secret is recommended (README).
 
 ## Known issues / debt
 
@@ -142,7 +148,7 @@ Nothing.
 
 ## Verification state
 
-- **Local, last run (this session):** `flutter analyze lib test` no issues; `flutter test` with `READR_PDFIUM=1`: 50 passed, 1 skipped (`READR_TEST_PDF` unset), including the back-swipe tests and `fs_guard_test.dart`. Server: `npm run lint` clean, `npm test` 103: 101 passed, 2 skipped. Extension: `node --check lib/capture.js`; `collectPage` run in jsdom with a faked `fetch` (heise `?seite=all` from the canonical link, already-whole page, a `rel=next` chain with a loop, a "next post" link and another origin are not followed).
+- **Local, last run (2026-12-24):** `flutter analyze` no issues with fsguard's strict settings; `flutter test` with `READR_PDFIUM=1`: 51 passed, 1 skipped, including `app_guard_test.dart`. Server: `npm run lint` clean (tsc + fsguard ESLint rules), `npm test` 104: 102 passed, 2 skipped, including `guard.test.ts`. fsguard's `bypass_scan.py` finds nothing in `server/src` and `app/lib`; `check_update.py --strict` sees all four pins at 1.0.0. Not run: the app on Android with fsguard (FFI). Extension: `node --check lib/capture.js`; `collectPage` run in jsdom with a faked `fetch` (heise `?seite=all` from the canonical link, already-whole page, a `rel=next` chain with a loop, a "next post" link and another origin are not followed).
 - **Word gaps, c't 26/15** (local dump): reflow text of all 180 pages old vs. new, 14 lines differ, all fixed splits. Figure scan timing on the UI isolate before the move: median 8 ms, p90 18 ms, max 88 ms per page (desktop).
 - **Italics, the user's c't 26/15** (local dump, not committed): page 10 has the "Quarz" answer, the PIN answer, "Antworten sind kursiv gesetzt." and the four article references as italic runs, whole across line breaks and the hyphenated "gleichmäßige". Reflow text of all 180 pages is identical to the code before (italic markers removed). No page is more than 23 % italic. Reading the fonts costs 0–5 ms a page (36 ms for the first), 1.5 s for the whole issue.
 - **heise article page** (public teaser of a heise+ article, fetched with curl): extraction gives title, author, date, the lead picture and the teaser text; the `<a-img>` pictures no longer turn into the grey placeholder SVG (new `test/extract.test.ts`).
@@ -167,6 +173,10 @@ Nothing.
 ---
 
 ## Log
+
+### 2026-12-24
+- Server and app switched to fsguard 1.0.0 (roots with the smallest permissions, markers for work folders, grants for picked files); strict Dart analysis; CI bypass scan, update check and Renovate.
+- Android APKs signed with one key from 1.0.32 on (the old ones each had their own, so updates failed).
 
 ### 2026-12-23 (night)
 - Swipe between tabs on phones, swipe right to go back, growing press animation with a glass bulge.
