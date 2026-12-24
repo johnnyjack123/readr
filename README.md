@@ -118,10 +118,11 @@ Notes:
   anyway*. Uninstall it under *Settings → Apps*.
 - macOS: open the disk image and drag readr into *Applications*. The app is
   not notarised, so open it the first time with right-click → *Open*.
-- The Android APK is signed with a debug key that CI keeps in its cache, so a
-  new APK installs over the previous one. If an update ever refuses to install,
-  uninstall readr first; your library syncs back from the server. Publishing
-  to the Play Store would need a real upload key.
+- Android installs an update only if it is signed with the same key as the
+  installed app. Releases before 1.0.32 were each signed with a different key,
+  so uninstall readr once before installing 1.0.32 or newer; your library syncs
+  back from the server. The release job's summary shows the certificate's
+  SHA-256: an update installs as long as it stays the same.
 
 ## Run the server
 
@@ -271,6 +272,18 @@ check has passed. Pull requests run the checks and builds without publishing.
   - Test: `npm test`.
 - **Icons:** `node app/tool/generate_icons.mjs` renders the app icons from
   `extension/icons/*.svg`.
+- **Android signing key:** CI signs the APK with the key in the repository
+  secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
+  `ANDROID_KEY_ALIAS` (and `ANDROID_KEY_PASSWORD` if it differs). Without them
+  it uses a key kept in the Actions cache, which is lost after 7 days without
+  a build. Create the key once and keep a backup outside the repository:
+
+  ```sh
+  keytool -genkeypair -keystore readr-release.jks -alias readr -keyalg RSA -keysize 4096 -validity 10000
+  base64 -w0 readr-release.jks | gh secret set ANDROID_KEYSTORE_BASE64
+  gh secret set ANDROID_KEYSTORE_PASSWORD
+  gh secret set ANDROID_KEY_ALIAS --body readr
+  ```
 
 ## Documentation
 
