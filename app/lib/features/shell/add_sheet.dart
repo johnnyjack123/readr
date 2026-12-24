@@ -47,7 +47,7 @@ Future<void> saveLink(BuildContext context, WidgetRef ref, String url) async {
       context,
       l.addLinkNeedsServer,
       action: l.profileConnect,
-      onAction: () => showReadrSheet(context, (_) => const SignInSheet()),
+      onAction: () => showReadrSheet<void>(context, (_) => const SignInSheet()),
     );
     return;
   }

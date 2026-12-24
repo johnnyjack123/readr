@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -84,7 +86,7 @@ class BookSheet extends ConsumerWidget {
                 child: FilledButton.icon(
                   onPressed: () {
                     Navigator.pop(context);
-                    context.push('/read/${book.id}');
+                    unawaited(context.push('/read/${book.id}'));
                   },
                   icon: const Icon(LucideIcons.bookOpen),
                   label: Text(item.isStarted ? l.bookContinue : l.bookRead),

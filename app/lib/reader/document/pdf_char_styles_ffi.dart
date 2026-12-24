@@ -17,8 +17,11 @@ Future<Uint8List?> loadCharStyles(PdfPage page) async {
   try {
     // pdfrx has no API for fonts, but keeps PDFium's document handle in a
     // public field of its (private) document class.
+    // The private class has no type to cast to, hence dynamic.
     final doc = page.document as dynamic;
+    // ignore: avoid_dynamic_calls
     if (doc.isDisposed == true) return null;
+    // ignore: avoid_dynamic_calls
     handle = (doc.document as Pointer).address;
   } on Object {
     return null;

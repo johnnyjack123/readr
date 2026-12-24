@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../design/tokens.dart';
@@ -48,7 +50,9 @@ class _PillTabsState extends State<PillTabs> {
     final ctx = _keys[widget.selected]?.currentContext;
     if (ctx == null || !mounted) return;
     final m = context.motion;
-    Scrollable.ensureVisible(ctx, alignment: 0.5, duration: animate ? m.slow : Duration.zero, curve: m.standard);
+    unawaited(
+      Scrollable.ensureVisible(ctx, alignment: 0.5, duration: animate ? m.slow : Duration.zero, curve: m.standard),
+    );
   }
 
   @override

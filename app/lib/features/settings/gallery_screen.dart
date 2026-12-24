@@ -282,7 +282,7 @@ class _GalleryBodyState extends State<_GalleryBody> {
                 child: const Text('Toast'),
               ),
               OutlinedButton(
-                onPressed: () => showReadrSheet(
+                onPressed: () => showReadrSheet<void>(
                   context,
                   (_) => Padding(
                     padding: EdgeInsets.all(t.space.xl),

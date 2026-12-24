@@ -273,7 +273,7 @@ class _TextHitRow extends StatelessWidget {
     return Pressable(
       onTap: () {
         final loc = hit.page != null ? Locator(page: hit.page) : Locator(section: hit.section ?? 0, offset: 0);
-        context.push('/read/${b.id}', extra: loc);
+        unawaited(context.push('/read/${b.id}', extra: loc));
       },
       radius: t.shape.cardRadius,
       semanticLabel: [b.title, ?where].join(', '),

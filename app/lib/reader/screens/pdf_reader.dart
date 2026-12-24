@@ -184,7 +184,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     if (!_decided) {
       _decided = true;
       _repo = ref.read(readingRepoProvider);
-      _decideReflow();
+      unawaited(_decideReflow());
     }
   }
 
@@ -273,13 +273,13 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
       _saveProgress();
       _session?.end(_percent);
     }
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     super.dispose();
   }
 
   void _setChrome(bool v) {
     setState(() => _chrome = v);
-    SystemChrome.setEnabledSystemUIMode(v ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky);
+    unawaited(SystemChrome.setEnabledSystemUIMode(v ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky));
   }
 
   Bookmark? _bookmarkHere(List<Bookmark> marks) => marks.where((m) => m.locator.page == _page).firstOrNull;
@@ -337,7 +337,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
       final next = s.matches.indexWhere((m) => m.pageNumber >= _page);
       if (next >= 0 || !s.isSearching) {
         _searchShown = s.searchSession;
-        _goToMatch(math.max(0, next));
+        unawaited(_goToMatch(math.max(0, next)));
       }
     }
     setState(() {});
@@ -347,7 +347,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     final s = _searcher;
     if (s == null || s.matches.isEmpty) return;
     final from = _matchTarget ?? s.currentIndex ?? (dir > 0 ? -1 : 0);
-    _goToMatch((from + dir) % s.matches.length);
+    unawaited(_goToMatch((from + dir) % s.matches.length));
     setState(() {});
   }
 
@@ -387,21 +387,23 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
   Future<void> _openToc() async {
     final source = _reflowSource ?? await PdfReflowSource.open(widget.document);
     if (!mounted) return;
-    showReadrSheet(
-      context,
-      (_) => TocSheet(
-        bookId: widget.book.id,
-        toc: source.toc,
-        currentSection: _page - 1,
-        onToc: (e) {
-          Navigator.pop(context);
-          _ctrl.goToPage(pageNumber: e.section + 1);
-        },
-        onBookmark: (b) {
-          Navigator.pop(context);
-          _ctrl.goToPage(pageNumber: b.locator.page ?? 1);
-        },
-        preview: (b) => pdfPagePreview(widget.document, b.locator.page ?? b.page ?? 1),
+    unawaited(
+      showReadrSheet<void>(
+        context,
+        (_) => TocSheet(
+          bookId: widget.book.id,
+          toc: source.toc,
+          currentSection: _page - 1,
+          onToc: (e) {
+            Navigator.pop(context);
+            unawaited(_ctrl.goToPage(pageNumber: e.section + 1));
+          },
+          onBookmark: (b) {
+            Navigator.pop(context);
+            unawaited(_ctrl.goToPage(pageNumber: b.locator.page ?? 1));
+          },
+          preview: (b) => pdfPagePreview(widget.document, b.locator.page ?? b.page ?? 1),
+        ),
       ),
     );
   }
@@ -562,14 +564,16 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
       );
       if (hit != null) {
         if (hit.kind == AnnotationKind.textbox) {
-          _editTextbox(hit);
+          unawaited(_editTextbox(hit));
         } else {
-          showHighlightActions(
-            context,
-            annotation: hit,
-            repo: _repo,
-            palette: DocumentInks.highlighters,
-            history: _history,
+          unawaited(
+            showHighlightActions(
+              context,
+              annotation: hit,
+              repo: _repo,
+              palette: DocumentInks.highlighters,
+              history: _history,
+            ),
           );
         }
         return true;
@@ -590,14 +594,16 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
           a,
     ];
     if (unresolved.isNotEmpty) {
-      _textOf(page).then((text) {
-        if (!mounted) return;
-        setState(() {
-          for (final a in unresolved) {
-            _resolved[a.id] = text.findQuote(a.quote!) ?? const [];
-          }
-        });
-      });
+      unawaited(
+        _textOf(page).then((text) {
+          if (!mounted) return;
+          setState(() {
+            for (final a in unresolved) {
+              _resolved[a.id] = text.findQuote(a.quote!) ?? const [];
+            }
+          });
+        }),
+      );
     }
     final hasLive = _live.value?.page == page.pageNumber;
     if (items.isEmpty && !hasLive && _tool == null) return const [];
@@ -774,7 +780,9 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                         },
                         onPointerSignal: (e) {
                           if (e is PointerScrollEvent) {
-                            _ctrl.goToPage(pageNumber: (_page + (e.scrollDelta.dy > 0 ? 1 : -1)).clamp(1, _count));
+                            unawaited(
+                              _ctrl.goToPage(pageNumber: (_page + (e.scrollDelta.dy > 0 ? 1 : -1)).clamp(1, _count)),
+                            );
                           }
                         },
                         child: MouseRegion(
@@ -819,7 +827,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                         icon: LucideIcons.sunMoon,
                         label: l.readerPaper,
                         color: c.onChrome,
-                        onTap: () => showReadrSheet(context, (_) => const ReaderSettingsSheet(reflowable: false)),
+                        onTap: () => showReadrSheet<void>(context, (_) => const ReaderSettingsSheet(reflowable: false)),
                       ),
                       IconBtn(
                         icon: here ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,

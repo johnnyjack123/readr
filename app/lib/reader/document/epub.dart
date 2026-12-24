@@ -251,7 +251,7 @@ class EpubLayout {
       if (j['v'] != kParserVersion) return null;
       return EpubLayout(
         [
-          for (final s in (j['s']! as List).cast<List>())
+          for (final s in (j['s']! as List).cast<List<dynamic>>())
             ((s[0] as num).toInt(), (s[1] as num).toInt(), (s[2] as num).toInt(), (s[3] as num).toInt()),
         ],
         [for (final t in (j['t']! as List)) TocEntry.fromJson((t as Map).cast())],

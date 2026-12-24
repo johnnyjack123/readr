@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -185,7 +187,7 @@ class SettingsScreen extends ConsumerWidget {
                                 onChanged: (v) {
                                   set((x) => x.copyWith(onlineCovers: v));
                                   final books = ref.read(booksProvider).value;
-                                  if (v && books != null) ref.read(coverFillerProvider).fillMissing(books);
+                                  if (v && books != null) unawaited(ref.read(coverFillerProvider).fillMissing(books));
                                 },
                               ),
                               SwitchTile(

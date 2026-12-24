@@ -57,7 +57,7 @@ String transferText(AppLocalizations l, SyncTransfer t) => switch (t.kind) {
 
 /// Text for the error of a failed sync run.
 String syncErrorText(AppLocalizations l, Object? error) => switch (error) {
-  ApiException e => apiErrorText(l, e),
+  final ApiException e => apiErrorText(l, e),
   null => l.profileSyncFailed,
   _ => '$error',
 };

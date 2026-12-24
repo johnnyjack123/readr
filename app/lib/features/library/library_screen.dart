@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -115,7 +117,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         IconBtn(
           icon: LucideIcons.folderCog,
           label: l.libraryManageCollections,
-          onTap: () => showReadrSheet(context, (_) => const CollectionsSheet()),
+          onTap: () => showReadrSheet<void>(context, (_) => const CollectionsSheet()),
         ),
         MenuAnchor(
           alignmentOffset: Offset(0, t.space.xs),
@@ -148,7 +150,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             child: TextField(
               onChanged: (v) => setState(() => _query = v),
               onSubmitted: (v) {
-                if (signedIn && v.trim().length >= 3) context.push('/search', extra: v.trim());
+                if (signedIn && v.trim().length >= 3) unawaited(context.push('/search', extra: v.trim()));
               },
               decoration: InputDecoration(
                 hintText: l.librarySearchHint,

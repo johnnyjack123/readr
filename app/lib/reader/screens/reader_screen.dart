@@ -75,7 +75,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     _messenger?.clearSnackBars();
     _source?.dispose();
     _zip?.close();
-    _pdf?.dispose();
+    unawaited(_pdf?.dispose());
     super.dispose();
   }
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -448,7 +449,7 @@ Future<void> showHighlightActions(
                   icon: LucideIcons.copy,
                   title: l.annotCopyText,
                   onTap: () {
-                    Clipboard.setData(ClipboardData(text: quote));
+                    unawaited(Clipboard.setData(ClipboardData(text: quote)));
                     Navigator.pop(sheetContext);
                     toast(context, l.commonCopied);
                   },

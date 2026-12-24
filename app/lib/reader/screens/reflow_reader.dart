@@ -201,7 +201,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     _session.end(_percent);
     _pager?.dispose();
     _scroll?.dispose();
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     super.dispose();
   }
 
@@ -423,7 +423,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
       }
       return;
     }
-    c.animateToPage(target, duration: m.page, curve: m.standard);
+    unawaited(c.animateToPage(target, duration: m.page, curve: m.standard));
   }
 
   void _markFinished() {
@@ -490,21 +490,25 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     // fling should not run into the end of what is loaded.
     if (pos.extentAfter < _viewport!.height * 3 && last + 1 < widget.source.sectionCount) {
       _loadingMore = true;
-      _measure(last + 1).then((_) {
-        _loadingMore = false;
-        // The view may have been rebuilt elsewhere in the book meanwhile.
-        if (mounted && _scrollSections.last == last && _heights.containsKey(last + 1)) {
-          setState(() => _scrollSections.add(last + 1));
-        }
-      });
+      unawaited(
+        _measure(last + 1).then((_) {
+          _loadingMore = false;
+          // The view may have been rebuilt elsewhere in the book meanwhile.
+          if (mounted && _scrollSections.last == last && _heights.containsKey(last + 1)) {
+            setState(() => _scrollSections.add(last + 1));
+          }
+        }),
+      );
     } else if (pos.extentBefore < _viewport!.height * 3 && first > 0) {
       _loadingMore = true;
-      _measure(first - 1).then((_) {
-        _loadingMore = false;
-        if (mounted && _scrollSections.first == first && _heights.containsKey(first - 1)) {
-          setState(() => _scrollSections.insert(0, first - 1));
-        }
-      });
+      unawaited(
+        _measure(first - 1).then((_) {
+          _loadingMore = false;
+          if (mounted && _scrollSections.first == first && _heights.containsKey(first - 1)) {
+            setState(() => _scrollSections.insert(0, first - 1));
+          }
+        }),
+      );
     }
   }
 
@@ -682,7 +686,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
         final next = _hits.indexWhere((h) => h.$1 > from || (h.$1 == from && h.$2 >= _pos.offset));
         if (next >= 0) {
           shown = true;
-          _showHit(next);
+          unawaited(_showHit(next));
         }
       }
       if (k % 4 == 3 || k == n - 1) setState(() {});
@@ -692,7 +696,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     }
     if (run != _searchRun || !mounted) return;
     setState(() => _searching = false);
-    if (!shown && _hits.isNotEmpty) _showHit(0);
+    if (!shown && _hits.isNotEmpty) unawaited(_showHit(0));
   }
 
   static List<(int, int, int)> _matchesIn(int s, DocSection section, RegExp pattern) => [
@@ -722,7 +726,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
 
   void _stepHit(int dir) {
     if (_hits.isEmpty) return;
-    _showHit(((_hit ?? (dir > 0 ? -1 : 0)) + dir) % _hits.length);
+    unawaited(_showHit(((_hit ?? (dir > 0 ? -1 : 0)) + dir) % _hits.length));
   }
 
   Future<void> _showHit(int i) async {
@@ -832,22 +836,24 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
   }
 
   void _openToc() {
-    showReadrSheet(
-      context,
-      (_) => TocSheet(
-        bookId: widget.book.id,
-        toc: widget.source.toc,
-        currentSection: _pos.section,
-        onToc: (e) {
-          Navigator.pop(context);
-          _jump(_Pos(e.section, e.offset));
-        },
-        onBookmark: (b) {
-          Navigator.pop(context);
-          final l = b.locator;
-          _jump(widget.pageLocators ? _Pos((l.page ?? 1) - 1, 0) : _Pos(l.section ?? 0, l.offset ?? 0));
-        },
-        preview: _previewOf,
+    unawaited(
+      showReadrSheet<void>(
+        context,
+        (_) => TocSheet(
+          bookId: widget.book.id,
+          toc: widget.source.toc,
+          currentSection: _pos.section,
+          onToc: (e) {
+            Navigator.pop(context);
+            unawaited(_jump(_Pos(e.section, e.offset)));
+          },
+          onBookmark: (b) {
+            Navigator.pop(context);
+            final l = b.locator;
+            unawaited(_jump(widget.pageLocators ? _Pos((l.page ?? 1) - 1, 0) : _Pos(l.section ?? 0, l.offset ?? 0)));
+          },
+          preview: _previewOf,
+        ),
       ),
     );
   }
@@ -869,7 +875,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
 
   void _setChrome(bool v) {
     setState(() => _chrome = v);
-    SystemChrome.setEnabledSystemUIMode(v ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky);
+    unawaited(SystemChrome.setEnabledSystemUIMode(v ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky));
   }
 
   // ----------------------------------------------------------------- build
@@ -1036,7 +1042,8 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
                           icon: LucideIcons.aLargeSmall,
                           label: l.readerAppearance,
                           color: c.onChrome,
-                          onTap: () => showReadrSheet(context, (_) => const ReaderSettingsSheet(), scrollable: true),
+                          onTap: () =>
+                              showReadrSheet<void>(context, (_) => const ReaderSettingsSheet(), scrollable: true),
                         ),
                         IconBtn(
                           icon: here ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
@@ -1544,7 +1551,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
   void _copySelection() {
     final sel = _sel;
     if (sel == null) return;
-    Clipboard.setData(ClipboardData(text: _textBetween(sel.$1, sel.$2, sel.$3)));
+    unawaited(Clipboard.setData(ClipboardData(text: _textBetween(sel.$1, sel.$2, sel.$3))));
     _clearSelection();
     toast(context, context.l10n.commonCopied);
   }
@@ -1572,12 +1579,14 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
       return;
     }
     if (hit != null && _tool == null) {
-      showHighlightActions(
-        context,
-        annotation: hit,
-        repo: _repo,
-        palette: DocumentInks.highlighters,
-        history: _history,
+      unawaited(
+        showHighlightActions(
+          context,
+          annotation: hit,
+          repo: _repo,
+          palette: DocumentInks.highlighters,
+          history: _history,
+        ),
       );
       return;
     }
@@ -1633,7 +1642,7 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     final total = _pageTotal;
     return NotificationListener<ScrollEndNotification>(
       onNotification: (_) {
-        _maybeRebase();
+        unawaited(_maybeRebase());
         return false;
       },
       child: _gestures(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -175,13 +177,15 @@ class _AdminUsersSheetState extends ConsumerState<AdminUsersSheet> {
   @override
   void initState() {
     super.initState();
-    ref
-        .read(syncProvider.notifier)
-        .withApi((api) => api.adminRegistrationOpen())
-        .then((v) {
-          if (mounted) setState(() => _registrationOpen = v);
-        })
-        .catchError((Object _) {});
+    unawaited(
+      ref
+          .read(syncProvider.notifier)
+          .withApi((api) => api.adminRegistrationOpen())
+          .then((v) {
+            if (mounted) setState(() => _registrationOpen = v);
+          })
+          .catchError((Object _) {}),
+    );
   }
 
   Future<void> _setRegistration(bool open) async {

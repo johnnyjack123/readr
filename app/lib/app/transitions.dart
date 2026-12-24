@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
@@ -136,10 +137,10 @@ class _ReadrRoute<T> extends PageRoute<T> {
     if (pop) {
       nav.pop();
       if (c.isAnimating) {
-        c.animateBack(0, duration: _m.medium * c.value.clamp(0.2, 1.0), curve: curve);
+        unawaited(c.animateBack(0, duration: _m.medium * c.value.clamp(0.2, 1.0), curve: curve));
       }
     } else {
-      c.animateTo(1, duration: _m.medium * (1 - c.value).clamp(0.2, 1.0), curve: curve);
+      unawaited(c.animateTo(1, duration: _m.medium * (1 - c.value).clamp(0.2, 1.0), curve: curve));
     }
     if (!c.isAnimating) return _swipeDone();
     late final AnimationStatusListener settled;

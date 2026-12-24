@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 
 /// Haptic feedback that honours the user's "Haptisches Feedback" setting.
@@ -6,14 +8,14 @@ abstract final class Haptics {
   static bool enabled = true;
 
   static void selection() {
-    if (enabled) HapticFeedback.selectionClick();
+    if (enabled) unawaited(HapticFeedback.selectionClick());
   }
 
   static void light() {
-    if (enabled) HapticFeedback.lightImpact();
+    if (enabled) unawaited(HapticFeedback.lightImpact());
   }
 
   static void medium() {
-    if (enabled) HapticFeedback.mediumImpact();
+    if (enabled) unawaited(HapticFeedback.mediumImpact());
   }
 }

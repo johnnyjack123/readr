@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -28,13 +29,15 @@ class _SourceImageState extends State<SourceImage> {
   @override
   void initState() {
     super.initState();
-    widget.source.resource(widget.src).then((b) {
-      if (!mounted) return;
-      setState(() {
-        _bytes = b;
-        _failed = b == null;
-      });
-    });
+    unawaited(
+      widget.source.resource(widget.src).then((b) {
+        if (!mounted) return;
+        setState(() {
+          _bytes = b;
+          _failed = b == null;
+        });
+      }),
+    );
   }
 
   @override

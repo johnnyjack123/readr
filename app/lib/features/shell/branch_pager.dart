@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -40,7 +42,7 @@ class _BranchPagerState extends State<BranchPager> {
     if ((i - at).abs() == 1 && !context.motion.reduced) {
       _target = i;
       final m = context.motion;
-      _pages.animateToPage(i, duration: m.medium, curve: m.standard).whenComplete(() => _target = null);
+      unawaited(_pages.animateToPage(i, duration: m.medium, curve: m.standard).whenComplete(() => _target = null));
     } else {
       _pages.jumpToPage(i);
     }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
@@ -63,7 +65,7 @@ class _ChipBarState extends State<ChipBar> {
     target = target.clamp(position.minScrollExtent, position.maxScrollExtent);
     if ((target - position.pixels).abs() < 1) return;
     if (animate) {
-      position.animateTo(target, duration: m.medium, curve: m.standard);
+      unawaited(position.animateTo(target, duration: m.medium, curve: m.standard));
     } else {
       position.jumpTo(target);
     }

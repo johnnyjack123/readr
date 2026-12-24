@@ -73,7 +73,7 @@ class _ComicReaderState extends ConsumerState<ComicReader> {
     _saveProgress();
     _session.end(_percent);
     _pc.dispose();
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     super.dispose();
   }
 
@@ -90,7 +90,7 @@ class _ComicReaderState extends ConsumerState<ComicReader> {
 
   void _setChrome(bool v) {
     setState(() => _chrome = v);
-    SystemChrome.setEnabledSystemUIMode(v ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky);
+    unawaited(SystemChrome.setEnabledSystemUIMode(v ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky));
   }
 
   void _onIndex(int i) {
@@ -107,7 +107,7 @@ class _ComicReaderState extends ConsumerState<ComicReader> {
 
   void _turn(int dir) {
     final m = context.motion;
-    _pc.animateToPage((_pc.page ?? 0).round() + dir, duration: m.page, curve: m.standard);
+    unawaited(_pc.animateToPage((_pc.page ?? 0).round() + dir, duration: m.page, curve: m.standard));
   }
 
   Widget _image(int pageNo, BoxFit fit) {

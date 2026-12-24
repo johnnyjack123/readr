@@ -53,7 +53,7 @@ class OpenLibraryCovers {
     if (r.statusCode != 200) return null;
     final docs = (jsonDecode(r.body) as Map)['docs'];
     if (docs is! List) return null;
-    for (final d in docs.whereType<Map>()) {
+    for (final d in docs.whereType<Map<String, dynamic>>()) {
       final id = d['cover_i'];
       if (id is! int) continue;
       if (title != null && !sameTitle(title, d['title'] as String? ?? '')) continue;

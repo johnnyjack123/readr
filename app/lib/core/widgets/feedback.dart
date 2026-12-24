@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -125,7 +126,7 @@ class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin
       _c.stop();
     } else if (!_c.isAnimating) {
       // A loading shimmer is a genuine progress indicator, so it may loop.
-      _c.repeat();
+      unawaited(_c.repeat());
     }
   }
 

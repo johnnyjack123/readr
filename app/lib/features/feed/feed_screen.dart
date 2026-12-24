@@ -86,7 +86,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       _selectedId = tabs[i].id;
     });
     final m = context.motion;
-    _tabs.animateToPage(i, duration: m.page, curve: m.standard);
+    unawaited(_tabs.animateToPage(i, duration: m.page, curve: m.standard));
   }
 
   void _onScroll(ScrollNotification n) {
@@ -108,7 +108,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final m = context.motion;
     final target = (c.page ?? 0).round() + dir;
     if (target < 0 || target >= tabs[_selected].items.length) return;
-    c.animateToPage(target, duration: m.page, curve: m.standard);
+    unawaited(c.animateToPage(target, duration: m.page, curve: m.standard));
   }
 
   void _open(LibraryItem item) => context.push('/read/${item.book.id}');
@@ -244,7 +244,7 @@ class _TabFeedState extends ConsumerState<_TabFeed> with AutomaticKeepAliveClien
       final c = widget.controller;
       final target = ((c.page ?? 0).round() + dy.sign.toInt()).clamp(0, widget.tab.items.length - 1);
       final m = context.motion;
-      c.animateToPage(target, duration: m.page, curve: m.standard);
+      unawaited(c.animateToPage(target, duration: m.page, curve: m.standard));
     });
   }
 

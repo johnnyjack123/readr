@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -70,7 +71,7 @@ class _PressableState extends State<Pressable> with SingleTickerProviderStateMix
 
   void _pressDown() {
     _down = true;
-    _press.forward();
+    unawaited(_press.forward());
   }
 
   /// A quick tap still shows the whole press before letting go.
@@ -78,10 +79,10 @@ class _PressableState extends State<Pressable> with SingleTickerProviderStateMix
     _down = false;
     if (_press.status == AnimationStatus.forward) {
       _press.forward().whenCompleteOrCancel(() {
-        if (!_down && mounted) _press.reverse();
+        if (!_down && mounted) unawaited(_press.reverse());
       });
     } else {
-      _press.reverse();
+      unawaited(_press.reverse());
     }
   }
 

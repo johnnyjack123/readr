@@ -93,7 +93,7 @@ class ProfileScreen extends ConsumerWidget {
                             icon: LucideIcons.logIn,
                             title: l.profileConnect,
                             trailing: Icon(LucideIcons.chevronRight, color: c.onSurfaceMuted),
-                            onTap: () => showReadrSheet(context, (_) => const SignInSheet()),
+                            onTap: () => showReadrSheet<void>(context, (_) => const SignInSheet()),
                           )
                         else ...[
                           SettingsTile(
@@ -101,7 +101,7 @@ class ProfileScreen extends ConsumerWidget {
                             title: l.profileDevices,
                             subtitle: l.profileDevicesSubtitle,
                             trailing: Icon(LucideIcons.chevronRight, color: c.onSurfaceMuted),
-                            onTap: () => showReadrSheet(context, (_) => const DevicesSheet()),
+                            onTap: () => showReadrSheet<void>(context, (_) => const DevicesSheet()),
                           ),
                           SettingsTile(
                             icon: LucideIcons.link,
@@ -113,7 +113,7 @@ class ProfileScreen extends ConsumerWidget {
                             icon: LucideIcons.keyRound,
                             title: l.profileChangePassword,
                             trailing: Icon(LucideIcons.chevronRight, color: c.onSurfaceMuted),
-                            onTap: () => showReadrSheet(context, (_) => const ChangePasswordSheet()),
+                            onTap: () => showReadrSheet<void>(context, (_) => const ChangePasswordSheet()),
                           ),
                           if (sync.account!.isAdmin)
                             SettingsTile(
@@ -121,7 +121,7 @@ class ProfileScreen extends ConsumerWidget {
                               title: l.profileManageUsers,
                               subtitle: l.profileManageUsersSubtitle,
                               trailing: Icon(LucideIcons.chevronRight, color: c.onSurfaceMuted),
-                              onTap: () => showReadrSheet(context, (_) => const AdminUsersSheet()),
+                              onTap: () => showReadrSheet<void>(context, (_) => const AdminUsersSheet()),
                             ),
                           SettingsTile(
                             icon: LucideIcons.logOut,
