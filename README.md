@@ -272,6 +272,10 @@ check has passed. Pull requests run the checks and builds without publishing.
   - Test: `npm test`.
 - **Icons:** `node app/tool/generate_icons.mjs` renders the app icons from
   `extension/icons/*.svg`.
+- **File access:** server and app touch files only through
+  [fsguard](https://github.com/johnnyjack123/fsguard) (`server/src/util/guard.ts`,
+  `app/lib/data/files/app_guard.dart`). The pin is a release commit with its tag as a
+  comment; `renovate.json` and `.github/workflows/fsguard-update.yml` report new releases.
 - **Android signing key:** CI signs the APK with the key in the repository
   secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
   `ANDROID_KEY_ALIAS` (and `ANDROID_KEY_PASSWORD` if it differs). Without them
