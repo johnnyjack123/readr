@@ -261,6 +261,15 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
+  fsguard:
+    dependency: "direct main"
+    description:
+      path: dart
+      ref: e87a538a2387a3b1158b54f274f3964a7fe098e9
+      resolved-ref: e87a538a2387a3b1158b54f274f3964a7fe098e9
+      url: "https://github.com/johnnyjack123/fsguard"
+    source: git
+    version: "1.0.0"
   glob:
     dependency: transitive
     description:

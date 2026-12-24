@@ -292,7 +292,7 @@ class RecordStore {
   }
 
   void dispose() {
-    _changes.close();
-    _localWrites.close();
+    unawaited(_changes.close());
+    unawaited(_localWrites.close());
   }
 }

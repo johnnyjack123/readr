@@ -119,6 +119,7 @@ class Importer {
         return importOne(
           f.name,
           path: path,
+          // fsguard: allow(file_picker's bytes on the web, where there is no file system)
           bytes: path == null ? await f.readAsBytes() : null,
           size: await f.length() ?? 0,
         );
@@ -159,6 +160,9 @@ class Importer {
     final hash = path != null ? await s.blobs.putPath(path, size) : await s.blobs.putBytes(bytes!);
     final existing = library.findByHash(hash);
     if (existing != null) return (existing.id, true);
+    // Metadata comes from the stored copy: the picked file was readable only
+    // for the copy (see FileStore.putPath).
+    path = path == null ? null : s.blobs.pathOf(hash);
 
     final fields = <String, Object?>{
       'title': titleFromFileName(name),

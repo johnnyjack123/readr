@@ -59,6 +59,13 @@ dependencies:
   collection: ^1.19.1
   idb_shim: ^2.11.5
   lucide_icons_flutter: ^4.0.5
+  # Every file access of the native app goes through fsguard (lib/data/files/app_guard.dart).
+  # Pinned to the release commit; the comment names the release for Renovate and the update check.
+  fsguard:
+    git:
+      url: https://github.com/johnnyjack123/fsguard
+      path: dart
+      ref: e87a538a2387a3b1158b54f274f3964a7fe098e9 # v1.0.0
 
 dev_dependencies:
   flutter_test:

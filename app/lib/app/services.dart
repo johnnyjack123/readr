@@ -40,6 +40,7 @@ class Blobs {
 
   Future<Uint8List?> read(String hash) => store.read(hash);
 
+  // fsguard: allow(FileStore.openRead, which reads through the app's guard)
   Future<Stream<List<int>>?> openRead(String hash) => store.openRead(hash);
 
   /// Stores a download; false when the data does not match [hash].

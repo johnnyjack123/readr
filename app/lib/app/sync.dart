@@ -163,10 +163,12 @@ class SyncEngine extends Notifier<SyncStatus> {
     final account = SyncAccount.fromJson((jsonDecode(raw) as Map).cast());
     _api = ReadrApi(account.server, token: account.token);
     // Start after build so state is initialised.
-    Future.microtask(() {
-      _arm();
-      unawaited(syncNow());
-    });
+    unawaited(
+      Future.microtask(() {
+        _arm();
+        unawaited(syncNow());
+      }),
+    );
     return SyncStatus(phase: SyncPhase.idle, account: account, lastSync: int.tryParse(_s.db.kvGet('sync.last') ?? ''));
   }
 
@@ -183,7 +185,7 @@ class SyncEngine extends Notifier<SyncStatus> {
   void _disarm() {
     _debounce?.cancel();
     _periodic?.cancel();
-    _localSub?.cancel();
+    unawaited(_localSub?.cancel());
     _lifecycle?.dispose();
     _lifecycle = null;
   }
@@ -405,6 +407,7 @@ class SyncEngine extends Notifier<SyncStatus> {
         state = state.copyWith(
           transfer: SyncTransfer(TransferKind.upload, b.title, index: n, total: missing.length),
         );
+        // fsguard: allow(BlobStore.openRead, which reads through the app's guard)
         final data = await _s.blobs.openRead(h);
         if (data == null) continue;
         await api.putFile(
@@ -487,7 +490,7 @@ class SyncEngine extends Notifier<SyncStatus> {
       });
       return await _s.blobs.putStream(counted, hash);
     } finally {
-      _downloads.remove(hash);
+      unawaited(_downloads.remove(hash));
     }
   }();
 
