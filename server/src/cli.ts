@@ -1,8 +1,8 @@
-import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { createInterface as createPromptInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
+import { FsGuardError, Guard } from 'fsguard';
 import { passwordProblem, usernameProblem } from './auth/accountRules.js';
 import { ServerSettings } from './auth/serverSettings.js';
 import { UserAdmin, type UserSummary } from './auth/userAdmin.js';
@@ -10,6 +10,7 @@ import { UserStore } from './auth/userStore.js';
 import { loadConfig, resolveDataDir } from './config.js';
 import { openDatabase } from './db/database.js';
 import { FileStore } from './files/fileStore.js';
+import { createGuard } from './util/guard.js';
 import { ApiError } from './http/errors.js';
 
 const USAGE = `Usage: readr-admin user <command> [options]
@@ -228,13 +229,15 @@ async function run(argv: string[]): Promise<void> {
     throw new UsageError(`Unknown command "${positionals.join(' ')}"`);
   }
 
-  const dbPath = join(resolveDataDir(), 'readr.db');
-  if (!existsSync(dbPath)) {
+  const dataDir = resolveDataDir();
+  const dbPath = join(dataDir, 'readr.db');
+  if (!databaseExists(dataDir, dbPath)) {
     // Creating a fresh database here would hide a wrong DATA_DIR.
     throw new CliError(`No database at ${dbPath}. Start the server once or set DATA_DIR.`);
   }
   const config = loadConfig();
-  const db = openDatabase(dbPath);
+  const guard = createGuard(config.dataDir);
+  const db = openDatabase(guard, dbPath);
   try {
     if (registration) {
       const settings = new ServerSettings(db, { allowRegistration: config.allowRegistration });
@@ -246,7 +249,7 @@ async function run(argv: string[]): Promise<void> {
     }
     const users = new UserStore(db, config.sessionTtlDays);
     // FileStore.init() is not called: it clears the temp directory a running server uses.
-    const admin = new UserAdmin(db, users, new FileStore(db, config.dataDir));
+    const admin = new UserAdmin(db, users, new FileStore(db, config.dataDir, guard));
 
     switch (command) {
       case 'list': {
@@ -325,3 +328,27 @@ run(process.argv.slice(2)).then(
     }
   },
 );
+
+/**
+ * Looks for the database with a read-only guard, so nothing is created: the server guard would
+ * create a missing `DATA_DIR`.
+ *
+ * @param dataDir - The resolved `DATA_DIR`.
+ * @param dbPath - `DATA_DIR/readr.db`.
+ * @returns Whether the database exists.
+ */
+function databaseExists(dataDir: string, dbPath: string): boolean {
+  const probe = new Guard();
+  try {
+    probe.addRoot(dataDir, 'read-only');
+    return probe.existsSync(dbPath);
+  } catch (error) {
+    // A missing DATA_DIR cannot be registered.
+    if (error instanceof FsGuardError) {
+      return false;
+    }
+    throw error;
+  } finally {
+    probe.close();
+  }
+}

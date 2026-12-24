@@ -1,3 +1,6 @@
+// Starts the converters and OCR tools (ebook-convert, unar, 7z, pdftotext, pdftoppm, tesseract)
+// on paths the callers checked with the file guard; never a shell or a file command.
+// fsguard: allow(starts converters and OCR tools on guard-checked paths)
 import { execFile } from 'node:child_process';
 
 /** Options for {@link runTool}. */

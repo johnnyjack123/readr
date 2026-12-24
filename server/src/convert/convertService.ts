@@ -1,7 +1,6 @@
-import { readdir, stat } from 'node:fs/promises';
 import { extname, join, relative, sep } from 'node:path';
-import { copyFile, link, mkdir, rm } from '../util/fsGuard.js';
 import type { FastifyBaseLogger } from 'fastify';
+import type { DirEntry, Guard } from 'fsguard';
 import type { Db } from '../db/database.js';
 import type { FileStore } from '../files/fileStore.js';
 import { ApiError } from '../http/errors.js';
@@ -106,13 +105,17 @@ export class ConvertService {
   }
 
   private async run(userId: string, hash: string, ext: string, format: 'epub' | 'cbz', fileName: string): Promise<ConversionResult> {
-    const workDir = this.files.tempPath('-convert');
-    await mkdir(workDir, { recursive: true });
+    const guard = this.files.guard;
+    const workDir = await this.files.createWorkDir('-convert');
     try {
       // Tools pick the input format from the extension, so the source needs its real one.
+      // A copy, not a hard link: fsguard refuses files with more than one link.
       const input = join(workDir, `input.${ext}`);
-      await link(this.files.pathOf(userId, hash), input).catch(() => copyFile(this.files.pathOf(userId, hash), input));
+      await guard.copy(this.files.pathOf(userId, hash), input);
       const output = join(workDir, `output.${format}`);
+      // The converters read and write these paths themselves.
+      guard.check('read', input);
+      guard.check('open:x', output);
 
       if (format === 'epub') {
         await runTool(this.tools.ebookConvert as string, [input, output], {
@@ -122,7 +125,7 @@ export class ConvertService {
         });
       } else {
         const extracted = join(workDir, 'pages');
-        await mkdir(extracted);
+        await guard.createDir(extracted);
         if (this.tools.unar) {
           await runTool(this.tools.unar, ['-quiet', '-force-overwrite', '-no-directory', '-output-directory', extracted, input], {
             timeoutMs: 5 * 60_000,
@@ -130,7 +133,7 @@ export class ConvertService {
         } else {
           await runTool(this.tools.sevenZip as string, ['x', '-y', `-o${extracted}`, input], { timeoutMs: 5 * 60_000 });
         }
-        await zipImagesInNaturalOrder(extracted, output);
+        await zipImagesInNaturalOrder(guard, extracted, output);
       }
 
       const targetName = `${fileName.slice(0, fileName.length - extname(fileName).length) || 'converted'}.${format}`;
@@ -150,7 +153,7 @@ export class ConvertService {
       this.log.warn({ err: error, src: hash, format }, 'Conversion failed');
       throw new ApiError(422, 'conversion_failed', error instanceof Error ? error.message : 'Conversion failed');
     } finally {
-      await rm(workDir, { recursive: true, force: true });
+      await this.files.removeWorkDir(workDir);
     }
   }
 }
@@ -161,18 +164,19 @@ export class ConvertService {
  * Entries are renamed to zero-padded sequence numbers because many comic readers sort zip
  * entries lexically, which would put `page10` before `page2`. A `ComicInfo.xml` is kept.
  *
+ * @param guard - File guard; `dir` and `target` must lie in its roots.
  * @param dir - Directory with extracted files (searched recursively).
  * @param target - Output `.cbz` path.
  * @returns Number of pages written.
  * @throws {Error} If no images are found or the content is unreasonably large.
  */
-export async function zipImagesInNaturalOrder(dir: string, target: string): Promise<number> {
-  const all = (await readdir(dir, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile());
+export async function zipImagesInNaturalOrder(guard: Guard, dir: string, target: string): Promise<number> {
+  const all = await listFiles(guard, dir);
   const images: string[] = [];
   let comicInfo: string | null = null;
   let total = 0;
   for (const entry of all) {
-    const full = join(entry.parentPath, entry.name);
+    const full = entry.path;
     const rel = relative(dir, full).split(sep).join('/');
     if (rel.split('/').some((part) => part.startsWith('.') || part === '__MACOSX')) {
       continue;
@@ -182,7 +186,7 @@ export async function zipImagesInNaturalOrder(dir: string, target: string): Prom
       continue;
     }
     if (IMAGE_EXTENSIONS.has(extname(entry.name).toLowerCase())) {
-      total += (await stat(full)).size;
+      total += (await guard.metadata(full)).size;
       images.push(rel);
     }
   }
@@ -203,6 +207,19 @@ export async function zipImagesInNaturalOrder(dir: string, target: string): Prom
   if (comicInfo) {
     entries.push({ name: 'ComicInfo.xml', path: comicInfo, compress: true });
   }
-  await writeZip(entries, target);
+  await writeZip(entries, { guard, path: target });
   return images.length;
+}
+
+/** Regular files below `dir`, at any depth; links are not followed. */
+async function listFiles(guard: Guard, dir: string): Promise<DirEntry[]> {
+  const files: DirEntry[] = [];
+  for (const entry of await guard.listDir(dir)) {
+    if (entry.kind === 'dir') {
+      files.push(...(await listFiles(guard, entry.path)));
+    } else if (entry.kind === 'file') {
+      files.push(entry);
+    }
+  }
+  return files;
 }

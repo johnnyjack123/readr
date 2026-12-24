@@ -75,11 +75,21 @@ Saving an article with only a URL makes the server fetch that URL; every article
 
 ## Files
 
-- **File guard** (`src/util/fsGuard.ts`): every write, rename, link, copy and delete goes
-  through it and is refused (`FsGuardError`) unless the target lies inside `DATA_DIR`
-  (symbolic links resolved, so a link inside that leads outside counts as outside). The
-  data directory itself is never deleted. Reading is not restricted.
-  `test/fsGuard.test.ts` fails if a module imports a changing `node:fs` function directly.
+- **File guard:** every file access (reads included) goes through
+  [fsguard](https://github.com/johnnyjack123/fsguard) 1.0.0, configured in
+  `src/util/guard.ts`. It allows only these roots, each with the permissions it needs:
+  - `DATA_DIR`: read, create, modify (the database and the JWT secret);
+  - `DATA_DIR/users`: read, create, delete (blobs never change);
+  - `DATA_DIR/tmp`: read-write (uploads, conversions, OCR);
+  - `STATIC_DIR`: read-only.
+  `.git`, `.env*`, `*.key` and `*.pem` are denied everywhere. Work directories carry
+  fsguard's ownership marker and are deleted only with it; deleting a user's files stops
+  if the folder holds clearly more than the `files` table records. Tools that open files
+  themselves (SQLite, pdftotext, tesseract, the converters, yauzl, `@fastify/static`) get
+  only paths the guard checked first.
+- **Enforcement:** `npm run lint` runs fsguard's ESLint rules (`fsguard.eslint.config.mjs`);
+  CI also runs fsguard's bypass scanner. `test/guard.test.ts` runs fsguard's confinement
+  catalogue (`assertConfined`) against the server's roots.
 - `PUT` answers 201 (new) or 200 (already stored); body `{ hash, size, mime, name }`.
 - MIME type: `X-Content-Type`, else `Content-Type` unless it is
   `application/octet-stream`. Uploads without a MIME type are sniffed for `%PDF-` so OCR

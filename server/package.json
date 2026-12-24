@@ -14,7 +14,7 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/index.js",
     "test": "tsx --test --test-concurrency=1 \"test/**/*.test.ts\"",
-    "lint": "tsc -p tsconfig.json --noEmit",
+    "lint": "tsc -p tsconfig.json --noEmit && eslint src",
     "admin": "node dist/cli.js"
   },
   "dependencies": {
@@ -23,6 +23,7 @@
     "@fastify/static": "^11.0.0",
     "@mozilla/readability": "^0.6.0",
     "fastify": "^5.12.10",
+    "fsguard": "https://github.com/johnnyjack123/fsguard/releases/download/v1.0.0/fsguard-1.0.0.tgz",
     "jose": "^6.3.1",
     "jsdom": "^31.3.0",
     "sharp": "^0.35.6",
@@ -34,7 +35,9 @@
     "@types/node": "^24.19.5",
     "@types/yauzl": "^3.4.0",
     "@types/yazl": "^3.3.1",
+    "eslint": "^9.39.5",
     "tsx": "^4.23.16",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0"
   }
 }

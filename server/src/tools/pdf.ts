@@ -1,5 +1,4 @@
-import { readFile } from 'node:fs/promises';
-import { rm } from '../util/fsGuard.js';
+import { FsGuardError, type Guard } from 'fsguard';
 import { join } from 'node:path';
 import { runTool } from './process.js';
 
@@ -44,15 +43,22 @@ export interface OcrEngine {
 export class PopplerTextExtractor implements PdfTextExtractor {
   /**
    * @param command - `pdftotext` command name.
+   * @param guard - File guard; the PDF and the work directory must lie in its roots.
    */
-  constructor(private readonly command: string) {}
+  constructor(
+    private readonly command: string,
+    private readonly guard: Guard,
+  ) {}
 
   /** @inheritdoc */
   async pageTexts(pdfPath: string, workDir: string, signal?: AbortSignal): Promise<string[]> {
     const out = join(workDir, `text-${Date.now()}.txt`);
+    // pdftotext opens both files itself.
+    this.guard.check('read', pdfPath);
+    this.guard.check('open:x', out);
     try {
       await runTool(this.command, ['-enc', 'UTF-8', pdfPath, out], { timeoutMs: 10 * 60_000, signal });
-      const text = await readFile(out, 'utf8');
+      const text = await this.guard.readText(out, 'utf8');
       const pages = text.split('\f');
       // The text after the final form feed is always empty.
       if (pages.length > 1 && pages.at(-1)?.trim() === '') {
@@ -60,7 +66,7 @@ export class PopplerTextExtractor implements PdfTextExtractor {
       }
       return pages;
     } finally {
-      await rm(out, { force: true });
+      await this.guard.deleteFile(out).catch(ignoreMissing);
     }
   }
 }
@@ -74,10 +80,12 @@ export class TesseractEngine implements OcrEngine {
   /**
    * @param pdftoppm - `pdftoppm` command name.
    * @param tesseract - `tesseract` command name.
+   * @param guard - File guard; the PDF and the work directory must lie in its roots.
    */
   constructor(
     private readonly pdftoppm: string,
     private readonly tesseract: string,
+    private readonly guard: Guard,
   ) {}
 
   /** @inheritdoc */
@@ -95,6 +103,9 @@ export class TesseractEngine implements OcrEngine {
   async recognizePage(pdfPath: string, page: number, workDir: string, langs: string, signal?: AbortSignal): Promise<string> {
     const base = join(workDir, `page-${page}`);
     const png = `${base}.png`;
+    // pdftoppm and tesseract open the files themselves.
+    this.guard.check('read', pdfPath);
+    this.guard.check('open:x', png);
     try {
       await runTool(
         this.pdftoppm,
@@ -109,7 +120,14 @@ export class TesseractEngine implements OcrEngine {
       });
       return stdout;
     } finally {
-      await rm(png, { force: true });
+      await this.guard.deleteFile(png).catch(ignoreMissing);
     }
+  }
+}
+
+/** Swallows `not-found` (the tool failed before writing its output); rethrows the rest. */
+function ignoreMissing(error: unknown): void {
+  if (!(error instanceof FsGuardError && error.code === 'not-found')) {
+    throw error;
   }
 }

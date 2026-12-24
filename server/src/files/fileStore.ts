@@ -1,12 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { createReadStream, existsSync } from 'node:fs';
-import { open, readdir, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { FsGuardError, type Guard } from 'fsguard';
 import type { Db } from '../db/database.js';
 import { ApiError } from '../http/errors.js';
-import { allowRoot, createWriteStream, mkdir, rename, rm, unlink, writeFile } from '../util/fsGuard.js';
+import { TMP_DIR, USERS_DIR } from '../util/guard.js';
 
 /** A lower-case sha256 hex digest. */
 export const SHA256_PATTERN = '^[0-9a-f]{64}$';
@@ -36,6 +35,9 @@ interface FileRow {
   created_at: number;
 }
 
+/** How much a user's folder may hold when it is deleted beyond what the `files` table records. */
+const DELETE_SLACK = { files: 100, bytes: 256 * 1024 * 1024 };
+
 /** Listener invoked after a new file became available for a user. */
 export type FileStoredListener = (userId: string, file: StoredFile) => void;
 
@@ -43,7 +45,7 @@ export type FileStoredListener = (userId: string, file: StoredFile) => void;
  * Content-addressed per-user blob storage under `DATA_DIR/users/<user>/files/<ab>/<sha256>`.
  *
  * Writes go to `DATA_DIR/tmp` first and are renamed into place, so a crash never leaves a
- * truncated file under its final hash.
+ * truncated file under its final hash. Every file access goes through {@link guard}.
  */
 export class FileStore {
   private readonly tmpDir: string;
@@ -52,22 +54,60 @@ export class FileStore {
   /**
    * @param db - Database handle for the `files` table.
    * @param dataDir - Root data directory.
+   * @param guard - The server's file guard (see `createGuard`); services that work on stored
+   *   files use it through the store.
    */
   constructor(
     private readonly db: Db,
     private readonly dataDir: string,
+    readonly guard: Guard,
   ) {
-    this.tmpDir = join(dataDir, 'tmp');
-    // Everything the store writes or deletes lies below the data directory.
-    allowRoot(dataDir);
+    this.tmpDir = join(dataDir, TMP_DIR);
   }
 
   /**
-   * Creates the temp directory and removes leftovers of interrupted uploads.
+   * Removes leftovers of interrupted uploads and jobs from the temp directory.
    */
   async init(): Promise<void> {
-    await rm(this.tmpDir, { recursive: true, force: true });
-    await mkdir(this.tmpDir, { recursive: true });
+    for (const entry of await this.guard.listDir(this.tmpDir)) {
+      if (entry.kind !== 'dir') {
+        await this.guard.deleteFile(entry.path);
+        continue;
+      }
+      try {
+        // Work directories carry the server's ownership marker.
+        await this.guard.deleteTree(entry.path, { requireMarker: true });
+      } catch (error) {
+        // A folder without the marker was not made by this server (or by a version before
+        // fsguard); it is left alone rather than deleted.
+        if (!(error instanceof FsGuardError && error.code === 'marker-missing')) {
+          throw error;
+        }
+      }
+    }
+  }
+
+  /**
+   * Creates a work directory inside the temp directory, marked as the server's own so that
+   * {@link removeWorkDir} may delete it recursively.
+   *
+   * @param suffix - Name suffix, e.g. `-ocr`.
+   * @returns The directory path.
+   */
+  async createWorkDir(suffix: string): Promise<string> {
+    const dir = this.tempPath(suffix);
+    await this.guard.createDir(dir, { marker: true });
+    return dir;
+  }
+
+  /**
+   * Deletes a directory made by {@link createWorkDir} with everything in it. Directories
+   * without the ownership marker are refused.
+   *
+   * @param dir - The work directory.
+   */
+  async removeWorkDir(dir: string): Promise<void> {
+    await this.guard.deleteTree(dir, { requireMarker: true, missingOk: true });
   }
 
   /**
@@ -97,7 +137,7 @@ export class FileStore {
    * @returns The absolute path.
    */
   pathOf(userId: string, hash: string): string {
-    return join(this.dataDir, 'users', userId, 'files', hash.slice(0, 2), hash);
+    return join(this.dataDir, USERS_DIR, userId, 'files', hash.slice(0, 2), hash);
   }
 
   /**
@@ -122,7 +162,7 @@ export class FileStore {
     const row = this.db
       .prepare('SELECT hash, size, mime, name, created_at FROM files WHERE user_id = ? AND hash = ?')
       .get(userId, hash) as FileRow | undefined;
-    if (!row || !existsSync(this.pathOf(userId, hash))) {
+    if (!row || !this.guard.existsSync(this.pathOf(userId, hash))) {
       return null;
     }
     return { hash: row.hash, size: row.size, mime: row.mime, name: row.name, createdAt: row.created_at };
@@ -175,15 +215,16 @@ export class FileStore {
     });
 
     try {
-      await pipeline(body, meter, createWriteStream(temp));
+      const handle = await this.guard.open(temp, 'x');
+      await pipeline(body, meter, handle.createWriteStream());
     } catch (error) {
-      await unlink(temp).catch(() => undefined);
+      await this.discard(temp);
       throw error;
     }
 
     const actual = hash.digest('hex');
     if (actual !== expectedHash) {
-      await unlink(temp).catch(() => undefined);
+      await this.discard(temp);
       throw new ApiError(400, 'hash_mismatch', `Content hash ${actual} does not match ${expectedHash}`);
     }
     return this.adoptTemp(userId, temp, actual, size, meta);
@@ -204,7 +245,7 @@ export class FileStore {
       return existing;
     }
     const temp = this.tempPath();
-    await writeFile(temp, data);
+    await this.guard.write(temp, data, { overwrite: false });
     return (await this.adoptTemp(userId, temp, hash, data.length, meta)).file;
   }
 
@@ -219,7 +260,8 @@ export class FileStore {
   async putTempFile(userId: string, tempFile: string, meta: { mime: string; name: string | null }): Promise<StoredFile> {
     const hash = createHash('sha256');
     let size = 0;
-    for await (const chunk of createReadStream(tempFile)) {
+    const handle = await this.guard.open(tempFile, 'r');
+    for await (const chunk of handle.createReadStream()) {
       size += (chunk as Buffer).length;
       hash.update(chunk as Buffer);
     }
@@ -235,7 +277,7 @@ export class FileStore {
    * @returns The bytes read (shorter for small files).
    */
   async head(userId: string, hash: string, length: number): Promise<Buffer> {
-    const handle = await open(this.pathOf(userId, hash), 'r');
+    const handle = await this.guard.open(this.pathOf(userId, hash), 'r');
     try {
       const buffer = Buffer.alloc(length);
       const { bytesRead } = await handle.read(buffer, 0, length, 0);
@@ -263,14 +305,27 @@ export class FileStore {
    * Deletes every blob of a user from disk. Blobs are stored per user, so no other account
    * can reference them; the `files` rows are removed by the database cascade.
    *
+   * The delete stops before touching anything if the folder holds clearly more than the
+   * `files` table recorded for the user (fsguard's circuit breaker), so a wrong path cannot
+   * wipe a large tree.
+   *
    * @param userId - Owner whose `users/<id>` directory is removed.
+   * @param recorded - The user's {@link usage} read before the rows were deleted.
    * @throws {Error} If the id could escape the users directory.
+   * @throws {FsGuardError} `delete-limit-exceeded` if the folder holds far more than recorded.
    */
-  async removeUser(userId: string): Promise<void> {
+  async removeUser(userId: string, recorded: { count: number; bytes: number }): Promise<void> {
     if (!USER_ID_REGEX.test(userId)) {
       throw new Error(`Refusing to remove files of malformed user id ${userId}`);
     }
-    await rm(this.userDir(userId), { recursive: true, force: true, maxRetries: 3 });
+    // A library is usually larger than the default limit of 1 GiB, and folders made before
+    // fsguard carry no ownership marker, so the recorded size is the limit instead.
+    await this.guard.deleteTree(this.userDir(userId), {
+      missingOk: true,
+      requireMarker: false,
+      maxFiles: recorded.count + DELETE_SLACK.files,
+      maxBytes: recorded.bytes + DELETE_SLACK.bytes,
+    });
   }
 
   /**
@@ -280,7 +335,7 @@ export class FileStore {
    * @returns The directory path; it may not exist yet.
    */
   userDir(userId: string): string {
-    return join(this.dataDir, 'users', userId);
+    return join(this.dataDir, USERS_DIR, userId);
   }
 
   /**
@@ -289,7 +344,11 @@ export class FileStore {
    * @returns File names.
    */
   async listTemp(): Promise<string[]> {
-    return readdir(this.tmpDir);
+    return (await this.guard.listDir(this.tmpDir)).map((entry) => entry.name);
+  }
+
+  private async discard(temp: string): Promise<void> {
+    await this.guard.deleteFile(temp).catch(() => undefined);
   }
 
   private async adoptTemp(
@@ -300,12 +359,12 @@ export class FileStore {
     meta: { mime: string; name: string | null },
   ): Promise<{ file: StoredFile; existed: boolean }> {
     const target = this.pathOf(userId, hash);
-    const onDisk = existsSync(target);
+    const onDisk = await this.guard.exists(target);
     if (onDisk) {
-      await unlink(temp).catch(() => undefined);
+      await this.discard(temp);
     } else {
-      await mkdir(dirname(target), { recursive: true });
-      await rename(temp, target);
+      await this.guard.createDir(dirname(target), { parents: true, existOk: true });
+      await this.guard.rename(temp, target);
     }
     const existing = this.get(userId, hash);
     if (existing) {
@@ -323,7 +382,7 @@ export class FileStore {
       // The user was deleted while a background job produced this file; do not leave
       // an orphan blob behind.
       if (!onDisk) {
-        await unlink(target).catch(() => undefined);
+        await this.guard.deleteFile(target).catch(() => undefined);
       }
       throw error;
     }
@@ -342,6 +401,6 @@ export class FileStore {
    * @returns Byte size of the stored file.
    */
   async diskSize(userId: string, hash: string): Promise<number> {
-    return (await stat(this.pathOf(userId, hash))).size;
+    return (await this.guard.metadata(this.pathOf(userId, hash))).size;
   }
 }

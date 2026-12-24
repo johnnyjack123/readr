@@ -1,6 +1,6 @@
-import { createWriteStream } from './fsGuard.js';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import type { Guard } from 'fsguard';
 import yauzl from 'yauzl';
 import yazl from 'yazl';
 
@@ -17,11 +17,15 @@ export class ZipReader {
   /**
    * Opens an archive and indexes its central directory.
    *
+   * @param guard - File guard that must allow reading `path`.
    * @param path - Archive path.
    * @returns The reader; call {@link close} when done.
    * @throws {Error} If the file is not a valid zip.
+   * @throws {FsGuardError} If the guard refuses to read `path`.
    */
-  static async open(path: string): Promise<ZipReader> {
+  static async open(guard: Guard, path: string): Promise<ZipReader> {
+    // yauzl opens the file itself.
+    guard.check('read', path);
     const zip = await yauzl.openPromise(path, { lazyEntries: true, autoClose: false });
     const entries = new Map<string, yauzl.Entry>();
     await new Promise<void>((resolve, reject) => {
@@ -79,10 +83,13 @@ export type ZipEntryInput =
  * that the `mimetype` entry carries no extra field.
  *
  * @param entries - Entries in the order they must appear.
- * @param target - Output path; omit to get a Buffer.
- * @returns The archive bytes when no target was given.
+ * @param output - Guard and path of the output file; omit to get a Buffer. Entries read from
+ *   files need it too.
+ * @returns The archive bytes when no output was given.
+ * @throws {Error} If an entry is read from a file without an output guard.
+ * @throws {FsGuardError} If the guard refuses an entry's file or the output path.
  */
-export async function writeZip(entries: ZipEntryInput[], target?: string): Promise<Buffer | void> {
+export async function writeZip(entries: ZipEntryInput[], output?: { guard: Guard; path: string }): Promise<Buffer | void> {
   const zip = new yazl.ZipFile();
   const mtime = new Date();
   for (const entry of entries) {
@@ -90,12 +97,18 @@ export async function writeZip(entries: ZipEntryInput[], target?: string): Promi
     if ('data' in entry) {
       zip.addBuffer(entry.data, entry.name, options);
     } else {
+      if (!output) {
+        throw new Error('writeZip needs a guard to read entries from files');
+      }
+      // yazl opens the file itself when it gets to the entry.
+      output.guard.check('read', entry.path);
       zip.addFile(entry.path, entry.name, options);
     }
   }
   zip.end();
-  if (target) {
-    await pipeline(zip.outputStream, createWriteStream(target));
+  if (output) {
+    const handle = await output.guard.open(output.path, 'x');
+    await pipeline(zip.outputStream, handle.createWriteStream());
     return;
   }
   const chunks: Buffer[] = [];

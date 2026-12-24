@@ -5,13 +5,14 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import yauzl from 'yauzl';
 import { zipImagesInNaturalOrder } from '../src/convert/convertService.js';
-import { allowRoot } from '../src/util/fsGuard.js';
+import { Guard } from 'fsguard';
 import { bearer, createTestServer, register, upload } from './helpers.js';
 
 test('CBR pages are re-zipped in natural order with padded names', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'readr-cbz-'));
-  // The folder stands in for the server's own, where conversions write.
-  allowRoot(dir);
+  // The folder stands in for the server's tmp folder, where conversions write.
+  const guard = new Guard();
+  guard.addRoot(dir, 'read-write');
   try {
     const src = join(dir, 'extracted');
     await mkdir(join(src, 'sub'), { recursive: true });
@@ -30,7 +31,7 @@ test('CBR pages are re-zipped in natural order with padded names', async () => {
       await writeFile(join(src, name), content);
     }
     const out = join(dir, 'out.cbz');
-    assert.equal(await zipImagesInNaturalOrder(src, out), 4);
+    assert.equal(await zipImagesInNaturalOrder(guard, src, out), 4);
 
     const zip = await yauzl.fromBufferPromise(await readFile(out), { lazyEntries: true });
     const entries: [string, string][] = [];

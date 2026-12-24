@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { tsvToLines, type TextLayer } from '../src/ocr/textLayer.js';
 import { detectTools } from '../src/tools/detect.js';
 import { PopplerTextExtractor, TesseractEngine, type OcrEngine, type PdfTextExtractor } from '../src/tools/pdf.js';
-import { allowRoot } from '../src/util/fsGuard.js';
+import { Guard } from 'fsguard';
 import { bearer, clock, createTestServer, register, sha256, syncCall, upload, type WireRecord } from './helpers.js';
 
 const TSV = await readFile(new URL('./fixtures/page.tsv', import.meta.url), 'utf8');
@@ -235,16 +235,16 @@ test('real poppler/tesseract integration', async (t) => {
     return;
   }
   const dir = await mkdtemp(join(tmpdir(), 'readr-ocr-'));
-  // The tools clean up their scratch files through the file guard; this
-  // folder stands in for the scratch folder under DATA_DIR.
-  allowRoot(dir);
+  // The folder stands in for the server's tmp folder, where the tools work.
+  const guard = new Guard();
+  guard.addRoot(dir, 'read-write');
   try {
     const pdf = join(dir, 'doc.pdf');
     await writeFile(pdf, minimalPdf('Hello readr OCR test'));
-    const pages = await new PopplerTextExtractor(tools.pdftotext).pageTexts(pdf, dir);
+    const pages = await new PopplerTextExtractor(tools.pdftotext, guard).pageTexts(pdf, dir);
     assert.equal(pages.length, 1);
     assert.match(pages[0] ?? '', /Hello readr/);
-    const engine = new TesseractEngine(tools.pdftoppm, tools.tesseract);
+    const engine = new TesseractEngine(tools.pdftoppm, tools.tesseract, guard);
     assert.match(await engine.version(), /tesseract/i);
     const lines = tsvToLines(await engine.recognizePage(pdf, 1, dir, 'eng'));
     assert.ok(lines.some((line) => line.w.some((w) => /readr/i.test(w.t))));

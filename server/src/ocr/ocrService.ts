@@ -1,4 +1,3 @@
-import { mkdir, rm } from '../util/fsGuard.js';
 import type { FastifyBaseLogger } from 'fastify';
 import { type Db, transaction } from '../db/database.js';
 import type { FileStore } from '../files/fileStore.js';
@@ -217,14 +216,14 @@ export class OcrService {
     const pdfText = this.deps.pdfText as PdfTextExtractor;
     const engine = this.deps.engine as OcrEngine;
     const signal = this.abort.signal;
-    const workDir = files.tempPath('-ocr');
+    let workDir: string | null = null;
     this.update(job, { status: 'running', pagesDone: 0, error: null });
 
     try {
       if (!files.get(job.userId, job.hash)) {
         throw new Error('Source file is missing');
       }
-      await mkdir(workDir, { recursive: true });
+      workDir = await files.createWorkDir('-ocr');
       const pdfPath = files.pathOf(job.userId, job.hash);
       const texts = await pdfText.pageTexts(pdfPath, workDir, signal);
       const needsOcr = texts.map((text) => nonSpaceLength(text) < NATIVE_TEXT_MIN_CHARS);
@@ -290,7 +289,9 @@ export class OcrService {
         this.update(job, { status: 'failed', error: error instanceof Error ? error.message.slice(0, 500) : 'OCR failed' });
       }
     } finally {
-      await rm(workDir, { recursive: true, force: true });
+      if (workDir) {
+        await files.removeWorkDir(workDir);
+      }
     }
   }
 }

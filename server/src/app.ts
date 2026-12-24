@@ -1,9 +1,9 @@
-import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { FsGuardError, type Guard } from 'fsguard';
 import { ArticleService } from './articles/articleService.js';
 import type { FetchPolicy, HostResolver } from './articles/fetch.js';
 import { TokenService } from './auth/tokens.js';
@@ -29,6 +29,7 @@ import { RecordStore } from './sync/recordStore.js';
 import { SyncService } from './sync/syncService.js';
 import { converterFlags, detectTools, type ToolPaths } from './tools/detect.js';
 import { PopplerTextExtractor, TesseractEngine, type OcrEngine, type PdfTextExtractor } from './tools/pdf.js';
+import { createGuard } from './util/guard.js';
 
 /** Options for {@link buildApp}. */
 export interface BuildOptions {
@@ -72,19 +73,22 @@ export async function buildApp(options: BuildOptions): Promise<ReadrApp> {
     return503OnClosing: true,
   });
 
-  const db = openDatabase(join(config.dataDir, 'readr.db'));
+  // Every file access of the server goes through this guard (src/util/guard.ts).
+  const guard = createGuard(config.dataDir);
+  const db = openDatabase(guard, join(config.dataDir, 'readr.db'));
   const tools = options.tools ?? (await detectTools());
-  const pdfText = options.pdfText !== undefined ? options.pdfText : tools.pdftotext ? new PopplerTextExtractor(tools.pdftotext) : null;
+  const pdfText =
+    options.pdfText !== undefined ? options.pdfText : tools.pdftotext ? new PopplerTextExtractor(tools.pdftotext, guard) : null;
   const ocrEngine =
     options.ocrEngine !== undefined
       ? options.ocrEngine
       : tools.pdftoppm && tools.tesseract
-        ? new TesseractEngine(tools.pdftoppm, tools.tesseract)
+        ? new TesseractEngine(tools.pdftoppm, tools.tesseract, guard)
         : null;
 
   const hlc = new HybridLogicalClock(SERVER_NODE, Date.now, getMeta(db, 'hlc'));
   const records = new RecordStore(db, hlc);
-  const files = new FileStore(db, config.dataDir);
+  const files = new FileStore(db, config.dataDir, guard);
   await files.init();
   const users = new UserStore(db, config.sessionTtlDays);
   const fetchPolicy: FetchPolicy = {
@@ -184,8 +188,10 @@ export async function buildApp(options: BuildOptions): Promise<ReadrApp> {
   );
 
   // An image built without a web app has an empty STATIC_DIR; the API must still start.
-  const staticRoot = config.staticDir && existsSync(join(config.staticDir, 'index.html')) ? config.staticDir : null;
+  const staticRoot = config.staticDir && webAppIn(guard, config.staticDir) ? config.staticDir : null;
   if (staticRoot) {
+    // @fastify/static opens the files itself, only below this read-only root.
+    guard.check('list_dir', staticRoot);
     await app.register(fastifyStatic, { root: staticRoot, prefix: '/', wildcard: true });
   } else if (config.staticDir) {
     app.log.info({ staticDir: config.staticDir }, 'STATIC_DIR contains no index.html; the web app is not served');
@@ -203,9 +209,30 @@ export async function buildApp(options: BuildOptions): Promise<ReadrApp> {
   app.addHook('onClose', async () => {
     await Promise.all([ocr.stop(), search.stop()]);
     db.close();
+    guard.close();
   });
 
   ocr.start();
   search.start();
   return { app, services };
+}
+
+/**
+ * Registers the web app's folder as a read-only root if it holds a web build.
+ *
+ * @param guard - The server's guard.
+ * @param staticDir - `STATIC_DIR`.
+ * @returns Whether `index.html` is there.
+ */
+function webAppIn(guard: Guard, staticDir: string): boolean {
+  try {
+    guard.addRoot(staticDir, 'read-only', { name: 'web' });
+  } catch (error) {
+    // A missing STATIC_DIR cannot be registered.
+    if (error instanceof FsGuardError) {
+      return false;
+    }
+    throw error;
+  }
+  return guard.existsSync(join(staticDir, 'index.html'));
 }

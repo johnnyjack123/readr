@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises';
+import type { Guard } from 'fsguard';
 import { posix } from 'node:path';
 import type { FileStore } from '../files/fileStore.js';
 import { linesToText, type TextLayer } from '../ocr/textLayer.js';
@@ -104,7 +104,7 @@ export async function extractUnits(
       const native = ctx.pdfText ? await ctx.pdfText.pageTexts(path, ctx.workDir, ctx.signal) : [];
       const ocrText = new Map<number, string>();
       if (source.textLayerHash) {
-        const layer = JSON.parse(await readFile(files.pathOf(userId, source.textLayerHash), 'utf8')) as TextLayer;
+        const layer = JSON.parse(await files.guard.readText(files.pathOf(userId, source.textLayerHash), 'utf8')) as TextLayer;
         for (const page of layer.pages ?? []) {
           if (page.ocr) {
             ocrText.set(page.page, linesToText(page.lines));
@@ -122,13 +122,13 @@ export async function extractUnits(
       return units;
     }
     case 'epub':
-      return extractEpub(path);
+      return extractEpub(files.guard, path);
     case 'text':
     case 'html': {
-      if ((await stat(path)).size > MAX_TEXT_BYTES) {
+      if ((await files.guard.metadata(path)).size > MAX_TEXT_BYTES) {
         return [];
       }
-      const raw = decodeText(await readFile(path));
+      const raw = decodeText(await files.guard.read(path));
       const text = source.kind === 'html' ? htmlToText(raw) : raw;
       return text.trim().length > 0 ? [{ section: 0, text }] : [];
     }
@@ -139,11 +139,12 @@ export async function extractUnits(
  * Extracts one unit per spine item of an EPUB; `section` is the spine index, matching the
  * app's reflowable locators.
  *
+ * @param guard - File guard that must allow reading `path`.
  * @param path - EPUB file path.
  * @returns Units in spine order (empty sections are skipped but keep their index).
  */
-export async function extractEpub(path: string): Promise<IndexUnit[]> {
-  const zip = await ZipReader.open(path);
+export async function extractEpub(guard: Guard, path: string): Promise<IndexUnit[]> {
+  const zip = await ZipReader.open(guard, path);
   try {
     const container = (await zip.read('META-INF/container.xml'))?.toString('utf8') ?? '';
     const opfPath = /full-path\s*=\s*"([^"]+)"/.exec(container)?.[1];

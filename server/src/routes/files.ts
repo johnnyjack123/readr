@@ -1,4 +1,3 @@
-import { createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { SHA256_PATTERN, type StoredFile } from '../files/fileStore.js';
@@ -106,16 +105,17 @@ export async function fileRoutes(app: FastifyInstance, { services }: RouteOption
         reply.header('content-range', `bytes */${file.size}`).header('content-type', 'application/json; charset=utf-8');
         throw new ApiError(416, 'range_not_satisfiable', 'Requested range is outside the file');
       }
-      const path = files.pathOf(userId, file.hash);
+      // The stream closes the handle when it ends or the client goes away.
+      const handle = await files.guard.open(files.pathOf(userId, file.hash), 'r');
       if (range) {
         reply
           .code(206)
           .header('content-range', `bytes ${range.start}-${range.end}/${file.size}`)
           .header('content-length', range.end - range.start + 1);
-        return reply.send(createReadStream(path, { start: range.start, end: range.end }));
+        return reply.send(handle.createReadStream({ start: range.start, end: range.end }));
       }
       reply.header('content-length', file.size);
-      return reply.send(createReadStream(path));
+      return reply.send(handle.createReadStream());
     },
   );
 

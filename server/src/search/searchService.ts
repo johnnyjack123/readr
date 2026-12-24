@@ -1,4 +1,3 @@
-import { mkdir, rm } from '../util/fsGuard.js';
 import type { FastifyBaseLogger } from 'fastify';
 import { type Db, transaction } from '../db/database.js';
 import type { FileStore } from '../files/fileStore.js';
@@ -212,8 +211,7 @@ export class SearchService {
     if (this.storedSignature(userId, bookId) === signature) {
       return;
     }
-    const workDir = this.deps.files.tempPath('-index');
-    await mkdir(workDir, { recursive: true });
+    const workDir = await this.deps.files.createWorkDir('-index');
     try {
       const units = await extractUnits(userId, indexSourceOf(record), {
         files: this.deps.files,
@@ -244,7 +242,7 @@ export class SearchService {
         ).run(userId, bookId, signature, Date.now());
       });
     } finally {
-      await rm(workDir, { recursive: true, force: true });
+      await this.deps.files.removeWorkDir(workDir);
     }
   }
 }

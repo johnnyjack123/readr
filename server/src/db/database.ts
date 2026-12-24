@@ -1,4 +1,6 @@
+// eslint-disable-next-line no-restricted-imports -- fsguard: allow(SQLite opens its file itself; openDatabase checks the path with the guard first)
 import { DatabaseSync } from 'node:sqlite';
+import type { Guard } from 'fsguard';
 import { MIGRATIONS } from './migrations.js';
 
 /** The SQLite handle shared by all stores. */
@@ -10,10 +12,14 @@ export type Db = DatabaseSync;
  * WAL mode lets the sync endpoint read while a background job writes; `busy_timeout`
  * covers the rare case of a second process (e.g. a backup tool) holding a lock.
  *
- * @param path - Database file path, or `:memory:`.
+ * @param guard - File guard that must allow opening `path` for writing.
+ * @param path - Database file path.
  * @returns The opened database.
+ * @throws {FsGuardError} If the guard refuses the path.
  */
-export function openDatabase(path: string): Db {
+export function openDatabase(guard: Guard, path: string): Db {
+  // SQLite opens the file (and its -wal and -shm companions) itself.
+  guard.check('open:w', path);
   const db = new DatabaseSync(path);
   db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA synchronous = NORMAL');

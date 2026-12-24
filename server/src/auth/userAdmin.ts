@@ -183,6 +183,8 @@ export class UserAdmin {
     if (actorId !== null && id === actorId) {
       throw new ApiError(409, 'cannot_delete_self', 'You cannot delete your own account');
     }
+    // The size of the user's files limits the delete on disk; the rows go with the user.
+    const recorded = this.files.usage(id);
     const deleted = transaction(this.db, () => {
       const result = this.users.delete(id);
       if (result === 'not_found') {
@@ -196,7 +198,7 @@ export class UserAdmin {
       this.db.prepare('DELETE FROM search_state WHERE user_id = ?').run(id);
       return result;
     });
-    await this.files.removeUser(id);
+    await this.files.removeUser(id, recorded);
     return deleted;
   }
 }

@@ -1,7 +1,9 @@
 import { randomBytes } from 'node:crypto';
-import { accessSync, constants, readFileSync, existsSync } from 'node:fs';
+// eslint-disable-next-line no-restricted-imports -- fsguard: allow(permission probes and a descriptor the guard opened)
+import { accessSync, closeSync, constants, existsSync, fchmodSync, writeSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { createRoot, writeFileSync } from './util/fsGuard.js';
+import type { Guard } from 'fsguard';
+import { createGuard } from './util/guard.js';
 
 /** Version reported by `/api/health`; bump together with the protocol in docs/SYNC.md. */
 export const SERVER_VERSION = '1.1.0';
@@ -56,15 +58,15 @@ export interface Config {
  */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const dataDir = resolveDataDir(env);
-  // The data directory is the server's own: everything it writes goes below it.
-  createRoot(dataDir);
   assertWritable(dataDir);
+  // Creates DATA_DIR and its folders; the app builds its own guard from the same roots.
+  const guard = createGuard(dataDir);
 
   return {
     port: parseInteger(env.PORT, 8080, 'PORT'),
     host: env.HOST ?? '0.0.0.0',
     dataDir,
-    jwtSecret: env.JWT_SECRET && env.JWT_SECRET.length > 0 ? env.JWT_SECRET : loadOrCreateSecret(dataDir),
+    jwtSecret: env.JWT_SECRET && env.JWT_SECRET.length > 0 ? env.JWT_SECRET : loadOrCreateSecret(guard, dataDir),
     allowRegistration: parseBoolean(env.ALLOW_REGISTRATION),
     adminUsername: env.ADMIN_USERNAME?.trim() || 'admin',
     adminPassword: env.ADMIN_PASSWORD && env.ADMIN_PASSWORD.length > 0 ? env.ADMIN_PASSWORD : null,
@@ -90,6 +92,8 @@ export function resolveDataDir(env: NodeJS.ProcessEnv = process.env): string {
 
 /**
  * Fails with a fix the operator can copy when `DATA_DIR` or the database in it is not writable.
+ *
+ * Only asks the OS (`access`); it reads and changes nothing, so it runs before the guard exists.
  *
  * SQLite would otherwise only say "unable to open database file". The usual cause is a host
  * folder owned by root (Docker creates a missing bind-mount source as root) while the server
@@ -125,20 +129,28 @@ function canWrite(path: string): boolean {
 /**
  * Reads the persisted JWT secret or creates a new random one.
  *
+ * @param guard - The server's file guard.
  * @param dataDir - Data directory that holds the `jwt-secret` file.
  * @returns The secret as a base64url string.
  */
-export function loadOrCreateSecret(dataDir: string): string {
+export function loadOrCreateSecret(guard: Guard, dataDir: string): string {
   const path = join(dataDir, 'jwt-secret');
-  if (existsSync(path)) {
-    const stored = readFileSync(path, 'utf8').trim();
+  if (guard.existsSync(path)) {
+    const stored = guard.readTextSync(path, 'utf8').trim();
     if (stored.length >= 32) {
       return stored;
     }
   }
   const secret = randomBytes(48).toString('base64url');
-  // 0600: the secret lets anyone mint tokens for every account.
-  writeFileSync(path, secret, { mode: 0o600 });
+  // 0600 before the first byte: the secret lets anyone mint tokens for every account. The
+  // guard opens the file; the descriptor is only narrowed and written.
+  const fd = guard.openSync(path, guard.existsSync(path) ? 'w' : 'x');
+  try {
+    fchmodSync(fd, 0o600);
+    writeSync(fd, secret);
+  } finally {
+    closeSync(fd);
+  }
   return secret;
 }
 
