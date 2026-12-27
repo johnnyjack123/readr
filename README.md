@@ -284,7 +284,7 @@ check has passed. Pull requests run the checks and builds without publishing.
   Git for Windows' `openssl`); back up the folder it names:
 
   ```powershell
-  powershell -ExecutionPolicy Bypass -File tools\android-signing-key.ps1
+  powershell -ExecutionPolicy Bypass -File tools/android-signing-key.ps1
   ```
 
 ## Documentation
