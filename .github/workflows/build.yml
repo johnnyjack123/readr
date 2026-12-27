@@ -138,6 +138,9 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/readr.keystore"
+            # Fail here, with a reason, rather than deep inside Gradle.
+            keytool -list -keystore "$RUNNER_TEMP/readr.keystore" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null \
+              || { echo "::error::The ANDROID_KEYSTORE_* secrets do not open the key: check the password and the alias."; exit 1; }
             {
               echo "READR_KEYSTORE=$RUNNER_TEMP/readr.keystore"
               echo "READR_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"

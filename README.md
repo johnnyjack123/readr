@@ -278,15 +278,13 @@ check has passed. Pull requests run the checks and builds without publishing.
   comment; `renovate.json` and `.github/workflows/fsguard-update.yml` report new releases.
 - **Android signing key:** CI signs the APK with the key in the repository
   secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
-  `ANDROID_KEY_ALIAS` (and `ANDROID_KEY_PASSWORD` if it differs). Without them
-  it uses a key kept in the Actions cache, which is lost after 7 days without
-  a build. Create the key once and keep a backup outside the repository:
+  `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. Without them it uses a key
+  kept in the Actions cache, which is lost after 7 days without a build. One
+  script creates the key, sets the secrets and starts a build (needs `gh` and
+  Git for Windows' `openssl`); back up the folder it names:
 
-  ```sh
-  keytool -genkeypair -keystore readr-release.jks -alias readr -keyalg RSA -keysize 4096 -validity 10000
-  base64 -w0 readr-release.jks | gh secret set ANDROID_KEYSTORE_BASE64
-  gh secret set ANDROID_KEYSTORE_PASSWORD
-  gh secret set ANDROID_KEY_ALIAS --body readr
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File tools\android-signing-key.ps1
   ```
 
 ## Documentation
