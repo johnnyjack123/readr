@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-24 · fsguard in server and app, one Android signing key_
+_Last updated: 2026-12-27 · own Android signing key in CI, tab tap during a swipe fixed_
 
 ## Where we are
 
@@ -39,7 +39,7 @@ _Last updated: 2026-12-24 · fsguard in server and app, one Android signing key_
 
 ## Next step
 
-1. **Android: uninstall readr once, then install 1.0.32 or later.** Older APKs each had their own debug key. From 1.0.32 CI signs with one cached key; set `ANDROID_KEYSTORE_*` secrets (README, "Android signing key") so the key survives cache eviction. Then check that import, sync and reading work on the device: fsguard's Dart FFI is untested on Android upstream.
+1. **Android: uninstall readr once, then install 1.0.35 or later.** From 1.0.35 CI signs with the user's own key (secrets set 2026-12-27 with `tools/android-signing-key.ps1`, certificate SHA-256 `3b7dc16d…c287`); 1.0.32–1.0.34 used the cached CI key, older APKs a new key each. Then check that import, sync and reading work on the device: fsguard's Dart FFI is untested on Android upstream.
 2. **Try the new touch features on the Android APK** (none were run on a device): tab swipe vs. horizontal lists in Library/Stats, swipe back from Settings and both readers (not while selecting or zoomed), the reflow selection handles (drag both ends, cross them, then copy), the PDF view's handles in light and dark, the glass bulge on the bottom bar and the reader toolbars, and whether reflow scrolling is smooth on the c't PDF.
 3. **Clip a multi-page heise/c't article with the extension** (signed in): it should fetch `?seite=all` and arrive whole. `collectPage` in `extension/lib/capture.js` was only run against jsdom fakes.
 4. **Check the new account flow on the CI build** (web app from the image): fresh `./data` → password in `docker compose logs`, sign in in the browser, change the password, toggle registration, sign out (library gone, back at sign-in). On Android: share a page from Chrome to readr; *Settings → About* shows the version.
@@ -52,7 +52,7 @@ _Last updated: 2026-12-24 · fsguard in server and app, one Android signing key_
    - then a library with ~50 covers.
    The baseline is in "Verification state".
 8. Load `extension/` in real Chrome and save an article to a running server. The user has a c't subscription: clip a heise+ article while signed in to heise and check that the whole text and its pictures arrive (not "Das war die Leseprobe").
-9. Deploy the image on the Raspberry Pi and check OCR and Calibre on arm64.
+9. The image runs on the user's Raspberry Pi behind Traefik (HTTPS works). Still to check there: OCR and Calibre on arm64.
 
 ## In flight / half-finished
 
@@ -63,7 +63,8 @@ Nothing.
 - **fsguard instead of the home-grown guards** — the user wants one guard in all their apps. Pinned by release commit with a `# v1.0.0` comment; the server installs the verified release tarball. `renovate.json` and `fsguard-update.yml` report new releases; CI runs the bypass scanner.
 - **Blobs are never modified in place** — no `modify` on `users/` (server) and `files/` (app); a blob is written once under its hash. User deletion is capped by what the `files` table records (+100 files / +256 MiB).
 - **The server's convert step copies instead of hard-linking** — fsguard refuses files with hard links.
-- **Android signing:** the debug-keystore cache never saved anything, so every APK had a new key and Android refused updates. Now one key (secret, or generated once and cached).
+- **Android signing:** the debug-keystore cache never saved anything, so every APK had a new key and Android refused updates. Now the key comes from the `ANDROID_KEYSTORE_*` secrets (CI checks them with `keytool -list` before Gradle); the cached CI key is only the fallback. The user keeps the key file and its password as a backup outside the repo; the script uses Git's `openssl` because the user's machine has no JDK.
+- **A tap on the bottom bar wins over a running swipe** (`BranchPager.didUpdateWidget` reacts to every index change that did not come from the swipe itself; moving the pages ends the drag).
 
 - **Liquid Glass without Impeller.**
   - How it works: `GlassStage` takes a snapshot of the `GlassBackdrop` subtree (`OffsetLayer.toImageSync`) at 0.35 × DPR. The fragment shader `liquid_glass.frag` draws it with refraction, dispersion, frost and a rim light.
@@ -130,7 +131,6 @@ Nothing.
 ## Open questions for the user
 
 - Licence for the public repo (none yet means "all rights reserved").
-- Android signing key: CI signs with a key it generated and cached (`android-ci-keystore-v1`); it changes if the cache is evicted (7 days without a build). A key of the user's own as a secret is recommended (README).
 
 ## Known issues / debt
 
@@ -148,7 +148,7 @@ Nothing.
 
 ## Verification state
 
-- **Local, last run (2026-12-24):** `flutter analyze` no issues with fsguard's strict settings; `flutter test` with `READR_PDFIUM=1`: 51 passed, 1 skipped, including `app_guard_test.dart`. Server: `npm run lint` clean (tsc + fsguard ESLint rules), `npm test` 104: 102 passed, 2 skipped, including `guard.test.ts`. fsguard's `bypass_scan.py` finds nothing in `server/src` and `app/lib`; `check_update.py --strict` sees all four pins at 1.0.0. Not run: the app on Android with fsguard (FFI). Extension: `node --check lib/capture.js`; `collectPage` run in jsdom with a faked `fetch` (heise `?seite=all` from the canonical link, already-whole page, a `rel=next` chain with a loop, a "next post" link and another origin are not followed).
+- **Local, last run (2026-12-27):** `flutter analyze` no issues with fsguard's strict settings; `flutter test` with `READR_PDFIUM=1`: 55 passed, 1 skipped, including `app_guard_test.dart` and `branch_pager_test.dart` (three of its four cases fail on the old pager: bar on the tapped tab, page elsewhere). Not run on a device. Server: `npm run lint` clean (tsc + fsguard ESLint rules), `npm test` 104: 102 passed, 2 skipped, including `guard.test.ts`. fsguard's `bypass_scan.py` finds nothing in `server/src` and `app/lib`; `check_update.py --strict` sees all four pins at 1.0.0. Not run: the app on Android with fsguard (FFI). Extension: `node --check lib/capture.js`; `collectPage` run in jsdom with a faked `fetch` (heise `?seite=all` from the canonical link, already-whole page, a `rel=next` chain with a loop, a "next post" link and another origin are not followed).
 - **Word gaps, c't 26/15** (local dump): reflow text of all 180 pages old vs. new, 14 lines differ, all fixed splits. Figure scan timing on the UI isolate before the move: median 8 ms, p90 18 ms, max 88 ms per page (desktop).
 - **Italics, the user's c't 26/15** (local dump, not committed): page 10 has the "Quarz" answer, the PIN answer, "Antworten sind kursiv gesetzt." and the four article references as italic runs, whole across line breaks and the hyphenated "gleichmäßige". Reflow text of all 180 pages is identical to the code before (italic markers removed). No page is more than 23 % italic. Reading the fonts costs 0–5 ms a page (36 ms for the first), 1.5 s for the whole issue.
 - **heise article page** (public teaser of a heise+ article, fetched with curl): extraction gives title, author, date, the lead picture and the teaser text; the `<a-img>` pictures no longer turn into the grey placeholder SVG (new `test/extract.test.ts`).
@@ -173,6 +173,10 @@ Nothing.
 ---
 
 ## Log
+
+### 2026-12-27
+- Tab tap during a swipe or its settling now wins (the bar and the page disagreed).
+- `tools/android-signing-key.ps1` creates the signing key, sets the secrets and starts a build; the user ran it.
 
 ### 2026-12-24
 - Server and app switched to fsguard 1.0.0 (roots with the smallest permissions, markers for work folders, grants for picked files); strict Dart analysis; CI bypass scan, update check and Renovate.
