@@ -419,8 +419,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     return (pg, Offset(hit.offset.x / pg.width, 1 - hit.offset.y / pg.height));
   }
 
-  Future<PageText> _textOf(PdfPage page) =>
-      _pageTexts.putIfAbsent(page.pageNumber, () => PageText.load(page, layer: widget.textLayer));
+  Future<PageText> _textOf(PdfPage page) => _pageTexts.putIfAbsent(page.pageNumber, () => PageText.load(page));
 
   Color _colorFor(InkTool tool) {
     return _toolColors[tool] ?? AnnotationToolbar.paletteFor(tool).first;

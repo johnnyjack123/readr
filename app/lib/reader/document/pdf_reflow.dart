@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show compute, visibleForTesting;
 import 'package:pdfrx/pdfrx.dart';
 
 import 'doc_model.dart';
+import 'ocr_pages.dart';
 import 'pdf_char_styles.dart';
 import 'pdf_figures.dart';
 
@@ -724,31 +725,61 @@ bool _verticalGapAnywhere(List<ReflowLine> lines, double pageWidth, double bodyS
   return false;
 }
 
-/// OCR text layer (docs/SYNC.md "OCR text layers").
+/// One recognised line of a scanned page. Boxes are normalised to 0..1,
+/// origin top-left, on the page as it is shown (rotation applied).
+class OcrLine {
+  OcrLine(this.words, this.boxes);
+
+  /// The words in reading order; none is empty or holds a space.
+  final List<String> words;
+
+  /// x, y, w, h of the line, then of each word.
+  final Float32List boxes;
+
+  String get text => words.join(' ');
+  double get x => boxes[0];
+  double get y => boxes[1];
+  double get w => boxes[2];
+  double get h => boxes[3];
+
+  /// x, y, w, h of word [i].
+  (double, double, double, double) word(int i) =>
+      (boxes[4 + i * 4], boxes[5 + i * 4], boxes[6 + i * 4], boxes[7 + i * 4]);
+}
+
+/// OCR text layer (docs/SYNC.md "OCR text layers"): the scanned pages only.
 class TextLayer {
   TextLayer(this.pages);
 
-  /// page number → lines as (text, x, y, w, h) normalised to 0..1.
-  final Map<int, List<(String, double, double, double, double)>> pages;
+  /// page number → recognised lines.
+  final Map<int, List<OcrLine>> pages;
+
+  /// Parses off the UI thread: a long book's layer is many megabytes.
+  static Future<TextLayer?> load(Uint8List? bytes) async => bytes == null ? null : compute(parse, bytes);
 
   static TextLayer? parse(Uint8List? bytes) {
     if (bytes == null) return null;
     try {
       final j = jsonDecode(utf8.decode(bytes)) as Map<String, Object?>;
-      final out = <int, List<(String, double, double, double, double)>>{};
+      final out = <int, List<OcrLine>>{};
       for (final pg in (j['pages'] as List? ?? const [])) {
         final m = (pg as Map).cast<String, Object?>();
         if (m['ocr'] != true) continue;
-        final lines = <(String, double, double, double, double)>[];
+        final lines = <OcrLine>[];
         for (final ln in (m['lines'] as List? ?? const [])) {
           final lm = (ln as Map).cast<String, Object?>();
-          final box = (lm['b'] as List).cast<num>();
-          final words = (lm['w'] as List? ?? const [])
-              .map((w) => ((w as Map)['t'] as String?) ?? '')
-              .where((w) => w.isNotEmpty)
-              .join(' ');
-          if (words.isEmpty) continue;
-          lines.add((words, box[0].toDouble(), box[1].toDouble(), box[2].toDouble(), box[3].toDouble()));
+          final words = <String>[];
+          final boxes = <double>[for (final v in (lm['b'] as List).cast<num>().take(4)) v.toDouble()];
+          for (final w in (lm['w'] as List? ?? const [])) {
+            final wm = (w as Map).cast<String, Object?>();
+            final t = ((wm['t'] as String?) ?? '').replaceAll(RegExp(r'\s+'), '');
+            final b = (wm['b'] as List?)?.cast<num>();
+            if (t.isEmpty || b == null || b.length < 4) continue;
+            words.add(t);
+            boxes.addAll([for (final v in b.take(4)) v.toDouble()]);
+          }
+          if (words.isEmpty || boxes.length != 4 + words.length * 4) continue;
+          lines.add(OcrLine(words, Float32List.fromList(boxes)));
         }
         out[(m['page'] as num).toInt()] = lines;
       }
@@ -837,7 +868,8 @@ class PdfReflowSource extends ReflowSource {
   /// Boxes of icon glyphs go to [symbols] when given. [styled] reads the
   /// fonts for italics as well, which search and analysis can do without.
   Future<List<ReflowLine>> pageLines(int pageNumber, {List<Rect>? symbols, bool styled = false}) async {
-    final page = doc.pages[pageNumber - 1];
+    // The PDF's own text: the character styles count its characters.
+    final page = doc.pages[pageNumber - 1].nativePage;
     final raw = await page.loadText();
     final styles = raw != null && styled ? await loadCharStyles(page) : null;
     var lines = raw == null
@@ -846,8 +878,14 @@ class PdfReflowSource extends ReflowSource {
     final ocr = textLayer?.pages[pageNumber];
     if (lines.length < 2 && ocr != null) {
       lines = [
-        for (final (text, x, y, w, h) in ocr)
-          ReflowLine.fromBox(text, x * page.width, y * page.height, (x + w) * page.width, (y + h) * page.height),
+        for (final l in ocr)
+          ReflowLine.fromBox(
+            l.text,
+            l.x * page.width,
+            l.y * page.height,
+            (l.x + l.w) * page.width,
+            (l.y + l.h) * page.height,
+          ),
       ];
     }
     return lines;

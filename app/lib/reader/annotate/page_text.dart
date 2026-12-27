@@ -3,7 +3,7 @@ import 'dart:ui';
 
 import 'package:pdfrx/pdfrx.dart';
 
-import '../document/pdf_reflow.dart';
+import '../document/ocr_pages.dart' show OcrTextPage;
 
 /// One character with its box, normalised to the page (0..1, origin top-left).
 class PageGlyph {
@@ -21,8 +21,8 @@ class PageTextLine {
 }
 
 /// Character geometry of a PDF page, from the PDF's own text or – for scans –
-/// from the OCR text layer. Used to snap marker strokes to text lines and to
-/// copy the marked text.
+/// from the OCR text layer (an [OcrTextPage] reports it as page text). Used
+/// to snap marker strokes to text lines and to copy the marked text.
 class PageText {
   PageText(this.lines);
 
@@ -30,7 +30,7 @@ class PageText {
 
   bool get isEmpty => lines.isEmpty;
 
-  static Future<PageText> load(PdfPage page, {TextLayer? layer}) async {
+  static Future<PageText> load(PdfPage page) async {
     final lines = <PageTextLine>[];
     final raw = await page.loadText();
     if (raw != null) {
@@ -52,7 +52,8 @@ class PageText {
           close();
           continue;
         }
-        final r = raw.charRects[i];
+        // PDFium reports boxes before the page's rotation; shown pages have it.
+        final r = raw.charRects[i].rotate(page.rotation.index, page);
         final rect = Rect.fromLTRB(r.left / w, 1 - r.top / h, r.right / w, 1 - r.bottom / h);
         if (ch.trim().isEmpty || rect.height <= 0) {
           if (cur.isNotEmpty && cur.last.ch != ' ') {
@@ -69,20 +70,6 @@ class PageText {
         cur.add(PageGlyph(ch == '\u0002' || ch == '\u00AD' ? '-' : ch, rect));
       }
       close();
-    }
-    final ocr = layer?.pages[page.pageNumber];
-    if (lines.fold<int>(0, (a, l) => a + l.glyphs.length) < 10 && ocr != null && ocr.isNotEmpty) {
-      lines.clear();
-      // OCR boxes are per line; characters are spread evenly over the box.
-      for (final (text, x, y, lw, lh) in ocr) {
-        if (text.isEmpty) continue;
-        final cw = lw / text.length;
-        lines.add(
-          PageTextLine([
-            for (var i = 0; i < text.length; i++) PageGlyph(text[i], Rect.fromLTWH(x + i * cw, y, cw, lh)),
-          ]),
-        );
-      }
     }
     return PageText(lines);
   }

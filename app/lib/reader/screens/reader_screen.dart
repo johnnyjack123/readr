@@ -18,6 +18,7 @@ import '../../import/importer.dart';
 import '../../l10n/l10n.dart';
 import '../document/doc_model.dart';
 import '../document/epub.dart';
+import '../document/ocr_pages.dart';
 import '../document/pdf_reflow.dart';
 import '../document/pdfium.dart';
 import '../document/text_sources.dart';
@@ -81,6 +82,29 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   void _close() => context.canPop() ? context.pop() : context.go('/');
 
+  /// The book's OCR text layer. A scan recognised after this device last
+  /// synced brings it along now; without one (or offline) the PDF keeps
+  /// only its own text.
+  Future<TextLayer?> _textLayer(Book book) async {
+    final hash = book.textLayerHash;
+    if (hash == null) return null;
+    final s = ref.read(servicesProvider);
+    if (!s.blobs.isLocal(hash) && ref.read(syncProvider).signedIn) {
+      if (mounted) setState(() => _progress = 0);
+      await ref
+          .read(syncProvider.notifier)
+          .download(
+            hash,
+            onProgress: (p) {
+              if (mounted) setState(() => _progress = p);
+            },
+          );
+      _progress = null;
+    }
+    if (!s.blobs.isLocal(hash)) return null;
+    return TextLayer.load(await s.blobs.read(hash));
+  }
+
   Future<void> _open() async {
     final s = ref.read(servicesProvider);
     final book = ref.read(libraryRepoProvider).book(widget.bookId);
@@ -137,10 +161,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               debugPrint('PDF cover failed: $e');
             }),
           );
-          final layerHash = book.textLayerHash;
-          final layer = layerHash != null && s.blobs.isLocal(layerHash)
-              ? TextLayer.parse(await s.blobs.read(layerHash))
-              : null;
+          final layer = await _textLayer(book);
+          // Search and selection in the page view find the recognised text.
+          if (layer != null) _pdf!.useTextLayer(layer);
           _reader = PdfReaderScreen(
             book: book,
             document: _pdf!,

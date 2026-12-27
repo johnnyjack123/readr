@@ -43,6 +43,8 @@ dependencies:
   path_provider: ^2.1.6
   path: ^1.9.1
   pdfrx: ^2.4.8
+  # pdfrx's engine, for its page proxy type (OCR text on scanned pages).
+  pdfrx_engine: ^0.4.7
   # pdfrx's own bindings, for the font of each character (italics in reflow).
   pdfium_dart: ^0.2.5
   ffi: ^2.2.0
