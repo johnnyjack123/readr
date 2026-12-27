@@ -30,20 +30,34 @@ class _BranchPagerState extends State<BranchPager> {
   /// there do not become the current tab.
   int? _target;
 
+  /// The tab a swipe just made current; the pages are already there.
+  int? _swiped;
+
   @override
   void didUpdateWidget(BranchPager old) {
     super.didUpdateWidget(old);
     final i = widget.shell.currentIndex;
-    if (!_pages.hasClients || _pages.position.isScrollingNotifier.value) return;
-    final at = (_pages.page ?? i.toDouble()).round();
-    if (at == i) return;
+    final swiped = i == _swiped;
+    _swiped = null;
+    if (i == old.shell.currentIndex || swiped || !_pages.hasClients) return;
+    // The bar was tapped. That wins over a swipe still under way or settling:
+    // moving the pages ends the drag, so the page shown and the tab marked in
+    // the bar never disagree.
+    final page = _pages.page ?? i.toDouble();
+    if (page == i) return;
     // A neighbour slides in; a tab further away appears at once rather than
     // sweeping past the ones between.
-    if ((i - at).abs() == 1 && !context.motion.reduced) {
+    if ((i - page).abs() <= 1 && !context.motion.reduced) {
       _target = i;
       final m = context.motion;
-      unawaited(_pages.animateToPage(i, duration: m.medium, curve: m.standard).whenComplete(() => _target = null));
+      unawaited(
+        _pages.animateToPage(i, duration: m.medium, curve: m.standard).whenComplete(() {
+          // A later tap may have started its own animation.
+          if (_target == i) _target = null;
+        }),
+      );
     } else {
+      _target = null;
       _pages.jumpToPage(i);
     }
   }
@@ -57,6 +71,7 @@ class _BranchPagerState extends State<BranchPager> {
   void _changed(int i) {
     if (_target != null || i == widget.shell.currentIndex) return;
     Haptics.selection();
+    _swiped = i;
     widget.shell.goBranch(i);
   }
 
