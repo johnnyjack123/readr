@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-29 · OCR text searchable and selectable in reading order, library menu button and collection badges_
+_Last updated: 2026-12-30 · Text copied from the PDF view comes as paragraphs; Flutter 3.50 migration scoped, not started_
 
 ## Where we are
 
@@ -22,6 +22,7 @@ _Last updated: 2026-12-29 · OCR text searchable and selectable in reading order
 - Scroll mode has a book-wide scrollbar on the right (drag or tap to jump, percentage while dragging). The book's start and, in paged mode, every chapter start sit below the floating bar.
 - The library shows each title's format and file size, and the collections a title is in (up to two badges, then "+N"; on the cover in the grid, under the author in the list). In the browser and the desktop apps grid tiles have a ⋯ button; a right click on any tile opens the book menu too. Phones keep the long press.
 - **Scanned PDFs:** the page view searches and selects the server's OCR text (`OcrTextPage` in `ocr_pages.dart` answers pdfrx's `loadText`); the layer is fetched when the book opens. OCR lines are cut at column gutters and put in reading order (`ocr_layout.dart`), so margin notes no longer join the body text.
+- **Copying from the PDF view** (copy button, Ctrl/Cmd+C) gives running text: `flowingText` in `pdf_copy_text.dart` joins the lines a paragraph wraps into, undoes hyphenation and keeps a line break only at a paragraph end (extra space, indented first line, short line ending a sentence, list marker, other type size, another column or block). Native and OCR text alike.
 - **Accounts:** the web app opens with a sign-in page (`LoginScreen`, router redirect) and wipes its local copy on sign-out. Admins open and close registration in *Manage users*. The sign-in form only offers "Create account" where the server says registration is open.
 - **Add** offers "Import files" and "Paste a link" (the server fetches the page). On Android readr is a share target for text/links.
 - **Covers:** optional Open Library lookup for EPUB/MOBI/AZW3 without a cover (setting, off by default) and "Find cover" in the book sheet.
@@ -40,18 +41,19 @@ _Last updated: 2026-12-29 · OCR text searchable and selectable in reading order
 
 ## Next step
 
-1. **Scanned book on the user's devices (1.0.37 or later):** select down the body text of a page with margin notes (the Mathematik book, page 14) — the margin must stay out; search still finds words. On the laptop: the ⋯ under a grid tile and a right click open the book menu; collection badges on covers and in the list.
-2. **Try the new touch features on the Android APK** (none were run on a device): tab swipe vs. horizontal lists in Library/Stats, swipe back from Settings and both readers (not while selecting or zoomed), the reflow selection handles (drag both ends, cross them, then copy), the PDF view's handles in light and dark, the glass bulge on the bottom bar and the reader toolbars, and whether reflow scrolling is smooth on the c't PDF.
-3. **Clip a multi-page heise/c't article with the extension** (signed in): it should fetch `?seite=all` and arrive whole. `collectPage` in `extension/lib/capture.js` was only run against jsdom fakes.
-4. **Check the new account flow on the CI build** (web app from the image): fresh `./data` → password in `docker compose logs`, sign in in the browser, change the password, toggle registration, sign out (library gone, back at sign-in). On Android: share a page from Chrome to readr; *Settings → About* shows the version.
-5. **Reflow on real magazines** (the user's c't PDFs): pictures, captions, column order and stitched paragraphs. Tune `app/lib/reader/document/pdf_figures.dart` and `stitchParagraphs` against what goes wrong. Rebuild each case in `test/fixtures/make_magazine.mjs` (page 2 is the c't contact box) and assert it in `test/pdf_reflow_test.dart`.
-6. **Android on the user's phone** (signed with the user's key since 1.0.35, installs and runs; "everything works on mobile", 2026-12-29). Still worth a look: Liquid Glass under Impeller (`app/shaders/liquid_glass.frag`), touch annotations, long-press selection in reflow.
-7. **Measure RAM** of the installed v1.0.6 against v1.0.2:
+1. **Copy from the PDF view (1.0.39 or later):** select a few paragraphs in the scanned Mathematik book and in a c't PDF, copy, paste into a note: one line per paragraph, hyphenated words whole. If a paragraph break goes missing or appears mid-sentence, note the page; the rules are in `_paragraphStarts` (`app/lib/reader/document/pdf_copy_text.dart`).
+2. **Flutter 3.50.4 in CI**, if the user agrees (asked 2026-12-30): set `FLUTTER_VERSION` in `.github/workflows/build.yml`; add `material_ui` and `cupertino_ui` as direct dependencies and switch the imports in the ~58 files the analyzer lists; reformat (`test/pdf_reflow_test.dart` changes); regenerate l10n (the generator now writes `...GlobalMaterialLocalizations.delegates`); commit `pubspec.lock` and the user's `analysis_options.yaml` `exclude` list only with the user's OK.
+3. **Try the new touch features on the Android APK** (none were run on a device): tab swipe vs. horizontal lists in Library/Stats, swipe back from Settings and both readers (not while selecting or zoomed), the reflow selection handles (drag both ends, cross them, then copy), the PDF view's handles in light and dark, the glass bulge on the bottom bar and the reader toolbars, and whether reflow scrolling is smooth on the c't PDF.
+4. **Clip a multi-page heise/c't article with the extension** (signed in): it should fetch `?seite=all` and arrive whole. `collectPage` in `extension/lib/capture.js` was only run against jsdom fakes.
+5. **Check the new account flow on the CI build** (web app from the image): fresh `./data` → password in `docker compose logs`, sign in in the browser, change the password, toggle registration, sign out (library gone, back at sign-in). On Android: share a page from Chrome to readr; *Settings → About* shows the version.
+6. **Reflow on real magazines** (the user's c't PDFs): pictures, captions, column order and stitched paragraphs. Tune `app/lib/reader/document/pdf_figures.dart` and `stitchParagraphs` against what goes wrong. Rebuild each case in `test/fixtures/make_magazine.mjs` (page 2 is the c't contact box) and assert it in `test/pdf_reflow_test.dart`.
+7. **Android on the user's phone** (signed with the user's key since 1.0.35, installs and runs; "everything works on mobile", 2026-12-29). Still worth a look: Liquid Glass under Impeller (`app/shaders/liquid_glass.frag`), touch annotations, long-press selection in reflow.
+8. **Measure RAM** of the installed v1.0.6 against v1.0.2:
    - the same window size and an empty `READR_DATA_DIR`;
    - then a library with ~50 covers.
    The baseline is in "Verification state".
-8. Load `extension/` in real Chrome and save an article to a running server. The user has a c't subscription: clip a heise+ article while signed in to heise and check that the whole text and its pictures arrive (not "Das war die Leseprobe").
-9. The image runs on the user's Raspberry Pi behind Traefik (HTTPS works; OCR works there: a 616-page scan was recognised). Still to check there: Calibre conversion on arm64.
+9. Load `extension/` in real Chrome and save an article to a running server. The user has a c't subscription: clip a heise+ article while signed in to heise and check that the whole text and its pictures arrive (not "Das war die Leseprobe").
+10. The image runs on the user's Raspberry Pi behind Traefik (HTTPS works; OCR works there: a 616-page scan was recognised). Still to check there: Calibre conversion on arm64.
 
 ## In flight / half-finished
 
@@ -66,6 +68,7 @@ Nothing.
 - **OCR text goes into pdfrx as page text.** `useTextLayer` swaps scanned pages for `OcrTextPage` proxies; pdfrx's documents only take pages that unwrap to their own type through `PdfPageProxy`, which `pdfrx_engine` does not export, so `ocr_pages.dart` imports it from `src/` (direct `pdfrx_engine` dependency). Characters share their word's box evenly: the server stores word boxes only. Reflow reads `nativePage`, because the italics count the PDF's own characters.
 - **OCR reading order in the app, not on the server** — so the layers already on the Pi profit without a new OCR run. Lines split where words are more than 3 character widths apart (word spaces measure 0.5–1.5 across the 616-page scan, the margin gutter 8–11); pieces ordered after Breuel 2003 (same column top to bottom; left before right unless a line in between spans both), with running extremes so it stays quadratic (90 ms for the whole book).
 - **Collections stay "Sammlungen"** (the user decided against renaming them to tags). The ⋯ on grid tiles only where a mouse is the pointer (`libraryMenuButtons`), as the user asked; grid rows are sized to cover + measured text (`BookTileInfo.extent`) instead of a fixed aspect ratio.
+- **Copied PDF text is reflowed per selection, not taken from the reflow view** — the reflow works per page region and would not map back to pdfrx's selection. `_paragraphStarts` uses the reflow's signals on pdfrx's lines (glyph boxes as tall as the line's letters; type size estimated from ascender/descender letters, because OCR line boxes vary). A size change needs height *and* glyph width to differ by 30 %, since either alone gave false breaks (tesseract boxes, "Zeitkristall vs."). Paragraph breaks are `\n`. The user asked for indent-only breaks; extra space and short last lines count too, or block-paragraph documents would copy as one line.
 - **A tap on the bottom bar wins over a running swipe** (`BranchPager.didUpdateWidget` reacts to every index change that did not come from the swipe itself; moving the pages ends the drag).
 
 - **Liquid Glass without Impeller.**
@@ -143,7 +146,8 @@ Nothing.
 - **[low]** XY-cut splits columns first, so a box at the top of a column comes after the whole column to its left (fixture page 2); the reading order is still sensible.
 - **[low]** No widget test mounts a reader; the dispose crash and the scroll-mode crash were found in the browser.
 - **[low]** OCR selection inside a word can be off by a letter or two (letters share the word box evenly). Tables in scans read column by column.
-- **[low]** The user's machine now has Flutter 3.50.4 while CI pins 3.44.2: the newer formatter would reflow `test/pdf_reflow_test.dart`, and the analyzer flags `package:flutter/material.dart` as deprecated. Local uncommitted changes to `app/analysis_options.yaml` (an `exclude` list) and `app/pubspec.lock` (package bumps) are not from Claude and were left alone.
+- **[low]** The user's machine now has Flutter 3.50.4 while CI pins 3.44.2: the newer formatter would reflow `test/pdf_reflow_test.dart`, and the analyzer flags `package:flutter/material.dart` / `cupertino.dart` as deprecated (58 infos; `flutter analyze` fails on infos, so CI cannot move without the import switch, see Next step 2). Running `flutter pub` locally regenerates `lib/l10n/app_localizations.dart` in the 3.50 style; do not commit that before the switch. Local uncommitted changes to `app/analysis_options.yaml` (an `exclude` list) and `app/pubspec.lock` (package bumps) are not from Claude and were left alone.
+- **[low]** Copied PDF text: a stray OCR speck between two lines can still split a hyphenated word; text in a picture (chart labels) is copied in the PDF's order.
 - **[low]** Escape does not close Settings (only the back button does).
 - **[low]** The reflow selection handles hide during a page turn and only follow scroll offsets; the selection bar is placed again after a handle drag, not during it.
 - **[low]** No `server/.env.example` (writing `.env*` is blocked locally). The README lists every variable.
@@ -152,6 +156,7 @@ Nothing.
 
 ## Verification state
 
+- **Local, 2026-12-30 (Flutter 3.50.4):** `flutter test` with `READR_PDFIUM=1`: 77 passed, 1 skipped, including `pdf_copy_text_test.dart` (9 cases: wrapped lines, indent, space, short line, columns, hanging list indent, partial selection, the magazine fixture on real PDFium, OCR on a rotated page); each of 7 rules removed in turn fails a test. The real 616-page OCR layer (local copy, deleted after): 56,152 lines copy as 35,228 paragraphs; page 14's margin note is one paragraph; 201 breaks look mid-sentence, nearly all in OCR noise. `flutter analyze`: only the 58 deprecation infos. fsguard scan clean. Without `READR_PDFIUM` (as in CI): 69 passed, 9 skipped — the first push (run 38) failed because the copy test's group `setUpAll` ran although its tests were skipped; fixed in `ce914ff`.
 - **Local, 2026-12-29 (Flutter 3.50.4):** `flutter analyze` only the SDK's `material.dart` deprecation infos; `flutter test` with `READR_PDFIUM=1`: 68 passed, 1 skipped, including `ocr_pages_test.dart` (search, selection and rotated pages on real PDFium), `ocr_layout_test.dart` (margin note, columns, spanning line) and `library_tile_parts_test.dart` (badges, tile info fits its row at 96–168 px and text scale 1.4 — fails by 16 px without the menu row). OCR order checked on the real 616-page layer (local copy, not committed): page 14's body lines follow each other, margin apart; the quadratic version gives the same order on every page.
 - **Local, 2026-12-27:** `flutter analyze` no issues with fsguard's strict settings; `flutter test` with `READR_PDFIUM=1`: 55 passed, 1 skipped, including `app_guard_test.dart` and `branch_pager_test.dart` (three of its four cases fail on the old pager: bar on the tapped tab, page elsewhere). Not run on a device. Server: `npm run lint` clean (tsc + fsguard ESLint rules), `npm test` 104: 102 passed, 2 skipped, including `guard.test.ts`. fsguard's `bypass_scan.py` finds nothing in `server/src` and `app/lib`; `check_update.py --strict` sees all four pins at 1.0.0. Not run: the app on Android with fsguard (FFI). Extension: `node --check lib/capture.js`; `collectPage` run in jsdom with a faked `fetch` (heise `?seite=all` from the canonical link, already-whole page, a `rel=next` chain with a loop, a "next post" link and another origin are not followed).
 - **Word gaps, c't 26/15** (local dump): reflow text of all 180 pages old vs. new, 14 lines differ, all fixed splits. Figure scan timing on the UI isolate before the move: median 8 ms, p90 18 ms, max 88 ms per page (desktop).
@@ -178,6 +183,10 @@ Nothing.
 ---
 
 ## Log
+
+### 2026-12-30
+- Copy in the PDF view gives paragraphs instead of page lines (hyphenation undone).
+- Flutter 3.50 migration scoped (material_ui/cupertino_ui imports), waiting for the user.
 
 ### 2026-12-29
 - Scanned PDFs: search and selection in the page view read the OCR text (1.0.36); margin notes no longer join the body lines (reading order).
