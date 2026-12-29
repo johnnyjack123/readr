@@ -19,6 +19,7 @@ import '../../data/models/models.dart';
 import '../../l10n/l10n.dart';
 import '../annotate/annotation_tools.dart';
 import '../annotate/page_text.dart';
+import '../document/pdf_copy_text.dart';
 import '../document/pdf_reflow.dart';
 import '../engine/reader_style.dart';
 import '../widgets/reader_chrome.dart';
@@ -298,6 +299,20 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
         page: _page,
       );
     }
+  }
+
+  // ------------------------------------------------------------ copy
+
+  /// Copies the selected text as running text (see [flowingText]); pdfrx
+  /// would copy every line of the page as a line.
+  Future<void> _copySelection({bool clear = false}) async {
+    final selection = _ctrl.textSelectionDelegate;
+    if (!selection.hasSelectedText || !selection.isCopyAllowed) return;
+    final pages = widget.document.pages;
+    final ranges = await selection.getSelectedTextRanges();
+    final text = flowingText(ranges, pageOf: (n) => n >= 1 && n <= pages.length ? pages[n - 1] : null);
+    await Clipboard.setData(ClipboardData(text: text));
+    if (clear && mounted) await selection.clearTextSelection();
   }
 
   // ------------------------------------------------------------ find
@@ -703,6 +718,21 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                 ? Offset(0, anchor.rect.height * _ctrl.currentZoom + _SelectionHandle.extent)
                 : Offset.zero,
           ),
+          // The copy button and Ctrl/Cmd+C copy running text, see
+          // [_copySelection].
+          customizeContextMenuItems: (params, items) {
+            for (var i = 0; i < items.length; i++) {
+              if (items[i].type == ContextMenuButtonType.copy) {
+                items[i] = items[i].copyWith(onPressed: () => unawaited(_copySelection(clear: true)));
+              }
+            }
+          },
+          onKey: (params, key, isRealKeyPress) {
+            final keys = HardwareKeyboard.instance;
+            if (key != LogicalKeyboardKey.keyC || !(keys.isControlPressed || keys.isMetaPressed)) return null;
+            unawaited(_copySelection());
+            return true;
+          },
           matchTextColor: c.accent.withValues(alpha: 0.22),
           activeMatchTextColor: c.accent.withValues(alpha: 0.5),
           pagePaintCallbacks: [if (_searchOpen && _searcher != null) _searcher!.pageTextMatchPaintCallback],

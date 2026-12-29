@@ -380,12 +380,13 @@ double paragraphGap(List<ReflowLine> lines, double bodySize) {
 
 const _keepHyphenBefore = {'und', 'oder', 'bis', 'sowie', 'als', 'wie', 'and', 'or', 'to'};
 final _lowerStart = RegExp(r'^[a-zäöüß]');
-final _sentenceEnd = RegExp(r'[.!?:;"“”»«)]$');
+
+/// A line that ends like this may end its paragraph.
+final sentenceEnd = RegExp(r'[.!?:;"“”»«)]$');
 
 bool _isLetter(String c) => c.toLowerCase() != c.toUpperCase();
 
 /// Joins wrapped lines, undoing end-of-line hyphenation.
-@visibleForTesting
 String joinLine(String acc, String next) {
   final (keep, glue) = _joinAt(acc, next);
   return acc.substring(0, keep) + glue + next;
@@ -585,7 +586,7 @@ List<DocBlock> _paragraphs(List<ReflowLine> region, double bodySize, double page
       final sizeJump = (s - prev.size).abs() > prev.size * 0.2;
       final indented = line.l > left + s * 0.9 && prev.l <= left + s * 0.5;
       // A heading's lines are all short, and "vs." or "Nr." end one.
-      final prevShort = prev.size < bodySize * 1.18 && prev.r < right - s * 3 && _sentenceEnd.hasMatch(prev.text);
+      final prevShort = prev.size < bodySize * 1.18 && prev.r < right - s * 3 && sentenceEnd.hasMatch(prev.text);
       // Lines this far apart are no running text, whatever the region's
       // spacing: rows of a list, labels next to icons.
       final airy = gap > lineBox * 1.8;
@@ -642,7 +643,7 @@ List<DocBlock> _labelLists(List<DocBlock> blocks, {bool inBox = false}) {
   bool short(DocBlock b) =>
       (b.kind == BlockKind.paragraph || (b.kind == BlockKind.heading && b.level == 3)) &&
       b.text.length < 48 &&
-      !_sentenceEnd.hasMatch(b.text);
+      !sentenceEnd.hasMatch(b.text);
   for (var i = 0; i < blocks.length; i++) {
     var j = i;
     while (j < blocks.length && short(blocks[j]) && blocks[j].boxed == blocks[i].boxed) {
