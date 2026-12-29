@@ -33,7 +33,7 @@ and can be switched under *Profile → Settings*.
 
 | Part | Folder | Stack |
 |---|---|---|
-| App (Android, Windows, macOS, Linux, Web) | [`app/`](app) | Flutter 3.44 |
+| App (Android, Windows, macOS, Linux, Web) | [`app/`](app) | Flutter 3.50 |
 | Server (accounts, sync, files, articles, OCR, search) | [`server/`](server) | Node 24, TypeScript, Fastify, SQLite, Docker |
 | Browser extension (save web pages) | [`extension/`](extension) | Chrome Manifest V3 |
 
@@ -259,7 +259,8 @@ start in parallel; the image tags and the release are published only once every
 check has passed. Pull requests run the checks and builds without publishing.
 
 - **App**
-  - Flutter 3.44.2.
+  - Flutter 3.50.4. Material and Cupertino widgets come from the `material_ui`
+    and `cupertino_ui` packages (`package:flutter/material.dart` is deprecated).
   - Run: `cd app && flutter pub get && flutter run -d chrome` (or `-d windows`).
   - Checks as in CI: `dart format --set-exit-if-changed lib test`,
     `flutter analyze`, `flutter test`.

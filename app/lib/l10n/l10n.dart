@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 
 import 'app_localizations.dart';
 
@@ -31,9 +31,8 @@ abstract final class L10n {
 
   static const delegates = <LocalizationsDelegate<Object?>>[
     delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
+    // Material, Cupertino and widgets.
+    ...GlobalMaterialLocalizations.delegates,
   ];
 
   /// Picks the first preferred language the app supports, else English.

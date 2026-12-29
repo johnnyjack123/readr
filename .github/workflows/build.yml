@@ -24,7 +24,7 @@ permissions:
   contents: read
 
 env:
-  FLUTTER_VERSION: '3.44.2'
+  FLUTTER_VERSION: '3.50.4'
   VERSION: 1.0.${{ github.run_number }}
   BUILD_NUMBER: ${{ github.run_number }}
   IMAGE: ghcr.io/${{ github.repository_owner }}/readr-server

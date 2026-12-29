@@ -1,6 +1,6 @@
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Annotation colours. Deliberately not part of a theme: they are stored
 /// with each annotation and must look the same on every device, theme and
