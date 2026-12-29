@@ -162,12 +162,13 @@ void main() {
   group('PDFium', () {
     // Needs the native PDFium library, which pdfrx downloads on first use.
     final skip = Platform.environment['READR_PDFIUM'] == null ? 'READR_PDFIUM not set' : false;
-    late PdfDocument doc;
-    setUpAll(() async {
+    // Opened per test: group hooks would run even when every test is skipped.
+    Future<PdfDocument> magazine() async {
       await pdfrxInitialize(tmpPath: Directory.systemTemp.createTempSync('pdfrx').path);
-      doc = await PdfDocument.openFile('test/fixtures/magazine.pdf');
-    });
-    tearDownAll(() => doc.dispose());
+      final doc = await PdfDocument.openFile('test/fixtures/magazine.pdf');
+      addTearDown(doc.dispose);
+      return doc;
+    }
 
     Future<List<String>> copyAll(PdfPage page) async {
       final text = await page.loadStructuredText();
@@ -176,6 +177,7 @@ void main() {
     }
 
     test('a magazine page copies as paragraphs', () async {
+      final doc = await magazine();
       // PDFium runs a line that ends in a hyphen on into the next one.
       expect(
         await copyAll(doc.pages[0]),
@@ -193,6 +195,7 @@ void main() {
     }, skip: skip);
 
     test('OCR text of a rotated page joins like upright text', () async {
+      final doc = await magazine();
       final lines = [_ocr(0.2, 'Die Ableitung einer Funktion gibt an, wie'), _ocr(0.22, 'stark sie steigt.')];
       for (final page in [doc.pages[1], doc.pages[1].rotatedCW90()]) {
         expect(await copyAll(OcrTextPage(page, lines)), [
