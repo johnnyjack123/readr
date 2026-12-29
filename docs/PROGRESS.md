@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-30 · Text copied from the PDF view comes as paragraphs; Flutter 3.50 migration scoped, not started_
+_Last updated: 2026-12-30 · Text copied from the PDF view comes as paragraphs; app on Flutter 3.50.4 (local and CI)_
 
 ## Where we are
 
@@ -41,8 +41,8 @@ _Last updated: 2026-12-30 · Text copied from the PDF view comes as paragraphs; 
 
 ## Next step
 
-1. **Copy from the PDF view (1.0.39 or later):** select a few paragraphs in the scanned Mathematik book and in a c't PDF, copy, paste into a note: one line per paragraph, hyphenated words whole. If a paragraph break goes missing or appears mid-sentence, note the page; the rules are in `_paragraphStarts` (`app/lib/reader/document/pdf_copy_text.dart`).
-2. **Flutter 3.50.4 in CI**, if the user agrees (asked 2026-12-30): set `FLUTTER_VERSION` in `.github/workflows/build.yml`; add `material_ui` and `cupertino_ui` as direct dependencies and switch the imports in the ~58 files the analyzer lists; reformat (`test/pdf_reflow_test.dart` changes); regenerate l10n (the generator now writes `...GlobalMaterialLocalizations.delegates`); commit `pubspec.lock` and the user's `analysis_options.yaml` `exclude` list only with the user's OK.
+1. **1.0.41 is the first Flutter 3.50.4 build** (new Gradle/AGP/Kotlin for Android): install it over the old version on the phone (same key, so it should update in place) and on the laptop, open a PDF, an EPUB and the library; anything that looks or behaves differently since 1.0.39 points at the toolchain switch.
+2. **Copy from the PDF view (1.0.39 or later):** select a few paragraphs in the scanned Mathematik book and in a c't PDF, copy, paste into a note: one line per paragraph, hyphenated words whole. If a paragraph break goes missing or appears mid-sentence, note the page; the rules are in `_paragraphStarts` (`app/lib/reader/document/pdf_copy_text.dart`).
 3. **Try the new touch features on the Android APK** (none were run on a device): tab swipe vs. horizontal lists in Library/Stats, swipe back from Settings and both readers (not while selecting or zoomed), the reflow selection handles (drag both ends, cross them, then copy), the PDF view's handles in light and dark, the glass bulge on the bottom bar and the reader toolbars, and whether reflow scrolling is smooth on the c't PDF.
 4. **Clip a multi-page heise/c't article with the extension** (signed in): it should fetch `?seite=all` and arrive whole. `collectPage` in `extension/lib/capture.js` was only run against jsdom fakes.
 5. **Check the new account flow on the CI build** (web app from the image): fresh `./data` → password in `docker compose logs`, sign in in the browser, change the password, toggle registration, sign out (library gone, back at sign-in). On Android: share a page from Chrome to readr; *Settings → About* shows the version.
@@ -119,7 +119,8 @@ Nothing.
 - **Links are saved by the server**, from *Add*, the Android share sheet or the extension, so the app needs no HTML fetching and CORS does not matter on the web. Signed out, the app offers to sign in instead.
 - **Android share target:** `MainActivity` is `singleTask`, so a share while readr runs arrives in `onNewIntent` instead of starting a second engine on the same database. The release manifest now asks for `INTERNET` (Flutter's template grants it to debug builds only).
 - **Open Library covers** only for EPUB/MOBI/AZW3 (PDFs and comics use a page), by ISBN (`dc:identifier`) first, else title + author with a title check; each book is tried once automatically (`covers.tried` in `kv`). Off by default because it sends titles to a third party.
-- **Releases no longer wait for macOS.** The macOS job got no runner for hours and blocked v1.0.23–27; `release-macos` attaches the dmg when it is done. Pushes to `main` no longer cancel a running build.
+- **Releases no longer wait for macOS.** The macOS job got no runner for hours and blocked v1.0.23–27; `release-macos` attaches the dmg when it is done. Pushes to `main` no longer cancel a running build. Why the runner is missing (GitHub's annotation on the job, 2026-12-30): "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times"; a job not picked up within 15 minutes fails with "not acquired by Runner of type hosted". About half the recent runs got one within 5–10 minutes. The user does not mind a missing dmg; "Re-run failed jobs" adds it later.
+- **Flutter 3.50.4 everywhere** (user's choice, 2026-12-30): Material and Cupertino come from the `material_ui` / `cupertino_ui` packages, localization delegates from `GlobalMaterialLocalizations.delegates` (`lib/l10n/l10n.dart`). `flutter analyze` fails on infos, so deprecated SDK imports break CI. Android follows the 3.50 template: Gradle 9.5.0, AGP 9.3.1, Kotlin 2.4.20 (Flutter refuses Gradle < 9.3.1, AGP < 9.1.1, Kotlin < 2.4.10; the first 3.50 build failed on Gradle 9.1.0).
 - **Reflow sizes lines by cap and ascender height** (lower median of `_capHeight` glyphs), so a 12.5 pt heading over 9.5 pt text measures ~1.3 instead of 1.2; short blocks count as headings from 1.18. Rules partly under a text line's mask count their hidden part (`hidden()` in `findFigureRegions`), so the c't contact rows stay text. A heading above a run of labels is their title, not a label.
 - **Android ships arm64-v8a only.** 32-bit ARM and x86_64 rows can be re-added to the matrix in `build.yml`.
 - **Italics in reflow come from PDFium through pdfrx's worker.** pdfrx has no font API; `loadCharStyles` reads the document handle from pdfrx's private document class (a public field, via `dynamic`) and runs `FPDFText_GetFontInfo` in `PdfrxEntryFunctions.instance.compute`, so PDFium is still used from one thread. If a pdfrx update renames that field, italics silently disappear (the function returns null); `test/pdf_lines_test.dart` only covers the pure parts.
@@ -146,7 +147,6 @@ Nothing.
 - **[low]** XY-cut splits columns first, so a box at the top of a column comes after the whole column to its left (fixture page 2); the reading order is still sensible.
 - **[low]** No widget test mounts a reader; the dispose crash and the scroll-mode crash were found in the browser.
 - **[low]** OCR selection inside a word can be off by a letter or two (letters share the word box evenly). Tables in scans read column by column.
-- **[low]** The user's machine now has Flutter 3.50.4 while CI pins 3.44.2: the newer formatter would reflow `test/pdf_reflow_test.dart`, and the analyzer flags `package:flutter/material.dart` / `cupertino.dart` as deprecated (58 infos; `flutter analyze` fails on infos, so CI cannot move without the import switch, see Next step 2). Running `flutter pub` locally regenerates `lib/l10n/app_localizations.dart` in the 3.50 style; do not commit that before the switch. Local uncommitted changes to `app/analysis_options.yaml` (an `exclude` list) and `app/pubspec.lock` (package bumps) are not from Claude and were left alone.
 - **[low]** Copied PDF text: a stray OCR speck between two lines can still split a hyphenated word; text in a picture (chart labels) is copied in the PDF's order.
 - **[low]** Escape does not close Settings (only the back button does).
 - **[low]** The reflow selection handles hide during a page turn and only follow scroll offsets; the selection bar is placed again after a handle drag, not during it.
@@ -156,6 +156,7 @@ Nothing.
 
 ## Verification state
 
+- **Flutter 3.50.4 switch, 2026-12-30:** local `flutter analyze` no issues; `dart format --set-exit-if-changed` clean; `flutter test` 77 passed, 1 skipped with `READR_PDFIUM=1`, 69 passed, 9 skipped without; fsguard scan clean. CI run 41 (`81caa3a`, v1.0.41): every job green, macOS included (run 40 failed on Android's Gradle 9.1.0 and was cancelled).
 - **Local, 2026-12-30 (Flutter 3.50.4):** `flutter test` with `READR_PDFIUM=1`: 77 passed, 1 skipped, including `pdf_copy_text_test.dart` (9 cases: wrapped lines, indent, space, short line, columns, hanging list indent, partial selection, the magazine fixture on real PDFium, OCR on a rotated page); each of 7 rules removed in turn fails a test. The real 616-page OCR layer (local copy, deleted after): 56,152 lines copy as 35,228 paragraphs; page 14's margin note is one paragraph; 201 breaks look mid-sentence, nearly all in OCR noise. `flutter analyze`: only the 58 deprecation infos. fsguard scan clean. Without `READR_PDFIUM` (as in CI): 69 passed, 9 skipped — the first push (run 38) failed because the copy test's group `setUpAll` ran although its tests were skipped; fixed in `ce914ff`.
 - **Local, 2026-12-29 (Flutter 3.50.4):** `flutter analyze` only the SDK's `material.dart` deprecation infos; `flutter test` with `READR_PDFIUM=1`: 68 passed, 1 skipped, including `ocr_pages_test.dart` (search, selection and rotated pages on real PDFium), `ocr_layout_test.dart` (margin note, columns, spanning line) and `library_tile_parts_test.dart` (badges, tile info fits its row at 96–168 px and text scale 1.4 — fails by 16 px without the menu row). OCR order checked on the real 616-page layer (local copy, not committed): page 14's body lines follow each other, margin apart; the quadratic version gives the same order on every page.
 - **Local, 2026-12-27:** `flutter analyze` no issues with fsguard's strict settings; `flutter test` with `READR_PDFIUM=1`: 55 passed, 1 skipped, including `app_guard_test.dart` and `branch_pager_test.dart` (three of its four cases fail on the old pager: bar on the tapped tab, page elsewhere). Not run on a device. Server: `npm run lint` clean (tsc + fsguard ESLint rules), `npm test` 104: 102 passed, 2 skipped, including `guard.test.ts`. fsguard's `bypass_scan.py` finds nothing in `server/src` and `app/lib`; `check_update.py --strict` sees all four pins at 1.0.0. Not run: the app on Android with fsguard (FFI). Extension: `node --check lib/capture.js`; `collectPage` run in jsdom with a faked `fetch` (heise `?seite=all` from the canonical link, already-whole page, a `rel=next` chain with a loop, a "next post" link and another origin are not followed).
@@ -186,7 +187,7 @@ Nothing.
 
 ### 2026-12-30
 - Copy in the PDF view gives paragraphs instead of page lines (hyphenation undone).
-- Flutter 3.50 migration scoped (material_ui/cupertino_ui imports), waiting for the user.
+- App moved to Flutter 3.50.4 (material_ui/cupertino_ui imports, new localization delegates, Gradle 9.5.0/AGP 9.3.1/Kotlin 2.4.20; the user's analysis `exclude` list and lock bumps committed with it), released as 1.0.41.
 
 ### 2026-12-29
 - Scanned PDFs: search and selection in the page view read the OCR text (1.0.36); margin notes no longer join the body lines (reading order).
