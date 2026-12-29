@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show compute, visibleForTesting;
 import 'package:pdfrx/pdfrx.dart';
 
 import 'doc_model.dart';
+import 'ocr_layout.dart';
 import 'ocr_pages.dart';
 import 'pdf_char_styles.dart';
 import 'pdf_figures.dart';
@@ -751,7 +752,7 @@ class OcrLine {
 class TextLayer {
   TextLayer(this.pages);
 
-  /// page number → recognised lines.
+  /// page number → recognised lines in reading order.
   final Map<int, List<OcrLine>> pages;
 
   /// Parses off the UI thread: a long book's layer is many megabytes.
@@ -781,7 +782,7 @@ class TextLayer {
           if (words.isEmpty || boxes.length != 4 + words.length * 4) continue;
           lines.add(OcrLine(words, Float32List.fromList(boxes)));
         }
-        out[(m['page'] as num).toInt()] = lines;
+        out[(m['page'] as num).toInt()] = ocrReadingOrder(lines);
       }
       return TextLayer(out);
     } on Object {
