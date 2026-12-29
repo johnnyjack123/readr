@@ -141,7 +141,7 @@ class BookSheet extends ConsumerWidget {
             children: [
               for (final col in collections)
                 _Chip(
-                  label: col.emoji == null ? col.name : '${col.emoji} ${col.name}',
+                  label: col.label,
                   selected: book.collectionIds.contains(col.id),
                   onTap: () => repo.setInCollection(book.id, col.id, !book.collectionIds.contains(col.id)),
                 ),

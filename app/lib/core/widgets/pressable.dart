@@ -21,6 +21,7 @@ class Pressable extends StatefulWidget {
     required this.child,
     this.onTap,
     this.onLongPress,
+    this.onSecondaryTap,
     this.radius,
     this.semanticLabel,
     this.pressedScale = 0.97,
@@ -31,6 +32,9 @@ class Pressable extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+
+  /// Right click, where a mouse opens what a long press opens by touch.
+  final VoidCallback? onSecondaryTap;
   final BorderRadius? radius;
   final String? semanticLabel;
   final double pressedScale;
@@ -137,6 +141,7 @@ class _PressableState extends State<Pressable> with SingleTickerProviderStateMix
             onTapUp: enabled ? (_) => _release() : null,
             onTapCancel: enabled ? _release : null,
             onTap: widget.onTap == null ? null : _tap,
+            onSecondaryTap: widget.onSecondaryTap,
             onLongPress: widget.onLongPress == null
                 ? null
                 : () {

@@ -160,6 +160,9 @@ class Collection {
   String get name => r.str('name') ?? L10n.current.collectionUnnamed;
   String? get color => r.str('color');
   String? get emoji => r.str('emoji');
+
+  /// Name with its emoji, as tabs, filters and badges show it.
+  String get label => emoji == null ? name : '$emoji $name';
   double get sort => (r.number('sort') ?? 0).toDouble();
 }
 

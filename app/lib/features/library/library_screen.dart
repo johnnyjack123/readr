@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -19,6 +20,7 @@ import '../book/book_sheet.dart';
 import '../common/cover.dart';
 import '../shell/add_sheet.dart';
 import '../shell/app_shell.dart';
+import 'library_tile_parts.dart';
 
 enum _Sort { recent, added, title, author }
 
@@ -63,12 +65,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     ),
     _Filter('comic', l.libraryFilterComics, (i) => i.book.format.isComic),
     _Filter('text', l.libraryFilterText, (i) => i.book.format == BookFormat.txt || i.book.format == BookFormat.md),
-    for (final c in cols)
-      _Filter(
-        'col:${c.id}',
-        c.emoji == null ? c.name : '${c.emoji} ${c.name}',
-        (i) => i.book.collectionIds.contains(c.id),
-      ),
+    for (final c in cols) _Filter('col:${c.id}', c.label, (i) => i.book.collectionIds.contains(c.id)),
   ];
 
   @override
@@ -102,6 +99,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               _Sort.author => (a.book.author ?? '~').toLowerCase().compareTo((b.book.author ?? '~').toLowerCase()),
             },
           );
+    // A badge for the collection being shown would sit on every tile.
+    final showing = filter.id.startsWith('col:') ? filter.id.substring(4) : null;
+    List<Collection> collectionsOf(Book b) => [
+      for (final col in cols)
+        if (col.id != showing && b.collectionIds.contains(col.id)) col,
+    ];
     final suggestions = collectionSuggestions([for (final i in items) i.book], [for (final c in cols) c.name]);
 
     final signedIn = ref.watch(syncProvider.select((s) => s.signedIn));
@@ -213,21 +216,33 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ),
       );
     } else if (_grid) {
-      body = SliverGrid.builder(
-        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 168,
-          mainAxisSpacing: t.space.lg,
-          crossAxisSpacing: t.space.md,
-          childAspectRatio: 0.45,
-        ),
-        itemCount: shown.length,
-        itemBuilder: (context, i) => _entrance(context, i, _GridItem(item: shown[i])),
+      final menu = libraryMenuButtons;
+      final info = BookTileInfo.extent(context, menu: menu);
+      body = SliverLayoutBuilder(
+        builder: (context, box) {
+          // As many columns as SliverGridDelegateWithMaxCrossAxisExtent
+          // would make; each row is as tall as a cover plus its text.
+          final count = math.max(1, (box.crossAxisExtent / (_tileMaxWidth + t.space.md)).ceil());
+          final width = (box.crossAxisExtent - t.space.md * (count - 1)) / count;
+          return SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: count,
+              mainAxisSpacing: t.space.lg,
+              crossAxisSpacing: t.space.md,
+              mainAxisExtent: width * 3 / 2 + info,
+            ),
+            itemCount: shown.length,
+            itemBuilder: (context, i) =>
+                _entrance(context, i, _GridItem(item: shown[i], collections: collectionsOf(shown[i].book), menu: menu)),
+          );
+        },
       );
     } else {
       body = SliverList.separated(
         itemCount: shown.length,
         separatorBuilder: (_, _) => SizedBox(height: t.space.sm),
-        itemBuilder: (context, i) => _entrance(context, i, _ListItem(item: shown[i])),
+        itemBuilder: (context, i) =>
+            _entrance(context, i, _ListItem(item: shown[i], collections: collectionsOf(shown[i].book))),
       );
     }
 
@@ -269,13 +284,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
 void _openItem(BuildContext context, LibraryItem item) => context.push('/read/${item.book.id}');
 
-/// "PDF · 12.4 MB"; the size is left out while it is unknown.
-String _formatAndSize(Book b) => [b.format.label, if (b.fileSize > 0) Fmt.bytes(b.fileSize)].join(' · ');
+/// Widest grid tile; the grid adds columns rather than grow tiles past it.
+const double _tileMaxWidth = 168;
 
 class _GridItem extends StatelessWidget {
-  const _GridItem({required this.item});
+  const _GridItem({required this.item, required this.collections, required this.menu});
 
   final LibraryItem item;
+  final List<Collection> collections;
+
+  /// Shows a menu button (see [libraryMenuButtons]).
+  final bool menu;
 
   @override
   Widget build(BuildContext context) {
@@ -290,6 +309,7 @@ class _GridItem extends StatelessWidget {
         _openItem(context, item);
       },
       onLongPress: () => showBookSheet(context, b.id),
+      onSecondaryTap: () => showBookSheet(context, b.id),
       radius: t.shape.coverRadius,
       semanticLabel: b.title,
       child: Column(
@@ -306,6 +326,13 @@ class _GridItem extends StatelessWidget {
                     fit: StackFit.expand,
                     children: [
                       Cover(book: b),
+                      if (collections.isNotEmpty)
+                        Positioned(
+                          left: t.space.xs,
+                          right: t.space.xs,
+                          bottom: t.space.xs,
+                          child: CollectionBadges(collections: collections, onCover: true),
+                        ),
                       if (item.isFinished)
                         Positioned(
                           right: t.space.xs,
@@ -322,23 +349,7 @@ class _GridItem extends StatelessWidget {
               );
             },
           ),
-          SizedBox(height: t.space.sm),
-          ProgressLine(value: item.percent, height: 3, track: c.onCanvas.withValues(alpha: 0.12), color: c.onCanvas),
-          SizedBox(height: t.space.sm),
-          FitWordsText(b.title, maxLines: 2, style: t.text.label.copyWith(color: c.onCanvas)),
-          if (b.author != null || b.siteName != null)
-            Text(
-              b.author ?? b.siteName!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: t.text.caption.copyWith(color: c.onCanvasMuted),
-            ),
-          Text(
-            _formatAndSize(b),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: t.text.caption.copyWith(color: c.onCanvasMuted),
-          ),
+          BookTileInfo(item: item, onMenu: menu ? () => showBookSheet(context, b.id) : null),
         ],
       ),
     );
@@ -346,9 +357,10 @@ class _GridItem extends StatelessWidget {
 }
 
 class _ListItem extends StatelessWidget {
-  const _ListItem({required this.item});
+  const _ListItem({required this.item, required this.collections});
 
   final LibraryItem item;
+  final List<Collection> collections;
 
   @override
   Widget build(BuildContext context) {
@@ -361,6 +373,7 @@ class _ListItem extends StatelessWidget {
         _openItem(context, item);
       },
       onLongPress: () => showBookSheet(context, b.id),
+      onSecondaryTap: () => showBookSheet(context, b.id),
       radius: t.shape.cardRadius,
       pressedScale: 0.99,
       semanticLabel: b.title,
@@ -384,11 +397,15 @@ class _ListItem extends StatelessWidget {
                     FitWordsText(b.title, maxLines: 2, style: t.text.label.copyWith(color: c.onSurface)),
                     SizedBox(height: t.space.xxs),
                     Text(
-                      [b.author ?? b.siteName, _formatAndSize(b)].whereType<String>().join(' · '),
+                      [b.author ?? b.siteName, formatAndSize(b)].whereType<String>().join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: t.text.caption.copyWith(color: c.onSurfaceMuted),
                     ),
+                    if (collections.isNotEmpty) ...[
+                      SizedBox(height: t.space.xs),
+                      CollectionBadges(collections: collections),
+                    ],
                     SizedBox(height: t.space.sm),
                     Row(
                       children: [
@@ -483,7 +500,7 @@ class CollectionsSheet extends ConsumerWidget {
             for (final col in cols)
               SettingsTile(
                 icon: LucideIcons.folder,
-                title: col.emoji == null ? col.name : '${col.emoji} ${col.name}',
+                title: col.label,
                 subtitle: l.commonTitleCount(items.where((i) => i.book.collectionIds.contains(col.id)).length),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,

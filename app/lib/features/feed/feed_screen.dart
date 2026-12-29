@@ -42,11 +42,7 @@ List<FeedTab> buildFeedTabs(AppLocalizations l, List<LibraryItem> items, List<Co
     if (reading.isNotEmpty) FeedTab('reading', l.feedTabReading, reading),
     FeedTab('all', l.commonAll, sorted),
     for (final c in collections)
-      FeedTab(
-        'col:${c.id}',
-        c.emoji == null ? c.name : '${c.emoji} ${c.name}',
-        sorted.where((i) => i.book.collectionIds.contains(c.id)).toList(),
-      ),
+      FeedTab('col:${c.id}', c.label, sorted.where((i) => i.book.collectionIds.contains(c.id)).toList()),
     if (articles.isNotEmpty) FeedTab('articles', l.commonArticles, articles),
     if (favorites.isNotEmpty) FeedTab('favorites', l.commonSaved, favorites),
   ];
