@@ -22,6 +22,7 @@ import '../annotate/page_text.dart';
 import '../document/pdf_copy_text.dart';
 import '../document/pdf_reflow.dart';
 import '../engine/reader_style.dart';
+import '../widgets/pdf_context_menu.dart';
 import '../widgets/reader_chrome.dart';
 import 'reading_session.dart';
 import 'reflow_reader.dart';
@@ -718,15 +719,9 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                 ? Offset(0, anchor.rect.height * _ctrl.currentZoom + _SelectionHandle.extent)
                 : Offset.zero,
           ),
-          // The copy button and Ctrl/Cmd+C copy running text, see
+          // The menu's copy button and Ctrl/Cmd+C copy running text, see
           // [_copySelection].
-          customizeContextMenuItems: (params, items) {
-            for (var i = 0; i < items.length; i++) {
-              if (items[i].type == ContextMenuButtonType.copy) {
-                items[i] = items[i].copyWith(onPressed: () => unawaited(_copySelection(clear: true)));
-              }
-            }
-          },
+          buildContextMenu: (_, params) => pdfContextMenu(params, onCopy: () => unawaited(_copySelection(clear: true))),
           onKey: (params, key, isRealKeyPress) {
             final keys = HardwareKeyboard.instance;
             if (key != LogicalKeyboardKey.keyC || !(keys.isControlPressed || keys.isMetaPressed)) return null;
