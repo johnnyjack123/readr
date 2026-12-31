@@ -1310,7 +1310,10 @@ class _ReflowReaderState extends ConsumerState<ReflowReader> {
     final next = h.wordStart < _selFrom
         ? (sel.$1, h.wordStart, _selTo)
         : (sel.$1, _selFrom, math.max(_selTo, h.wordEnd));
-    if (next != sel) setState(() => _sel = next);
+    if (next == sel) return;
+    // A tick per word the finger takes in, as the handles tick per letter.
+    if (_selByTouch) Haptics.selection();
+    setState(() => _sel = next);
   }
 
   /// A finished drag: the marker highlights right away, otherwise the

@@ -302,6 +302,27 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     }
   }
 
+  // ------------------------------------------------------- selection
+
+  /// The selection's ends after the last tick of a handle drag.
+  (int, int, int, int)? _tickedAt;
+
+  /// The page and character index of both selection ends.
+  (int, int, int, int)? _selectionEnds() {
+    final range = _ctrl.textSelectionDelegate.textSelectionPointRange;
+    if (range == null) return null;
+    return (range.start.text.pageNumber, range.start.index, range.end.text.pageNumber, range.end.index);
+  }
+
+  /// Ticks once for every character a handle drag moves the selection by,
+  /// like the platform's own text handles; pdfrx reports every pointer move.
+  void _handleMoved() {
+    final at = _selectionEnds();
+    if (at == null || at == _tickedAt) return;
+    _tickedAt = at;
+    Haptics.selection();
+  }
+
   // ------------------------------------------------------------ copy
 
   /// Copies the selected text as running text (see [flowingText]); pdfrx
@@ -718,6 +739,8 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                 // pdfrx sets the start handle's bottom at the top of the line.
                 ? Offset(0, anchor.rect.height * _ctrl.currentZoom + _SelectionHandle.extent)
                 : Offset.zero,
+            onSelectionHandlePanStart: (_) => _tickedAt = _selectionEnds(),
+            onSelectionHandlePanUpdate: (_, _) => _handleMoved(),
           ),
           // The menu's copy button and Ctrl/Cmd+C copy running text, see
           // [_copySelection].
@@ -736,6 +759,12 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
             if (n != null) _pageChanged(n);
           },
           onGeneralTap: (context, controller, details) {
+            if (details.type == PdfViewerGeneralTapType.longPress &&
+                _tool == null &&
+                details.tapOn == PdfViewerPart.nonSelectedText) {
+              // pdfrx selects the word under the finger next.
+              Haptics.selection();
+            }
             if (details.type != PdfViewerGeneralTapType.tap || _tool != null) return false;
             // Let the viewer clear a text selection; the tap does nothing else.
             if (controller.textSelectionDelegate.hasSelectedText) return false;
