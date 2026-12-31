@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-31 · PDF view's selection menu fixed after the Flutter 3.50.4 switch (1.0.42); the Pi still runs the server of 2026-12-23_
+_Last updated: 2026-12-31 · Selection ticks on touch (1.0.43); PDF view's selection menu fixed after the Flutter 3.50.4 switch (1.0.42)_
 
 ## Where we are
 
@@ -41,8 +41,8 @@ _Last updated: 2026-12-31 · PDF view's selection menu fixed after the Flutter 3
 
 ## Next step
 
-1. **1.0.42 on the phone:** long-press text in the PDF page view: the menu shows "Kopieren" / "Alle auswählen" and the page stays usable (1.0.41 grayed it out, see Decisions). On the laptop the same menu opens on a right click. 1.0.41 is the first Flutter 3.50.4 build (new Gradle/AGP/Kotlin): anything else that behaves differently since 1.0.39 points at the toolchain switch.
-2. **Update the server on the Pi** (the user's go-ahead needed): in its compose folder `docker compose pull && docker compose up -d`. It runs the image of `1313307` (built 2026-12-23), so it lacks the server's fsguard switch (`1d773ed`) and serves the web app of that day; the native apps need nothing newer (no API change since). Checked read-only on 2026-12-31: no hard-linked files (fsguard refuses them) and an empty `tmp/` in its data folder, so the switch meets no old leftovers.
+1. **1.0.43 on the phone:** long-press text in the PDF page view: a tick, then the menu "Kopieren" / "Alle auswählen" (the user confirmed the menu works in 1.0.42). Drag a handle: one tick per letter. In reflow a long-press drag ticks per word, a handle per letter. If the ticks feel too strong or too many, `Haptics.selection` (Android `CLOCK_TICK`) is the knob. 1.0.41 is the first Flutter 3.50.4 build (new Gradle/AGP/Kotlin): anything else that behaves differently since 1.0.39 points at the toolchain switch.
+2. **Update the server on the Pi** (the user does this themselves): in its compose folder `docker compose pull && docker compose up -d`. It runs the image of `1313307` (built 2026-12-23), so it lacks the server's fsguard switch (`1d773ed`) and serves the web app of that day; the native apps need nothing newer (no API change since). Checked read-only on 2026-12-31: no hard-linked files (fsguard refuses them) and an empty `tmp/` in its data folder, so the switch meets no old leftovers.
 3. **Copy from the PDF view (1.0.39 or later):** select a few paragraphs in the scanned Mathematik book and in a c't PDF, copy, paste into a note: one line per paragraph, hyphenated words whole. If a paragraph break goes missing or appears mid-sentence, note the page; the rules are in `_paragraphStarts` (`app/lib/reader/document/pdf_copy_text.dart`).
 4. **Try the new touch features on the Android APK** (none were run on a device): tab swipe vs. horizontal lists in Library/Stats, swipe back from Settings and both readers (not while selecting or zoomed), the reflow selection handles (drag both ends, cross them, then copy), the PDF view's handles in light and dark, the glass bulge on the bottom bar and the reader toolbars, and whether reflow scrolling is smooth on the c't PDF.
 5. **Clip a multi-page heise/c't article with the extension** (signed in): it should fetch `?seite=all` and arrive whole. `collectPage` in `extension/lib/capture.js` was only run against jsdom fakes.
@@ -122,6 +122,7 @@ Nothing.
 - **Open Library covers** only for EPUB/MOBI/AZW3 (PDFs and comics use a page), by ISBN (`dc:identifier`) first, else title + author with a title check; each book is tried once automatically (`covers.tried` in `kv`). Off by default because it sends titles to a third party.
 - **Releases no longer wait for macOS.** The macOS job got no runner for hours and blocked v1.0.23–27; `release-macos` attaches the dmg when it is done. Pushes to `main` no longer cancel a running build. Why the runner is missing (GitHub's annotation on the job, 2026-12-30): "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times"; a job not picked up within 15 minutes fails with "not acquired by Runner of type hosted". About half the recent runs got one within 5–10 minutes. The user does not mind a missing dmg; "Re-run failed jobs" adds it later.
 - **Flutter 3.50.4 everywhere** (user's choice, 2026-12-30): Material and Cupertino come from the `material_ui` / `cupertino_ui` packages, localization delegates from `GlobalMaterialLocalizations.delegates` (`lib/l10n/l10n.dart`). `flutter analyze` fails on infos, so deprecated SDK imports break CI. Android follows the 3.50 template: Gradle 9.5.0, AGP 9.3.1, Kotlin 2.4.20 (Flutter refuses Gradle < 9.3.1, AGP < 9.1.1, Kotlin < 2.4.10; the first 3.50 build failed on Gradle 9.1.0).
+- **Selection ticks on touch** (user's request): the PDF view ticks on a long press on text and, per character, while a handle moves (`_handleMoved` in `pdf_reader.dart` compares the selection's ends, because pdfrx calls `onSelectionHandlePanUpdate` on every pointer move and its `onTextSelectionChange` is debounced by 300 ms); reflow ticks per word on a long-press drag (`_selectMove`) and per letter on a handle drag. All through `Haptics.selection`, so the haptics setting turns them off.
 - **The PDF view builds its own selection menu** (`pdfContextMenu` in `app/lib/reader/widgets/pdf_context_menu.dart`, passed as `buildContextMenu`). pdfrx 2.4.8 still imports Flutter's deprecated Material copy, whose `MaterialLocalizations` is a different type from material_ui's; its default menu threw "No MaterialLocalizations found" and grayed out the page view in 1.0.41 (Android on long press, desktop on right click). A scan of every dependency found no other use of Flutter's Material copy that needs a theme or localizations (pdfrx's `Theme.of` falls back, and the selection colour comes through `DefaultSelectionStyle`).
 - **Reflow sizes lines by cap and ascender height** (lower median of `_capHeight` glyphs), so a 12.5 pt heading over 9.5 pt text measures ~1.3 instead of 1.2; short blocks count as headings from 1.18. Rules partly under a text line's mask count their hidden part (`hidden()` in `findFigureRegions`), so the c't contact rows stay text. A heading above a run of labels is their title, not a label.
 - **Android ships arm64-v8a only.** 32-bit ARM and x86_64 rows can be re-added to the matrix in `build.yml`.
@@ -159,6 +160,7 @@ Nothing.
 
 ## Verification state
 
+- **Selection ticks, 2026-12-31:** local `flutter analyze` no issues, format clean, `flutter test` 74 passed, 9 skipped, fsguard scan clean; CI run 43 (`2c069a1`, v1.0.43) every job green, macOS included. No test drives a reader, so the ticks were not run; not felt on a device.
 - **PDF selection menu, 2026-12-31:** a scratch test first showed Flutter's old `AdaptiveTextSelectionToolbar` throwing "No MaterialLocalizations found" under the app's `L10n.delegates` on Android and Windows. `test/pdf_context_menu_test.dart` (menu builds, "Kopieren" copies, "Alle auswählen" selects all, both platforms) fails the same way with the old toolbar. Local: `flutter analyze` no issues, format clean, `flutter test` 74 passed, 9 skipped (copy tests with `READR_PDFIUM=1`: 9 passed), fsguard scan clean. CI run 42 (`8f2ad7f`, v1.0.42): every job green except macOS (no runner, cancelled by GitHub). Not run on a device.
 - **Flutter 3.50.4 switch, 2026-12-30:** local `flutter analyze` no issues; `dart format --set-exit-if-changed` clean; `flutter test` 77 passed, 1 skipped with `READR_PDFIUM=1`, 69 passed, 9 skipped without; fsguard scan clean. CI run 41 (`81caa3a`, v1.0.41): every job green, macOS included (run 40 failed on Android's Gradle 9.1.0 and was cancelled).
 - **Local, 2026-12-30 (Flutter 3.50.4):** `flutter test` with `READR_PDFIUM=1`: 77 passed, 1 skipped, including `pdf_copy_text_test.dart` (9 cases: wrapped lines, indent, space, short line, columns, hanging list indent, partial selection, the magazine fixture on real PDFium, OCR on a rotated page); each of 7 rules removed in turn fails a test. The real 616-page OCR layer (local copy, deleted after): 56,152 lines copy as 35,228 paragraphs; page 14's margin note is one paragraph; 201 breaks look mid-sentence, nearly all in OCR noise. `flutter analyze`: only the 58 deprecation infos. fsguard scan clean. Without `READR_PDFIUM` (as in CI): 69 passed, 9 skipped — the first push (run 38) failed because the copy test's group `setUpAll` ran although its tests were skipped; fixed in `ce914ff`.
@@ -190,8 +192,9 @@ Nothing.
 ## Log
 
 ### 2026-12-31
+- Haptic ticks while selecting text on touch (PDF view and reflow), 1.0.43.
 - PDF view: own selection menu, as pdfrx's grayed out the page under material_ui (Android, 1.0.41); released as 1.0.42.
-- Server on the Pi checked read-only: image of 2026-12-23, ready for `docker compose pull`.
+- Server on the Pi checked read-only: image of 2026-12-23, ready for `docker compose pull` (the user updates it).
 
 ### 2026-12-30
 - Copy in the PDF view gives paragraphs instead of page lines (hyphenation undone).
