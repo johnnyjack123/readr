@@ -288,12 +288,14 @@ check has passed. Pull requests run the checks and builds without publishing.
   [fsguard](https://github.com/johnnyjack123/fsguard) (`server/src/util/guard.ts`,
   `app/lib/data/files/app_guard.dart`). The pin is a release commit with its tag as a
   comment; `renovate.json` and `.github/workflows/fsguard-update.yml` report new releases.
+- **Actions** are pinned to commit SHAs with the version as a comment; Renovate
+  (`helpers:pinGitHubActionDigests`) keeps them pinned when it updates them.
 - **Android signing key:** CI signs the APK with the key in the repository
   secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
-  `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. Without them it uses a key
-  kept in the Actions cache, which is lost after 7 days without a build. One
-  script creates the key, sets the secrets and starts a build (needs `gh` and
-  Git for Windows' `openssl`); back up the folder it names:
+  `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. Without them a release build
+  fails; a pull request gets a key made for that run only, and its APK is never
+  published. One script creates the key, sets the secrets and starts a build
+  (needs `gh` and Git for Windows' `openssl`); back up the folder it names:
 
   ```powershell
   powershell -ExecutionPolicy Bypass -File tools/android-signing-key.ps1

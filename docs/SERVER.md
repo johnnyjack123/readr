@@ -279,8 +279,9 @@ When `STATIC_DIR/index.html` exists at start-up, the directory is served under `
   `Cache-Control: no-cache` (client-side routing of the Flutter web build).
 - Without `index.html` (e.g. an image built without the web app) static serving stays off
   and the server starts normally.
-- The Docker image copies `server/web-dist/` (filled by CI with `flutter build web`) to
-  `/app/web` and sets `STATIC_DIR=/app/web`.
+- The Docker image copies `server/web-dist/` (filled by CI with
+  `flutter build web --no-web-resources-cdn`, so CanvasKit comes from the server, not from
+  Google's CDN) to `/app/web` and sets `STATIC_DIR=/app/web`.
 
 ## Configuration
 
