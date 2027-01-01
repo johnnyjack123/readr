@@ -11,6 +11,11 @@ export class Limiter {
    */
   constructor(private readonly max: number) {}
 
+  /** Tasks waiting for a slot. */
+  get queued(): number {
+    return this.waiting.length;
+  }
+
   /**
    * Runs `task` as soon as a slot is free.
    *

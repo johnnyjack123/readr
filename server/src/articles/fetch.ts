@@ -180,22 +180,44 @@ function decoderFor(encoding: string | undefined): Transform | null {
   }
 }
 
-async function readBody(response: IncomingMessage, maxBytes: number, url: string): Promise<Buffer> {
+/** Bytes of a body that {@link FetchLimits.limitFor} gets to see. */
+const HEAD_BYTES = 5;
+
+async function readBody(response: IncomingMessage, maxBytes: number, url: string, limitFor?: (head: Buffer) => number): Promise<Buffer> {
   const decoder = decoderFor(response.headers['content-encoding']);
   const body = (decoder ? pipeline(response, decoder, () => undefined) : response) as Readable;
   const chunks: Buffer[] = [];
   let size = 0;
+  let limit = maxBytes;
+  let decided = limitFor === undefined;
   for await (const chunk of body) {
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
+    chunks.push(buffer);
     // Counted after decompression, so a compression bomb stops at the limit as well.
     size += buffer.length;
-    if (size > maxBytes) {
-      response.destroy();
-      throw new ApiError(413, 'too_large', `${url} is larger than ${maxBytes} bytes`);
+    if (!decided && size >= HEAD_BYTES) {
+      limit = Math.min(maxBytes, limitFor?.(Buffer.concat(chunks).subarray(0, HEAD_BYTES)) ?? maxBytes);
+      decided = true;
     }
-    chunks.push(buffer);
+    if (size > limit) {
+      response.destroy();
+      throw new ApiError(413, 'too_large', `${url} is larger than ${limit} bytes`);
+    }
   }
   return Buffer.concat(chunks);
+}
+
+/** Time and size limits of {@link fetchLimited}. */
+export interface FetchLimits {
+  /** For all hops together. */
+  timeoutMs: number;
+  /** Largest body, counted after decompression. */
+  maxBytes: number;
+  /**
+   * A lower limit once the content type and the body's first bytes are known, so a body
+   * that only one kind of content may fill (a large PDF) is not read that far for others.
+   */
+  limitFor?: (contentType: string, head: Buffer) => number;
 }
 
 /**
@@ -218,7 +240,7 @@ async function readBody(response: IncomingMessage, maxBytes: number, url: string
  */
 export async function fetchLimited(
   url: string,
-  limits: { timeoutMs: number; maxBytes: number },
+  limits: FetchLimits,
   headers: Record<string, string> = {},
   policy: FetchPolicy = STRICT_FETCH_POLICY,
 ): Promise<Fetched> {
@@ -269,14 +291,11 @@ export async function fetchLimited(
         response.destroy();
         throw new ApiError(413, 'too_large', `${current.href} is larger than ${limits.maxBytes} bytes`);
       }
-      const data = await readBody(response, limits.maxBytes, current.href);
       const rawContentType = response.headers['content-type'] ?? '';
-      return {
-        data,
-        contentType: rawContentType.split(';')[0]?.trim().toLowerCase() ?? '',
-        rawContentType,
-        finalUrl: current.href,
-      };
+      const contentType = rawContentType.split(';')[0]?.trim().toLowerCase() ?? '';
+      const { limitFor } = limits;
+      const data = await readBody(response, limits.maxBytes, current.href, limitFor && ((head) => limitFor(contentType, head)));
+      return { data, contentType, rawContentType, finalUrl: current.href };
     }
   } catch (error) {
     if (error instanceof ApiError) {
@@ -332,13 +351,19 @@ export type FetchedDocument =
  *   plus the errors of {@link fetchLimited} (including 422 `blocked_address`).
  */
 export async function fetchDocument(url: string, maxPdfBytes: number, policy: FetchPolicy = STRICT_FETCH_POLICY): Promise<FetchedDocument> {
+  const isPdf = (contentType: string, head: Buffer): boolean => contentType === 'application/pdf' || head.subarray(0, 5).toString('latin1') === '%PDF-';
   const fetched = await fetchLimited(
     url,
-    { timeoutMs: PAGE_LIMITS.timeoutMs * 4, maxBytes: Math.max(PAGE_LIMITS.maxBytes, maxPdfBytes) },
+    {
+      timeoutMs: PAGE_LIMITS.timeoutMs * 4,
+      maxBytes: Math.max(PAGE_LIMITS.maxBytes, maxPdfBytes),
+      // Only a PDF may use the PDF limit; anything else stops at the page limit.
+      limitFor: (contentType, head) => (isPdf(contentType, head) ? maxPdfBytes : PAGE_LIMITS.maxBytes),
+    },
     { Accept: 'text/html,application/xhtml+xml;q=0.9,application/pdf;q=0.8,*/*;q=0.5' },
     policy,
   );
-  if (fetched.contentType === 'application/pdf' || fetched.data.subarray(0, 5).toString('latin1') === '%PDF-') {
+  if (isPdf(fetched.contentType, fetched.data)) {
     return { kind: 'pdf', data: fetched.data, finalUrl: fetched.finalUrl };
   }
   if (fetched.contentType && !/html|xml/.test(fetched.contentType)) {

@@ -44,6 +44,8 @@ const TRACKING_PARAMS = /^(utm_[a-z]+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|i
 // Readability over a big page takes a few hundred MB in jsdom; two at a time is plenty.
 const PIPELINE_CONCURRENCY = 2;
 const MAX_PDF_BY_URL = 200 * 1024 * 1024;
+/** Saves waiting for a free slot before new ones are turned away. */
+const MAX_QUEUED = 8;
 
 /**
  * Normalises a URL for duplicate detection: drops the fragment and common tracking
@@ -116,7 +118,8 @@ export class ArticleService {
    * @param request - URL, optional live HTML and options.
    * @returns The book record and whether it was a duplicate.
    * @throws {ApiError} 400 `invalid_url`, 422 `fetch_failed` / `blocked_address` /
-   *   `unsupported_content` / `extraction_failed`, 413 `too_large`.
+   *   `unsupported_content` / `extraction_failed`, 413 `too_large`, 429 `rate_limited` while
+   *   {@link MAX_QUEUED} saves are waiting.
    */
   async save(userId: string, request: SaveArticleRequest): Promise<SaveArticleResult> {
     const sourceUrl = normaliseSourceUrl(request.url);
@@ -135,6 +138,11 @@ export class ArticleService {
       }
     }
 
+    // Every waiting save holds its request body (up to 32 MB); a full queue turns new ones
+    // away with the code the app and the extension already explain as "wait a moment".
+    if (this.limiter.queued >= MAX_QUEUED) {
+      throw new ApiError(429, 'rate_limited', 'The server is saving other pages; try again in a moment');
+    }
     return this.limiter.run(async () => {
       let html = request.html;
       let baseUrl = request.url;

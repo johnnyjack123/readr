@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
 import sharp from 'sharp';
-import { fetchLimited, type FetchPolicy, type HostResolver } from '../src/articles/fetch.js';
+import { fetchDocument, fetchLimited, type FetchPolicy, type HostResolver } from '../src/articles/fetch.js';
 import { isBlockedAddress } from '../src/net/addresses.js';
 import { bearer, createTestServer, register } from './helpers.js';
 
@@ -64,6 +64,16 @@ function handle(request: IncomingMessage, response: ServerResponse): void {
       return;
     case '/bomb':
       response.writeHead(200, { 'content-type': 'text/plain', 'content-encoding': 'gzip' }).end(gzipSync(Buffer.alloc(4 * 1024 * 1024)));
+      return;
+    case '/page-bomb':
+      // 25 MB of page from 25 KB on the wire: more than the PDF limit below, so the error
+      // names the limit reading stopped at.
+      response.writeHead(200, { 'content-type': 'text/html', 'content-encoding': 'gzip' }).end(gzipSync(Buffer.alloc(25 * 1024 * 1024, ' ')));
+      return;
+    case '/big-pdf':
+      response
+        .writeHead(200, { 'content-type': 'application/octet-stream', 'content-encoding': 'gzip' })
+        .end(gzipSync(Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(12 * 1024 * 1024)])));
       return;
     default:
       response.writeHead(404).end();
@@ -216,6 +226,16 @@ test('compressed bodies are decoded and the size limit applies after decompressi
   await assert.rejects(fetchLimited(`${start}/bomb`, LIMITS, {}, policy), { statusCode: 413, code: 'too_large' });
 });
 
+test('only a PDF may use the PDF size limit', async () => {
+  const start = `http://public.test:${local.port}`;
+  const policy = loopbackIsPublic();
+  const maxPdf = 20 * 1024 * 1024;
+  await assert.rejects(fetchDocument(`${start}/page-bomb`, maxPdf, policy), { statusCode: 413, message: /10485760 bytes/ });
+  const pdf = await fetchDocument(`${start}/big-pdf`, maxPdf, policy);
+  assert.equal(pdf.kind, 'pdf');
+  assert.equal(pdf.kind === 'pdf' ? pdf.data.length : 0, 12 * 1024 * 1024 + 9);
+});
+
 test('FETCH_ALLOW_PRIVATE disables the address check', async () => {
   const fetched = await fetchLimited(`${local.url}/hop/2`, LIMITS, {}, { allowPrivate: true });
   assert.equal(fetched.data.toString(), 'final');
@@ -243,6 +263,44 @@ test('article saving answers 422 blocked_address and skips private images', asyn
     assert.equal(res.json().record.fields.coverHash, null, 'the private image was not downloaded');
     assert.equal(local.hits.length, before);
   } finally {
+    await server.close();
+  }
+});
+
+test('saves beyond a full queue are turned away instead of piling up', async () => {
+  // DNS that answers only once opened keeps the two running saves, and the queue, busy.
+  let open = false;
+  const pending: (() => void)[] = [];
+  const resolveHost: HostResolver = (hostname) => {
+    const answer = () => stubResolver(RESOLVER_TABLE)(hostname);
+    return open ? answer() : new Promise((resolve) => pending.push(() => resolve(answer())));
+  };
+  const server = await createTestServer({ resolveHost });
+  let waiting: Promise<unknown>[] = [];
+  try {
+    const { token } = await register(server.app);
+    const save = (i: number) =>
+      server.app.inject({ method: 'POST', url: '/api/articles', headers: bearer(token), payload: { url: `http://public.test:${local.port}/article?${i}` } });
+    const queued = Array.from({ length: 10 }, (_, i) => save(i));
+    waiting = queued;
+    while (pending.length < 2) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    const refused = await Promise.race([save(99), new Promise<null>((resolve) => setTimeout(() => resolve(null), 2000))]);
+    assert.ok(refused, 'an eleventh save waited in the queue');
+    assert.equal(refused.statusCode, 429);
+    assert.equal(refused.json().error, 'rate_limited');
+
+    open = true;
+    pending.splice(0).forEach((release) => release());
+    for (const res of await Promise.all(queued)) {
+      // public.test is loopback, which the default policy blocks once the save runs.
+      assert.equal(res.statusCode, 422, 'queued saves run once a slot is free');
+    }
+  } finally {
+    open = true;
+    pending.splice(0).forEach((release) => release());
+    await Promise.allSettled(waiting);
     await server.close();
   }
 });

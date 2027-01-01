@@ -43,7 +43,8 @@ The server writes with node `00server`:
 - EPUB layout: `OEBPS/article.xhtml` is the only spine item (section 0); it starts with an
   `<h1 class="title">` and a `<p class="meta">` line, then `<div class="content">`.
 - Errors: 400 `invalid_url`, 422 `fetch_failed` / `blocked_address` / `unsupported_content` /
-  `extraction_failed`, 413 `too_large`.
+  `extraction_failed`, 413 `too_large`, 429 `rate_limited` while 8 saves wait for one of the
+  two pipeline slots (each waiting save holds its request body).
 
 ## Server-side fetching (SSRF protection)
 
@@ -66,9 +67,10 @@ Saving an article with only a URL makes the server fetch that URL; every article
   and connect cannot change the target.
 - Redirects are followed manually, at most 5; every hop is checked again. Too many
   redirects or a redirect to another scheme → `fetch_failed`.
-- Limits are unchanged: page 60 s / 10 MB (PDF by URL: `MAX_UPLOAD_MB`, max 200 MB), image
-  15 s / 8 MB. The timeout covers all hops; the size limit counts decompressed bytes
-  (`gzip`, `deflate`, `br` are decoded).
+- Limits: page 60 s / 10 MB (PDF by URL: `MAX_UPLOAD_MB`, max 200 MB), image 15 s / 8 MB.
+  The timeout covers all hops; the size limit counts decompressed bytes (`gzip`, `deflate`,
+  `br` are decoded). Only a body that is a PDF (by `Content-Type` or its first bytes) may
+  use the PDF limit; anything else stops at 10 MB while it is read.
 - A blocked page answers **422 `blocked_address`**. A blocked image is skipped silently like
   any failed image; the article itself is saved.
 - `FETCH_ALLOW_PRIVATE=true` switches the check off (intranet wikis, LAN-only setups).
