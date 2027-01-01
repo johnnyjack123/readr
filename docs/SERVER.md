@@ -107,7 +107,10 @@ Saving an article with only a URL makes the server fetch that URL; every article
 - `GET /api/ocr/:hash` returns 404 `not_found` when no job exists (or
   `{ status: "unavailable" }` if OCR tools are missing).
 - Native text detection runs `pdftotext` once per document and splits on form feeds
-  (identical to `-f N -l N` per page, without one process per page).
+  (identical to `-f N -l N` per page, without one process per page). It reads the text from
+  stdout and stops pdftotext past 64 MiB, since a small PDF can hold far more text.
+- A job fails without recognising anything when more than 2000 pages need OCR; jobs run
+  one at a time and would otherwise hold the queue for days.
 - A page whose recognition fails gets `lines: []`; the job only fails if every scanned
   page fails.
 - `POST /api/ocr` answers 400 `not_pdf` for non-PDF files, 404 `file_not_found` if not
@@ -130,6 +133,9 @@ Saving an article with only a URL makes the server fetch that URL; every article
 - 404 `file_not_found`, 400 `unsupported_format`, 422 `converter_unavailable` /
   `conversion_failed`. Results are cached per source hash; concurrent identical requests
   share one run; one conversion runs at a time.
+- Archives are listed first (`lsar -j`, or `7z l -slt`) and refused with
+  `conversion_failed` above 20,000 entries or 4 GiB unpacked, or when a file does not state
+  its size; unar is only used where lsar is installed too (both come in Debian's `unar`).
 - CBZ pages are renamed `0001.ext`, `0002.ext`, … in natural order of their original paths;
   `ComicInfo.xml` is kept.
 

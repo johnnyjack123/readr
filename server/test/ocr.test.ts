@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { MAX_OCR_PAGES } from '../src/ocr/ocrService.js';
 import { tsvToLines, type TextLayer } from '../src/ocr/textLayer.js';
 import { detectTools } from '../src/tools/detect.js';
 import { PopplerTextExtractor, TesseractEngine, type OcrEngine, type PdfTextExtractor } from '../src/tools/pdf.js';
@@ -171,6 +172,22 @@ test('PDFs with native text everywhere are not_needed; failures are reported and
   }
 });
 
+test('a PDF with more scanned pages than one job takes fails before any recognition', async () => {
+  const engine = fakeEngine();
+  const server = await createTestServer({ pdfText: fakeText(Array<string>(MAX_OCR_PAGES + 1).fill('')), ocrEngine: engine });
+  try {
+    const { token } = await register(server.app);
+    const hash = await upload(server.app, token, FAKE_PDF, 'application/pdf');
+    await server.services.ocr.idle();
+    const job = await server.app.inject({ method: 'GET', url: `/api/ocr/${hash}`, headers: bearer(token) });
+    assert.equal(job.json().status, 'failed');
+    assert.match(job.json().error, /2001 scanned pages/);
+    assert.deepEqual(engine.calls, []);
+  } finally {
+    await server.close();
+  }
+});
+
 test('interrupted jobs are resumed after a restart', async () => {
   const engine = fakeEngine();
   const server = await createTestServer({ pdfText: fakeText(['']), ocrEngine: engine });
@@ -244,6 +261,8 @@ test('real poppler/tesseract integration', async (t) => {
     const pages = await new PopplerTextExtractor(tools.pdftotext, guard).pageTexts(pdf, dir);
     assert.equal(pages.length, 1);
     assert.match(pages[0] ?? '', /Hello readr/);
+    // More text than the limit stops pdftotext instead of filling memory or disk.
+    await assert.rejects(new PopplerTextExtractor(tools.pdftotext, guard, 8).pageTexts(pdf, dir), /more than 8 bytes of text/);
     const engine = new TesseractEngine(tools.pdftoppm, tools.tesseract, guard);
     assert.match(await engine.version(), /tesseract/i);
     const lines = tsvToLines(await engine.recognizePage(pdf, 1, dir, 'eng'));

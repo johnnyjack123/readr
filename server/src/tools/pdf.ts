@@ -1,6 +1,12 @@
 import { FsGuardError, type Guard } from 'fsguard';
 import { join } from 'node:path';
-import { runTool } from './process.js';
+import { runTool, ToolError } from './process.js';
+
+/**
+ * Most text read from one PDF. A few kilobytes of compressed stream can hold megabytes of
+ * text, so the output is capped rather than the file; 64 MiB is some 20,000 dense pages.
+ */
+export const MAX_PDF_TEXT_BYTES = 64 * 1024 * 1024;
 
 /** Extracts the native (embedded) text of a PDF, one string per page. */
 export interface PdfTextExtractor {
@@ -48,26 +54,32 @@ export class PopplerTextExtractor implements PdfTextExtractor {
   constructor(
     private readonly command: string,
     private readonly guard: Guard,
+    private readonly maxBytes = MAX_PDF_TEXT_BYTES,
   ) {}
 
-  /** @inheritdoc */
-  async pageTexts(pdfPath: string, workDir: string, signal?: AbortSignal): Promise<string[]> {
-    const out = join(workDir, `text-${Date.now()}.txt`);
-    // pdftotext opens both files itself.
+  /**
+   * @inheritdoc
+   * @throws {Error} If the text is longer than the limit; pdftotext is stopped there.
+   */
+  async pageTexts(pdfPath: string, _workDir: string, signal?: AbortSignal): Promise<string[]> {
+    // pdftotext opens the PDF itself.
     this.guard.check('read', pdfPath);
-    this.guard.check('open:x', out);
+    let text: string;
     try {
-      await runTool(this.command, ['-enc', 'UTF-8', pdfPath, out], { timeoutMs: 10 * 60_000, signal });
-      const text = await this.guard.readText(out, 'utf8');
-      const pages = text.split('\f');
-      // The text after the final form feed is always empty.
-      if (pages.length > 1 && pages.at(-1)?.trim() === '') {
-        pages.pop();
+      // To stdout, where the limit stops pdftotext; a file would fill the disk first.
+      ({ stdout: text } = await runTool(this.command, ['-enc', 'UTF-8', pdfPath, '-'], { timeoutMs: 10 * 60_000, signal, maxBuffer: this.maxBytes }));
+    } catch (error) {
+      if (error instanceof ToolError && error.tooMuchOutput) {
+        throw new Error(`The PDF holds more than ${this.maxBytes} bytes of text`, { cause: error });
       }
-      return pages;
-    } finally {
-      await this.guard.deleteFile(out).catch(ignoreMissing);
+      throw error;
     }
+    const pages = text.split('\f');
+    // The text after the final form feed is always empty.
+    if (pages.length > 1 && pages.at(-1)?.trim() === '') {
+      pages.pop();
+    }
+    return pages;
   }
 }
 

@@ -33,17 +33,20 @@ export class ToolError extends Error {
   readonly stderr: string;
   /** True when the tool binary was not found. */
   readonly notFound: boolean;
+  /** True when the tool was stopped for writing more than {@link RunOptions.maxBuffer}. */
+  readonly tooMuchOutput: boolean;
 
   /**
    * @param message - Description.
    * @param details - Exit code, stderr and whether the binary was missing.
    */
-  constructor(message: string, details: { exitCode: number | null; stderr: string; notFound: boolean }) {
+  constructor(message: string, details: { exitCode: number | null; stderr: string; notFound: boolean; tooMuchOutput?: boolean }) {
     super(message);
     this.name = 'ToolError';
     this.exitCode = details.exitCode;
     this.stderr = details.stderr;
     this.notFound = details.notFound;
+    this.tooMuchOutput = details.tooMuchOutput ?? false;
   }
 }
 
@@ -79,9 +82,16 @@ export function runTool(command: string, args: string[], options: RunOptions): P
         }
         const errno = error as NodeJS.ErrnoException & { killed?: boolean; code?: string | number };
         const notFound = errno.code === 'ENOENT';
+        const tooMuchOutput = errno.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
         const exitCode = typeof errno.code === 'number' ? errno.code : null;
-        const reason = notFound ? 'not found' : errno.killed ? 'timed out or was aborted' : `failed (${String(errno.code ?? 'error')})`;
-        reject(new ToolError(`${command} ${reason}`, { exitCode, stderr: String(stderr ?? '').slice(-2000), notFound }));
+        const reason = notFound
+          ? 'not found'
+          : tooMuchOutput
+            ? 'wrote too much output'
+            : errno.killed
+              ? 'timed out or was aborted'
+              : `failed (${String(errno.code ?? 'error')})`;
+        reject(new ToolError(`${command} ${reason}`, { exitCode, stderr: String(stderr ?? '').slice(-2000), notFound, tooMuchOutput }));
       },
     );
   });

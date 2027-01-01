@@ -8,6 +8,7 @@ import type { ToolPaths } from '../tools/detect.js';
 import { runTool } from '../tools/process.js';
 import { Limiter, naturalCompare } from '../util/limiter.js';
 import { writeZip } from '../util/zip.js';
+import { type ArchiveContents, fromLsar, fromSevenZip } from './archiveContents.js';
 
 /** Result of `POST /api/convert` (SYNC.md §7). */
 export interface ConversionResult {
@@ -30,6 +31,8 @@ const TARGET_MIME = { epub: 'application/epub+zip', cbz: 'application/vnd.comicb
 
 // Unpacked comics larger than this are rejected (zip bomb guard).
 const MAX_EXTRACTED_BYTES = 4 * 1024 * 1024 * 1024;
+// Pages of the thickest comic omnibus, with room to spare.
+const MAX_ARCHIVE_ENTRIES = 20_000;
 
 /**
  * Converts formats the app cannot render natively, caching results by source hash.
@@ -126,6 +129,12 @@ export class ConvertService {
       } else {
         const extracted = join(workDir, 'pages');
         await guard.createDir(extracted);
+        // Checked before extracting: afterwards the disk would already be full.
+        checkArchive(
+          this.tools.unar
+            ? fromLsar((await runTool(this.tools.lsar as string, ['-j', input], { timeoutMs: 60_000 })).stdout)
+            : fromSevenZip((await runTool(this.tools.sevenZip as string, ['l', '-slt', input], { timeoutMs: 60_000 })).stdout),
+        );
         if (this.tools.unar) {
           await runTool(this.tools.unar, ['-quiet', '-force-overwrite', '-no-directory', '-output-directory', extracted, input], {
             timeoutMs: 5 * 60_000,
@@ -209,6 +218,21 @@ export async function zipImagesInNaturalOrder(guard: Guard, dir: string, target:
   }
   await writeZip(entries, { guard, path: target });
   return images.length;
+}
+
+/**
+ * Refuses archives that would unpack into too many files or too many bytes.
+ *
+ * @param contents - What the archive says it holds.
+ * @throws {Error} If it is beyond the limits.
+ */
+export function checkArchive(contents: ArchiveContents): void {
+  if (contents.entries > MAX_ARCHIVE_ENTRIES) {
+    throw new Error(`The archive holds more than ${MAX_ARCHIVE_ENTRIES} files`);
+  }
+  if (contents.bytes > MAX_EXTRACTED_BYTES) {
+    throw new Error('The archive is too large');
+  }
 }
 
 /** Regular files below `dir`, at any depth; links are not followed. */

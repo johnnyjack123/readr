@@ -6,6 +6,13 @@ import type { RecordStore } from '../sync/recordStore.js';
 import type { OcrEngine, PdfTextExtractor } from '../tools/pdf.js';
 import { NATIVE_TEXT_MIN_CHARS, nonSpaceLength, TEXT_LAYER_MIME, tsvToLines, type TextLayer, type TextLayerPage } from './textLayer.js';
 
+/**
+ * Most scanned pages one job recognises. Jobs run one at a time and a page takes seconds
+ * to a minute on a Pi, so a PDF with tens of thousands of blank pages would hold the queue
+ * for days; 2000 pages covers the thickest real books.
+ */
+export const MAX_OCR_PAGES = 2000;
+
 /** Persisted job states. `failed` is a server addition to the states in SYNC.md. */
 export type OcrJobStatus = 'queued' | 'running' | 'done' | 'not_needed' | 'failed';
 
@@ -232,6 +239,10 @@ export class OcrService {
       if (!needsOcr.includes(true)) {
         this.update(job, { status: 'not_needed', pagesDone: texts.length });
         return;
+      }
+      const scanned = needsOcr.filter(Boolean).length;
+      if (scanned > MAX_OCR_PAGES) {
+        throw new Error(`The PDF has ${scanned} scanned pages; at most ${MAX_OCR_PAGES} are recognised`);
       }
 
       const engineName = await engine.version();
