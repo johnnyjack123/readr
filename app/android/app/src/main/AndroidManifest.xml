@@ -2,10 +2,15 @@
     <!-- Sync, article saving and cover lookups. Flutter's template grants it
          to debug builds only. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- No backup and no device transfer: the library database holds the
+         server sign-in token. A new phone signs in and syncs instead. -->
     <application
         android:label="readr"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules">
         <activity
             android:name=".MainActivity"
             android:exported="true"
