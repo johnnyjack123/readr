@@ -67,7 +67,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: parseInteger(env.PORT, 8080, 'PORT'),
     host: env.HOST ?? '0.0.0.0',
     dataDir,
-    jwtSecret: env.JWT_SECRET && env.JWT_SECRET.length > 0 ? env.JWT_SECRET : loadOrCreateSecret(guard, dataDir),
+    jwtSecret: env.JWT_SECRET && env.JWT_SECRET.length > 0 ? checkSecret(env.JWT_SECRET) : loadOrCreateSecret(guard, dataDir),
     allowRegistration: parseBoolean(env.ALLOW_REGISTRATION),
     adminUsername: env.ADMIN_USERNAME?.trim() || 'admin',
     adminPassword: env.ADMIN_PASSWORD && env.ADMIN_PASSWORD.length > 0 ? env.ADMIN_PASSWORD : null,
@@ -220,6 +220,21 @@ function isProxyAddress(entry: string): boolean {
     return false;
   }
   return bits === undefined || (/^[0-9]{1,3}$/.test(bits) && Number(bits) <= (version === 4 ? 32 : 128));
+}
+
+/** Shortest `JWT_SECRET` accepted; 32 characters of `openssl rand -hex` are 128 bits. */
+export const MIN_SECRET_LENGTH = 32;
+
+// Anyone holding one token can test guesses for the secret offline, as fast as HMAC runs;
+// a short or word-like secret falls, and with it every account (tokens can be forged).
+function checkSecret(secret: string): string {
+  if (secret.length < MIN_SECRET_LENGTH) {
+    throw new Error(
+      `JWT_SECRET has ${secret.length} characters; use at least ${MIN_SECRET_LENGTH} (openssl rand -hex 32), ` +
+        'or leave it empty and the server keeps a random one in DATA_DIR/jwt-secret. A new secret signs out every device.',
+    );
+  }
+  return secret;
 }
 
 function parseBoolean(raw: string | undefined): boolean {

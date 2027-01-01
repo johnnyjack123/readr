@@ -22,6 +22,17 @@ test('a data folder the server cannot write says how to fix it', { skip: !posixU
   }
 });
 
+test('a short JWT_SECRET is refused, a long one used', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'readr-config-'));
+  try {
+    // "readr" as the secret: a captured token would give it away in a moment.
+    assert.throws(() => loadConfig({ DATA_DIR: dir, JWT_SECRET: 'readr' }), /JWT_SECRET has 5 characters; use at least 32/);
+    assert.equal(loadConfig({ DATA_DIR: dir, JWT_SECRET: 'k'.repeat(32) }).jwtSecret, 'k'.repeat(32));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('a writable data folder loads', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'readr-config-'));
   try {

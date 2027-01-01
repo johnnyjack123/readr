@@ -246,6 +246,16 @@ Any origin, methods `GET HEAD POST PUT PATCH DELETE`, the headers from §7, expo
 Access get `Access-Control-Allow-Private-Network: true`, so the extension can reach a server
 on the LAN.
 
+## Security headers
+
+Every response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
+`X-Frame-Options: DENY` and, unless the route sets its own,
+`Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'`.
+Stored files (`GET /api/files/:hash`) get `Content-Security-Policy: default-src 'none'; sandbox`:
+their MIME type is whatever the uploader said, so a browser that opens one must run nothing.
+Images fetched for articles send the article's origin as `Referer` to other sites (the
+whole URL only to the article's own site, nothing from https to http).
+
 ## Web app
 
 When `STATIC_DIR/index.html` exists at start-up, the directory is served under `/`:
@@ -265,7 +275,7 @@ When `STATIC_DIR/index.html` exists at start-up, the directory is served under `
 | `PORT` | `8080` | TCP port |
 | `HOST` | `0.0.0.0` | Interface to bind |
 | `DATA_DIR` | `./data` (Docker: `/data`) | Database, files, generated JWT secret |
-| `JWT_SECRET` | generated | Token signing key; empty → random, stored in `DATA_DIR/jwt-secret`. Changing it signs out all devices. |
+| `JWT_SECRET` | generated | Token signing key; empty → random, stored in `DATA_DIR/jwt-secret`. At least 32 characters when set, or the server refuses to start. Changing it signs out all devices. |
 | `ADMIN_USERNAME` | `admin` | Name of the admin created on the first start |
 | `ADMIN_PASSWORD` | – | Its password; empty → random, written to the log once |
 | `ALLOW_REGISTRATION` | `false` | Let anyone register, until an admin opens or closes registration at runtime |

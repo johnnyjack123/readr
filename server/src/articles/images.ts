@@ -87,10 +87,38 @@ export async function makeCover(input: Buffer): Promise<Buffer | null> {
 }
 
 /**
+ * The Referer a browser sends by default (`strict-origin-when-cross-origin`): the whole page
+ * URL to the page's own site, only its origin to other sites, nothing from https to http.
+ * The page address can name what the user reads; an image CDN needs no more than the site.
+ *
+ * @param pageUrl - Address of the article.
+ * @param target - Address of the image.
+ * @returns The header value, or `undefined` for none.
+ */
+export function refererFor(pageUrl: string, target: string): string | undefined {
+  let page: URL;
+  let to: URL;
+  try {
+    page = new URL(pageUrl);
+    to = new URL(target);
+  } catch {
+    return undefined;
+  }
+  if (page.protocol === 'https:' && to.protocol !== 'https:') {
+    return undefined;
+  }
+  page.hash = '';
+  page.username = '';
+  page.password = '';
+  return page.origin === to.origin ? page.href : `${page.origin}/`;
+}
+
+/**
  * Loads image bytes from a `data:` URI or over HTTP.
  *
  * @param src - Absolute http(s) URL or `data:image/...` URI.
- * @param referer - Article URL; some CDNs refuse hotlinking without it.
+ * @param referer - Article URL; some CDNs refuse hotlinking without it. Other sites get only
+ *   its origin, like from a browser ({@link refererFor}).
  * @param policy - Address rules; images on blocked addresses are skipped like failed ones.
  * @returns The bytes, or `null` on any failure (failed images are skipped, never fatal).
  */
@@ -105,12 +133,13 @@ export async function loadImage(src: string, referer: string, policy: FetchPolic
       const data = match[2] ? Buffer.from(payload, 'base64') : Buffer.from(decodeURIComponent(payload), 'utf8');
       return data.length > 0 && data.length <= IMAGE_LIMITS.maxBytes ? data : null;
     }
+    const sentReferer = refererFor(referer, src);
     const fetched = await fetchLimited(
       src,
       IMAGE_LIMITS,
       {
         Accept: 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5',
-        Referer: referer,
+        ...(sentReferer ? { Referer: sentReferer } : {}),
       },
       policy,
     );

@@ -4,6 +4,7 @@ import { SHA256_PATTERN, type StoredFile } from '../files/fileStore.js';
 import { parseRange } from '../files/range.js';
 import { requireAuth } from '../http/auth.js';
 import { ApiError } from '../http/errors.js';
+import { FILE_CSP } from '../http/securityHeaders.js';
 import type { RouteOptions } from '../services.js';
 
 const hashParams = {
@@ -40,7 +41,9 @@ function setFileHeaders(reply: FastifyReply, file: StoredFile): void {
     .header('content-type', file.mime)
     .header('etag', `"${file.hash}"`)
     .header('cache-control', 'private, max-age=31536000, immutable')
-    .header('accept-ranges', 'bytes');
+    .header('accept-ranges', 'bytes')
+    // The uploader chose the MIME type; whatever it is, a browser must not run it as a page.
+    .header('content-security-policy', FILE_CSP);
   if (file.name) {
     reply.header('content-disposition', `inline; filename*=UTF-8''${encodeURIComponent(file.name)}`);
   }

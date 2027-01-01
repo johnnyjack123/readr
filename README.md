@@ -182,7 +182,8 @@ ADMIN_PASSWORD=
 ALLOW_REGISTRATION=false
 
 # Secret used to sign login tokens. Leave it empty: the server then creates a
-# random one in ./data/jwt-secret. Changing it signs out every device.
+# random one in ./data/jwt-secret. If you set it, use at least 32 characters
+# (openssl rand -hex 32). Changing it signs out every device.
 JWT_SECRET=
 
 # Devices that have not synced for this many days must sign in again.

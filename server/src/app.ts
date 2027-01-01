@@ -16,6 +16,7 @@ import { getMeta, openDatabase } from './db/database.js';
 import { FileStore } from './files/fileStore.js';
 import { createAuthHook } from './http/auth.js';
 import { toErrorResponse } from './http/errors.js';
+import { addSecurityHeaders } from './http/securityHeaders.js';
 import { OcrService } from './ocr/ocrService.js';
 import { contentRoutes } from './routes/content.js';
 import { fileRoutes } from './routes/files.js';
@@ -154,6 +155,7 @@ export async function buildApp(options: BuildOptions): Promise<ReadrApp> {
     }
     return payload;
   });
+  addSecurityHeaders(app);
   await app.register(rateLimit, { global: false });
 
   app.setErrorHandler((error, request, reply) => {

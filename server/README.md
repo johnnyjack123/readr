@@ -68,7 +68,7 @@ Alle Einstellungen kommen aus Umgebungsvariablen. `docker compose` liest sie aus
 | `PORT` | `8080` | Port |
 | `HOST` | `0.0.0.0` | Netzwerkschnittstelle |
 | `DATA_DIR` | `./data` (Docker: `/data`) | Datenbank, Dateien und das erzeugte JWT-Secret |
-| `JWT_SECRET` | – | Signaturschlüssel für Anmelde-Tokens. Leer lassen: wird einmalig zufällig erzeugt und in `DATA_DIR/jwt-secret` gespeichert. Ändern meldet alle Geräte ab. |
+| `JWT_SECRET` | – | Signaturschlüssel für Anmelde-Tokens. Leer lassen: wird einmalig zufällig erzeugt und in `DATA_DIR/jwt-secret` gespeichert. Gesetzt mindestens 32 Zeichen (`openssl rand -hex 32`), sonst startet der Server nicht. Ändern meldet alle Geräte ab. |
 | `ADMIN_USERNAME` | `admin` | Name des Admin-Kontos, das beim ersten Start angelegt wird |
 | `ADMIN_PASSWORD` | – | Dessen Passwort. Leer: ein zufälliges wird einmalig ins Log geschrieben. |
 | `ALLOW_REGISTRATION` | `false` | Startwert, ob sich weitere Personen selbst registrieren dürfen. Sobald ein Admin die Registrierung in der App oder mit `readr-admin registration` öffnet oder schließt, gilt seine Wahl. |
