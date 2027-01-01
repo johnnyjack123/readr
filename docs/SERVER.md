@@ -256,6 +256,20 @@ their MIME type is whatever the uploader said, so a browser that opens one must 
 Images fetched for articles send the article's origin as `Referer` to other sites (the
 whole URL only to the article's own site, nothing from https to http).
 
+## Container
+
+- The entrypoint starts as root only to give `DATA_DIR` to `READR_UID:READR_GID`, sets
+  `umask 077` (everything the server writes is private to it) and switches to that user
+  with `setpriv --no-new-privs`.
+- `docker-compose.yml` adds `no-new-privileges`, drops every capability but the five the
+  entrypoint needs (`CHOWN`, `DAC_READ_SEARCH` to walk private folders, `SETUID`/`SETGID`
+  to switch, `KILL` so tini can pass `docker stop` on to the server user), and limits
+  memory (`READR_MEMORY`, default `2g`) and processes (512).
+  `.github/scripts/image-start-test.sh` runs the image exactly so in CI: first start on a
+  root-owned folder, file modes, headers, a clean stop within the timeout, a second start.
+- `image-refresh.yml` rebuilds the latest release's image every Monday without cache and
+  re-tags `<version>` and `latest` (unless a newer release appeared meanwhile).
+
 ## Web app
 
 When `STATIC_DIR/index.html` exists at start-up, the directory is served under `/`:

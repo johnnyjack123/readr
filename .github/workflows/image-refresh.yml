@@ -1,0 +1,123 @@
+# Rebuilds the server image of the latest release every week, without cache and
+# from a freshly pulled base, so security fixes in Debian, Node and the tools
+# reach `latest` without a new readr release. The code and the web app are those
+# of the release; only the packages underneath are new.
+name: Refresh server image
+
+on:
+  schedule:
+    - cron: '23 3 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: image-refresh
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/readr-server
+
+jobs:
+  latest:
+    name: Latest release
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.find.outputs.tag }}
+      version: ${{ steps.find.outputs.version }}
+    steps:
+      - id: find
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+  image:
+    name: Server image · ${{ matrix.arch }}
+    needs: latest
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ needs.latest.outputs.tag }}
+      VERSION: ${{ needs.latest.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { ref: '${{ needs.latest.outputs.tag }}' }
+      - name: Web app of the release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "readr-$VERSION-web.zip" --dir "$RUNNER_TEMP"
+          mkdir -p server/web-dist
+          unzip -q "$RUNNER_TEMP/readr-$VERSION-web.zip" -d server/web-dist
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with: { registry: ghcr.io, username: '${{ github.actor }}', password: '${{ secrets.GITHUB_TOKEN }}' }
+      # The fresh layers also go into the cache the release builds read, so the
+      # next release does not bring the old packages back.
+      - name: Build for the start test
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        env: { DOCKER_BUILD_RECORD_UPLOAD: 'false' }
+        with:
+          context: server
+          platforms: linux/${{ matrix.arch }}
+          pull: true
+          no-cache: true
+          load: true
+          tags: readr-start-test
+          build-args: READR_VERSION=${{ env.VERSION }}
+          cache-to: type=gha,mode=max,scope=server-${{ matrix.arch }}
+      - name: Start test
+        run: .github/scripts/image-start-test.sh readr-start-test "$VERSION"
+      - id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        env: { DOCKER_BUILD_RECORD_UPLOAD: 'false' }
+        with:
+          context: server
+          platforms: linux/${{ matrix.arch }}
+          build-args: READR_VERSION=${{ env.VERSION }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=server-${{ matrix.arch }}
+      - name: Export digest
+        env: { DIGEST: '${{ steps.build.outputs.digest }}' }
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: 'digest-${{ matrix.arch }}', path: '${{ runner.temp }}/digests/*', retention-days: 1 }
+
+  publish:
+    name: Server image · publish
+    needs: [latest, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ needs.latest.outputs.tag }}
+      VERSION: ${{ needs.latest.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { pattern: 'digest-*', merge-multiple: true, path: '${{ runner.temp }}/digests' }
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with: { registry: ghcr.io, username: '${{ github.actor }}', password: '${{ secrets.GITHUB_TOKEN }}' }
+      - name: Tag the release and latest
+        working-directory: ${{ runner.temp }}/digests
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          tags=(-t "$IMAGE:$VERSION")
+          # A release published meanwhile owns `latest` now.
+          if [ "$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" = "$TAG" ]; then
+            tags+=(-t "$IMAGE:latest")
+          fi
+          docker buildx imagetools create "${tags[@]}" $(printf "$IMAGE@sha256:%s " *)
+          docker buildx imagetools inspect "$IMAGE:$VERSION"

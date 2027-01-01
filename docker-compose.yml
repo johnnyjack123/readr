@@ -34,3 +34,15 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
     volumes:
       - ./data:/data
+    # No rights beyond what the start needs: the entrypoint gives ./data to
+    # READR_UID (CHOWN, DAC_READ_SEARCH), switches to that user (SETUID,
+    # SETGID) and passes stop signals on to the server (KILL). The server
+    # itself runs without any.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_READ_SEARCH, KILL, SETGID, SETUID]
+    # Page extraction, OCR and Calibre together stay well below this; a
+    # runaway conversion ends here instead of taking the host down.
+    mem_limit: ${READR_MEMORY:-2g}
+    pids_limit: 512

@@ -8,6 +8,9 @@
 # file, it cannot change owners and leaves the check to the server.
 set -eu
 
+# The database, the keys and the library are the server's alone.
+umask 077
+
 uid="${READR_UID:-1000}"
 gid="${READR_GID:-1000}"
 data="${DATA_DIR:-/data}"
@@ -29,4 +32,5 @@ if [ -z "$home" ] || [ "$(stat -c %u "$home" 2>/dev/null)" != "$uid" ]; then
 fi
 export HOME="$home"
 
-exec setpriv --reuid="$uid" --regid="$gid" --clear-groups -- "$@"
+# --no-new-privs: nothing the server starts can gain rights again (setuid files).
+exec setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs -- "$@"

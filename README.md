@@ -146,7 +146,9 @@ Change password*. To choose the name and password yourself, set
 `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `.env` before the first start.
 
 To update, run `docker compose pull && docker compose up -d`. Your data stays
-in `./data`, so back up that folder.
+in `./data`, so back up that folder. The image of the latest release is rebuilt
+every Monday with the current Debian and Node packages, so pulling now and then
+gets security fixes even without a new release.
 
 At every start the container gives `./data` to the user in `READR_UID` and
 `READR_GID` and then drops root, so a folder that Docker or Portainer created
@@ -170,6 +172,9 @@ READR_PORT=8080
 # Set them to your own (`id -u`, `id -g`) to edit ./data without sudo.
 READR_UID=1000
 READR_GID=1000
+
+# Most memory the container may use; a runaway conversion stops here.
+READR_MEMORY=2g
 
 # The admin account created on the first start, while the server has no
 # accounts. Without a password, a random one is written to the log.

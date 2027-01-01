@@ -286,21 +286,7 @@ jobs:
           build-args: READR_VERSION=${{ env.VERSION }}
           cache-from: type=gha,scope=server-${{ matrix.arch }}
       - name: Start test
-        run: |
-          data="$RUNNER_TEMP/data"
-          sudo mkdir -p "$data"
-          trap 'docker logs readr-start-test' EXIT
-          docker run -d --name readr-start-test -p 8080:8080 -v "$data:/data" readr-start-test
-          for _ in $(seq 60); do
-            curl -fsS http://127.0.0.1:8080/api/health && break
-            sleep 2
-          done
-          curl -fsS http://127.0.0.1:8080/api/health | grep -q "\"release\":\"$VERSION\""
-          # The first start creates an admin and logs its password.
-          docker logs readr-start-test 2>&1 | grep -q 'created the admin account'
-          docker exec readr-start-test readr-admin user list | grep -q admin
-          test "$(sudo stat -c %u:%g "$data/readr.db")" = 1000:1000
-          test -z "$(sudo find "$data" -user 0)"
+        run: .github/scripts/image-start-test.sh readr-start-test "$VERSION"
       - id: meta
         uses: docker/metadata-action@v5
         with: { images: '${{ env.IMAGE }}' }
