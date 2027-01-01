@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2027-01-01 · Server hardened after a security audit (part 1 of 3); image and app/extension hardening next_
+_Last updated: 2027-01-01 · Security audit fixes: server (1.0.44) and image/CI done; app/extension next_
 
 ## Where we are
 
@@ -41,7 +41,7 @@ _Last updated: 2027-01-01 · Server hardened after a security audit (part 1 of 3
 
 ## Next step
 
-1. **Update the server on the Pi** once the build of the security fixes is out (the user does this themselves): `docker compose pull && docker compose up -d` in its compose folder. Behaviour that changes there: `TRUST_PROXY=true` now believes only the address Traefik adds (right for the Pi, whose compose publishes no port); 10 wrong passwords for one username lock it for 15 minutes; pushed clocks more than a day ahead are refused; archives, OCR jobs and fetched pages have hard limits (`docs/SERVER.md`).
+1. **Update the server on the Pi** once the build of the image/CI fixes is out (the user does this themselves): `docker compose pull && docker compose up -d` in its compose folder. Before that: if the Pi's `.env` sets `JWT_SECRET`, it needs at least 32 characters or the server will not start (empty is fine). Worth copying into the Pi's own compose file: `security_opt`, `cap_drop`/`cap_add`, `mem_limit`, `pids_limit` from the repo's `docker-compose.yml`. The existing `readr.db` keeps mode 0644 (new files are 0600); `chmod 600 data/readr.db*` on the Pi fixes that. Behaviour that changes there: `TRUST_PROXY=true` now believes only the address Traefik adds (right for the Pi, whose compose publishes no port); 10 wrong passwords for one username lock it for 15 minutes; pushed clocks more than a day ahead are refused; archives, OCR jobs and fetched pages have hard limits (`docs/SERVER.md`).
 2. **Continue the audit follow-ups** (see "In flight").
 3. **Copy from the PDF view (1.0.39 or later):** select a few paragraphs in the scanned Mathematik book and in a c't PDF, copy, paste into a note: one line per paragraph, hyphenated words whole. If a paragraph break goes missing or appears mid-sentence, note the page; the rules are in `_paragraphStarts` (`app/lib/reader/document/pdf_copy_text.dart`).
 4. **Try the new touch features on the Android APK** (none were run on a device): tab swipe vs. horizontal lists in Library/Stats, swipe back from Settings and both readers (not while selecting or zoomed), the reflow selection handles (drag both ends, cross them, then copy), the PDF view's handles in light and dark, the glass bulge on the bottom bar and the reader toolbars, and whether reflow scrolling is smooth on the c't PDF.
@@ -60,7 +60,7 @@ _Last updated: 2027-01-01 · Server hardened after a security audit (part 1 of 3
 
 Security audit of 2026-12-31 (report kept outside the public repo), fixed in three parts in this order, each fix with a test that reproduces the problem:
 1. **Server** — done (`801b5d0` … `b699972`).
-2. **Image and CI** — next: security headers (user files served so a browser never runs them), container without extra privileges and with a memory limit, a weekly image rebuild, CI without the fallback signing key and actions pinned to commit SHAs, plus small items (minimum `JWT_SECRET` length, `readr.db` mode 0600, shorter Referer to image hosts).
+2. **Image and CI** — done (`feb96e1` … `a275ede`); `image-refresh.yml` has not run yet (first run: next Monday, or start it by hand once the release is out).
 3. **App and extension** — CORS only for the web app and the extension (the extension asks once for access to the configured server), Android share asks before saving, no Android backup of the token, https when a server address has no scheme. The app's `errorRateLimited` text says "wait a minute", but an account lock lasts up to 15 minutes: reword it there.
 
 ## Decisions made this session
@@ -143,6 +143,9 @@ Security audit of 2026-12-31 (report kept outside the public repo), fixed in thr
 - **Clocks may not run more than a day ahead** (`MAX_AHEAD_MS`, SYNC.md §2): the server refuses such pushes and both sides clamp a remote clock they receive. Healing a too-far clock at start was rejected: a Pi booting with an old clock would then break last-writer-wins.
 - **Markup is scanned, not matched with regexes** (`scanMarkup` in `util/html.ts`): lazy patterns like `<script[\s\S]*?</script>` took quadratic time on crafted pages and books. A book that fails or stops the server while being indexed is marked (`failed:`/`attempt:` in `search_state`) and not tried again until its file changes.
 - **A full article queue answers 429 `rate_limited`**, not 503, because the app and the extension already explain that code as "wait a moment".
+- **The container keeps five capabilities, not zero.** The entrypoint must give `./data` to the server user (CHOWN, DAC_READ_SEARCH for folders that are now 0700) and switch to it (SETUID, SETGID); tini runs as root and needs KILL to pass `docker stop` to a process of another user, or Docker kills the server after the timeout. The CI start test checks each of these.
+- **The weekly image rebuild re-tags the latest release** instead of making a release: the code is the release's, only the packages are new. It writes into the release builds' cache, so the next release does not bring old layers back.
+- **The admin's first password stays in the log** (once, at `warn`): whoever reads the container log already controls the host.
 - **Tools under a separate user were not done**: every tool already runs with a timeout on guard-checked paths inside the container, and part 2 takes privileges from the container itself.
 - Earlier decisions (annotation inks, highlight geometry per view, formatter width 120) still stand. See git history and `docs/DESIGN.md`.
 
@@ -169,7 +172,8 @@ Security audit of 2026-12-31 (report kept outside the public repo), fixed in thr
 
 ## Verification state
 
-- **Server security fixes, 2027-01-01:** every fix has a test that fails on the code before it (checked by running it against the old file: e.g. a page of unclosed scripts took 28.5 s, the 11th queued save waited instead of being refused, the old search code could not load the crafted-book test). `npm run lint` clean, `npm test` 124 passed, 2 skipped (poppler/tesseract integration, which CI runs; it now also checks the pdftotext output limit). App: `flutter analyze` no issues, `test/hlc_test.dart` 3 passed. Not run: unar/lsar (not installed locally; the listing parsers are tested with recorded-style output).
+- **Image and CI, 2027-01-01:** `npm run lint` clean, `npm test` 128 passed, 2 skipped; the new header and file tests fail on the code before. Workflows and the compose file parse as YAML; the start test script passes `bash -n`. Not run locally (no Docker): the hardened container and both workflows; the next CI run is their test.
+- **Server security fixes, 2027-01-01:** every fix has a test that fails on the code before it (checked by running it against the old file, e.g. a page of unclosed scripts took 28.5 s, the 11th queued save waited instead of being refused, the old search code could not load the crafted-book test). `npm run lint` clean, `npm test` 124 passed, 2 skipped (poppler/tesseract integration, which CI runs; it now also checks the pdftotext output limit). App: `flutter analyze` no issues, `test/hlc_test.dart` 3 passed. Not run: unar/lsar (not installed locally; the listing parsers are tested with recorded-style output).
 - **Selection ticks, 2026-12-31:** local `flutter analyze` no issues, format clean, `flutter test` 74 passed, 9 skipped, fsguard scan clean; CI run 43 (`2c069a1`, v1.0.43) every job green, macOS included. No test drives a reader, so the ticks were not run; not felt on a device.
 - **PDF selection menu, 2026-12-31:** a scratch test first showed Flutter's old `AdaptiveTextSelectionToolbar` throwing "No MaterialLocalizations found" under the app's `L10n.delegates` on Android and Windows. `test/pdf_context_menu_test.dart` (menu builds, "Kopieren" copies, "Alle auswählen" selects all, both platforms) fails the same way with the old toolbar. Local: `flutter analyze` no issues, format clean, `flutter test` 74 passed, 9 skipped (copy tests with `READR_PDFIUM=1`: 9 passed), fsguard scan clean. CI run 42 (`8f2ad7f`, v1.0.42): every job green except macOS (no runner, cancelled by GitHub). Not run on a device.
 - **Flutter 3.50.4 switch, 2026-12-30:** local `flutter analyze` no issues; `dart format --set-exit-if-changed` clean; `flutter test` 77 passed, 1 skipped with `READR_PDFIUM=1`, 69 passed, 9 skipped without; fsguard scan clean. CI run 41 (`81caa3a`, v1.0.41): every job green, macOS included (run 40 failed on Android's Gradle 9.1.0 and was cancelled).
@@ -202,7 +206,8 @@ Security audit of 2026-12-31 (report kept outside the public repo), fixed in thr
 ## Log
 
 ### 2027-01-01
-- Server security fixes from the audit: linear markup scanning, clocks capped at a day ahead, zip/archive/OCR/pdftotext/fetch limits, `TRUST_PROXY` hop semantics, per-account login lock, registration checked before hashing.
+- Image and CI: security headers and sandboxed user files, origin-only Referer, minimum `JWT_SECRET`, container without extra rights (umask 077, no-new-privs, five capabilities, memory limit), weekly image rebuild, releases signed only with the project key, actions pinned to SHAs, CanvasKit bundled.
+- Server security fixes from the audit (1.0.44): linear markup scanning, clocks capped at a day ahead, zip/archive/OCR/pdftotext/fetch limits, `TRUST_PROXY` hop semantics, per-account login lock, registration checked before hashing.
 
 ### 2026-12-31
 - Haptic ticks while selecting text on touch (PDF view and reflow), 1.0.43.
