@@ -76,7 +76,7 @@ Alle Einstellungen kommen aus Umgebungsvariablen. `docker compose` liest sie aus
 | `STATIC_DIR` | – (Docker: `/app/web`) | Ordner mit einem Flutter-Web-Build (`flutter build web`), wird unter `/` ausgeliefert. Ohne `index.html` darin bleibt er aus. |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` oder `silent` |
 | `OCR_LANGS` | `deu+eng` | Tesseract-Sprachen für die OCR |
-| `TRUST_PROXY` | `false` | Hinter einem Reverse Proxy auf `true` setzen, damit Rate-Limits die echte Client-IP sehen |
+| `TRUST_PROXY` | `false` | Hinter einem Reverse Proxy setzen, damit Rate-Limits die echte Client-IP sehen: `true`, wenn nur der Proxy den Port erreicht; sonst die Adresse oder das Netz des Proxys (z. B. `172.18.0.0/16`, mehrere mit Komma) |
 | `SESSION_TTL_DAYS` | `180` | Ein Gerät, das so viele Tage keine Anfrage gestellt hat, wird abgemeldet. Jede Synchronisierung verlängert die Frist. |
 | `FETCH_ALLOW_PRIVATE` | `false` | Beim Speichern von Artikeln darf der Server auch private Adressen abrufen (Heimnetz, Intranet, `localhost`). Standardmäßig blockiert, damit niemand über den Server interne Dienste abfragt. |
 
@@ -132,7 +132,7 @@ readr.example.com {
 }
 ```
 
-Dabei `TRUST_PROXY=true` setzen. Uploads können groß sein – bei nginx `client_max_body_size` passend zu `MAX_UPLOAD_MB` erhöhen.
+Dabei `TRUST_PROXY=true` setzen und den Port nur für den Proxy erreichbar machen (`127.0.0.1:8080:8080`, oder ohne `ports:`, wenn der Proxy im selben Docker-Netz läuft). Erreichen andere Geräte den Port direkt, stattdessen die Adresse des Proxys eintragen, sonst kann sich jeder Client als beliebige Adresse ausgeben. Uploads können groß sein – bei nginx `client_max_body_size` passend zu `MAX_UPLOAD_MB` erhöhen.
 
 ## Backup
 

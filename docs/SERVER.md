@@ -147,7 +147,9 @@ Saving an article with only a URL makes the server fetch that URL; every article
     `invalid_request`.
   - Revokes all **other** sessions of the user; the calling session stays valid.
 - Login, register and password change are rate limited to 10 requests per minute per IP
-  → 429 `rate_limited`.
+  → 429 `rate_limited`. After 10 wrong passwords for one username within 15 minutes, login
+  for that username answers 429 `rate_limited` with `Retry-After` until the 15 minutes
+  are up. Register answers 403 `registration_closed` before hashing anything.
 - `user` in every response is `{ id, username, displayName, isAdmin, createdAt }`.
 - Error codes: 401 `unauthorized` / `session_revoked` / `session_expired` /
   `invalid_credentials`, 403 `registration_closed`, 409 `username_taken`,
@@ -263,7 +265,7 @@ When `STATIC_DIR/index.html` exists at start-up, the directory is served under `
 | `STATIC_DIR` | – (Docker: `/app/web`) | Flutter web build served under `/` |
 | `LOG_LEVEL` | `info` | `fatal` … `trace`, `silent` |
 | `OCR_LANGS` | `deu+eng` | Tesseract languages |
-| `TRUST_PROXY` | `false` | Trust `X-Forwarded-*` (behind a reverse proxy) |
+| `TRUST_PROXY` | `false` | Whose `X-Forwarded-For` to believe: `true` = the one proxy in front (only safe when nothing else reaches the port), a number of proxies in a row, or the proxies' IPs/CIDR ranges (`loopback`, `linklocal`, `uniquelocal` too), comma-separated |
 | `SESSION_TTL_DAYS` | `180` | Days without any request after which a device is signed out (positive integer) |
 | `FETCH_ALLOW_PRIVATE` | `false` | Let article/image fetches reach private and reserved addresses |
 
@@ -272,9 +274,12 @@ When `STATIC_DIR/index.html` exists at start-up, the directory is served under `
 - **No self-service account deletion or password reset:** a user who forgot their
   password needs an admin (`PATCH /api/admin/users/:id` or `readr-admin user passwd`).
   Accounts can only be deleted, not disabled.
-- **Brute-force protection is per IP only:** 10 login/register/password requests per minute
-  per IP, held in memory (resets on restart). There is no per-account lockout and no second
-  factor. Behind a reverse proxy, set `TRUST_PROXY=true` or all clients share one limit.
+- **Brute-force protection is in memory:** 10 login/register/password requests per minute
+  per IP, and 10 wrong passwords per account within 15 minutes (then 429 `rate_limited`
+  with `Retry-After` until the 15 minutes are up; unknown usernames count the same). Both
+  reset on restart. Someone who knows a username can keep that account from signing in
+  new devices, but not sign out the ones it has. There is no second factor. Behind a
+  reverse proxy, set `TRUST_PROXY` or all clients share one IP limit.
 - **Password policy is length only** (8–1024 characters).
 - **Server-side fetches may still reach any port of a public host.** Only the address is
   checked. With `FETCH_ALLOW_PRIVATE=true` there is no SSRF protection at all.

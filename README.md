@@ -199,8 +199,9 @@ OCR_LANGS=deu+eng
 # probe your home network. The browser extension does not need it.
 FETCH_ALLOW_PRIVATE=false
 
-# Set to true when a reverse proxy (Caddy, nginx, Traefik) sits in front of
-# readr, so rate limits see the real client address.
+# Set when a reverse proxy (Caddy, nginx, Traefik) sits in front of readr, so
+# rate limits see the real client address: true when only the proxy can reach
+# readr's port, otherwise the proxy's address or range (e.g. 172.18.0.0/16).
 TRUST_PROXY=false
 
 # fatal, error, warn, info, debug or trace.
@@ -231,7 +232,11 @@ docker compose exec readr readr-admin registration closed      # or open; no arg
 Put readr behind a reverse proxy with HTTPS (for example Caddy), or use a VPN
 such as Tailscale or WireGuard. Do not expose plain HTTP to the internet:
 passwords and tokens would travel unencrypted. With a proxy, set
-`TRUST_PROXY=true`.
+`TRUST_PROXY=true` and let only the proxy reach readr's port (no `ports:` in
+`docker-compose.yml` when the proxy shares a Docker network with readr, or
+`127.0.0.1:8080:8080` when it runs on the host). If other devices can reach the
+port directly, set `TRUST_PROXY` to the proxy's address instead, or they could
+pose as any client.
 
 More about the server: [`server/README.md`](server/README.md) and
 [`docs/SERVER.md`](docs/SERVER.md).

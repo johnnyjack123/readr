@@ -66,10 +66,12 @@ const EXPOSED_HEADERS = ['Content-Range', 'Content-Length', 'Content-Disposition
  */
 export async function buildApp(options: BuildOptions): Promise<ReadrApp> {
   const { config } = options;
+  const { trustProxy } = config;
   const app = Fastify({
     logger: options.logger === false ? false : { level: config.logLevel, redact: ['req.headers.authorization'] },
     bodyLimit: 1024 * 1024,
-    trustProxy: config.trustProxy,
+    // A hop count as the function Fastify makes of one (its types only take the function).
+    trustProxy: typeof trustProxy === 'number' ? (_address: string, hop: number) => hop < trustProxy : trustProxy,
     return503OnClosing: true,
   });
 

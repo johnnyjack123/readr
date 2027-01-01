@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { DISPLAY_NAME_SCHEMA, PASSWORD_MAX_LENGTH, PASSWORD_SCHEMA, USERNAME_SCHEMA } from '../auth/accountRules.js';
+import { LoginThrottle } from '../auth/loginThrottle.js';
 import { hashPassword, verifyAgainstDummy, verifyPassword } from '../auth/passwords.js';
 import type { User } from '../auth/userStore.js';
 import { requireAuth } from '../http/auth.js';
@@ -33,6 +34,7 @@ interface LoginBody {
  */
 export async function publicAuthRoutes(app: FastifyInstance, { services }: RouteOptions): Promise<void> {
   const { users, tokens, settings } = services;
+  const throttle = new LoginThrottle();
 
   async function openSession(user: User, deviceName: string | undefined): Promise<{ token: string; user: User; sessionId: string }> {
     const session = users.createSession(user.id, deviceName?.trim() || DEFAULT_DEVICE_NAME);
@@ -59,6 +61,11 @@ export async function publicAuthRoutes(app: FastifyInstance, { services }: Route
     },
     async (request, reply) => {
       const { username, password, displayName, deviceName } = request.body;
+      // Checked again inside the insert; this early check only saves the hashing, which
+      // anyone could otherwise make the server do. The very first account is always allowed.
+      if (!settings.registrationOpen() && users.count() > 0) {
+        throw new ApiError(403, 'registration_closed', 'Registration is closed on this server');
+      }
       // Hash before the transaction: scrypt is async and must not hold the write lock.
       const passwordHash = await hashPassword(password);
       const result = users.create({ username, displayName: displayName?.trim() || username, passwordHash }, settings.registrationOpen());
@@ -86,16 +93,24 @@ export async function publicAuthRoutes(app: FastifyInstance, { services }: Route
         },
       },
     },
-    async (request) => {
+    async (request, reply) => {
       const { username, password, deviceName } = request.body;
+      const wait = throttle.retryAfter(username);
+      if (wait > 0) {
+        reply.header('retry-after', Math.ceil(wait / 1000));
+        throw new ApiError(429, 'rate_limited', 'Too many wrong passwords for this account; try again later');
+      }
       const found = users.findByUsername(username);
       if (!found) {
         await verifyAgainstDummy(password);
+        throttle.failed(username);
         throw new ApiError(401, 'invalid_credentials', 'Wrong username or password');
       }
       if (!(await verifyPassword(password, found.passwordHash))) {
+        throttle.failed(username);
         throw new ApiError(401, 'invalid_credentials', 'Wrong username or password');
       }
+      throttle.succeeded(username);
       return openSession(found.user, deviceName);
     },
   );

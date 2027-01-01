@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 // eslint-disable-next-line no-restricted-imports -- fsguard: allow(permission probes and a descriptor the guard opened)
 import { accessSync, closeSync, constants, existsSync, fchmodSync, writeSync } from 'node:fs';
+import { isIP } from 'node:net';
 import { join, resolve } from 'node:path';
 import type { Guard } from 'fsguard';
 import { createGuard } from './util/guard.js';
@@ -36,8 +37,8 @@ export interface Config {
   staticDir: string | null;
   /** Pino log level (`fatal` … `trace`, or `silent`). */
   logLevel: string;
-  /** Trust `X-Forwarded-*` headers from a reverse proxy (needed for per-client rate limits). */
-  trustProxy: boolean;
+  /** Which reverse proxies' `X-Forwarded-*` headers to trust, see {@link parseTrustProxy}. */
+  trustProxy: TrustProxy;
   /** Tesseract language list, e.g. `deu+eng`. */
   ocrLangs: string;
   /** Days of inactivity after which a device session expires (sliding window). */
@@ -73,7 +74,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxUploadBytes: parseInteger(env.MAX_UPLOAD_MB, 500, 'MAX_UPLOAD_MB') * 1024 * 1024,
     staticDir: env.STATIC_DIR ? resolve(env.STATIC_DIR) : null,
     logLevel: env.LOG_LEVEL ?? 'info',
-    trustProxy: parseBoolean(env.TRUST_PROXY),
+    trustProxy: parseTrustProxy(env.TRUST_PROXY),
     ocrLangs: sanitizeOcrLangs(env.OCR_LANGS) ?? 'deu+eng',
     sessionTtlDays: parseInteger(env.SESSION_TTL_DAYS, DEFAULT_SESSION_TTL_DAYS, 'SESSION_TTL_DAYS'),
     fetchAllowPrivate: parseBoolean(env.FETCH_ALLOW_PRIVATE),
@@ -163,6 +164,62 @@ function parseInteger(raw: string | undefined, fallback: number, name: string): 
     throw new Error(`${name} must be a positive integer, got "${raw}"`);
   }
   return value;
+}
+
+/**
+ * Which proxies' `X-Forwarded-For` entries the server believes: none (`false`), the nearest
+ * N proxies (a number), or proxies at these addresses (Fastify's comma-separated list).
+ */
+export type TrustProxy = false | number | string;
+
+const PROXY_RANGES = new Set(['loopback', 'linklocal', 'uniquelocal']);
+
+/**
+ * Reads `TRUST_PROXY`: off by default; `true` for the one proxy in front of the server; a
+ * number of proxies in a row; or the proxies' addresses (IPs, CIDR ranges, `loopback`,
+ * `linklocal`, `uniquelocal`), comma-separated.
+ *
+ * `true` trusts only the entry the nearest proxy added. Trusting every entry, as before, let
+ * a client name its own address in the header, and with it get a fresh rate limit for each
+ * request. A number still believes whatever reaches the port directly, so it fits a port
+ * that only the proxy can reach; an address list also holds when the port is open.
+ *
+ * @param raw - The variable's value.
+ * @returns The setting for Fastify's `trustProxy`.
+ * @throws {Error} If a list entry is not an address, a range or one of the names.
+ */
+export function parseTrustProxy(raw: string | undefined): TrustProxy {
+  const value = raw?.trim().toLowerCase() ?? '';
+  if (['', '0', 'false', 'no', 'off'].includes(value)) {
+    return false;
+  }
+  if (['true', 'yes', 'on'].includes(value)) {
+    return 1;
+  }
+  if (/^[0-9]+$/.test(value)) {
+    return Number(value);
+  }
+  const entries = value
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+  const bad = entries.find((entry) => !isProxyAddress(entry));
+  if (bad !== undefined) {
+    throw new Error(`TRUST_PROXY: "${bad}" is not an IP address, a CIDR range or one of loopback, linklocal, uniquelocal`);
+  }
+  return entries.join(',');
+}
+
+function isProxyAddress(entry: string): boolean {
+  if (PROXY_RANGES.has(entry)) {
+    return true;
+  }
+  const [address = '', bits, ...rest] = entry.split('/');
+  const version = isIP(address);
+  if (version === 0 || rest.length > 0) {
+    return false;
+  }
+  return bits === undefined || (/^[0-9]{1,3}$/.test(bits) && Number(bits) <= (version === 4 ? 32 : 128));
 }
 
 function parseBoolean(raw: string | undefined): boolean {
