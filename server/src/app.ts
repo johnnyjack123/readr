@@ -70,7 +70,9 @@ export async function buildApp(options: BuildOptions): Promise<ReadrApp> {
   const app = Fastify({
     logger: options.logger === false ? false : { level: config.logLevel, redact: ['req.headers.authorization'] },
     bodyLimit: 1024 * 1024,
-    // A hop count as the function Fastify makes of one (its types only take the function).
+    // Fastify turns a bare hop count into "trust nobody", since it cannot vouch for the direct
+    // peer; as a function it trusts the nearest hops, which the docs allow only for a port
+    // that nothing but the proxy reaches.
     trustProxy: typeof trustProxy === 'number' ? (_address: string, hop: number) => hop < trustProxy : trustProxy,
     return503OnClosing: true,
   });
