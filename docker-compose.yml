@@ -30,6 +30,7 @@ services:
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-500}
       OCR_LANGS: ${OCR_LANGS:-deu+eng}
       FETCH_ALLOW_PRIVATE: ${FETCH_ALLOW_PRIVATE:-false}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
       TRUST_PROXY: ${TRUST_PROXY:-false}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     volumes:

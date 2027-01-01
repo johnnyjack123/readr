@@ -205,6 +205,12 @@ OCR_LANGS=deu+eng
 # probe your home network. The browser extension does not need it.
 FETCH_ALLOW_PRIVATE=false
 
+# Other websites may not call the server from a browser, so a page you open
+# cannot reach it through your home network. The web app the server serves and
+# the browser extension need no entry. List other origins here, comma-separated,
+# e.g. a web app hosted elsewhere: https://readr.example.
+CORS_ORIGINS=
+
 # Set when a reverse proxy (Caddy, nginx, Traefik) sits in front of readr, so
 # rate limits see the real client address: true when only the proxy can reach
 # readr's port, otherwise the proxy's address or range (e.g. 172.18.0.0/16).

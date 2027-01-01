@@ -78,6 +78,7 @@ Alle Einstellungen kommen aus Umgebungsvariablen. `docker compose` liest sie aus
 | `OCR_LANGS` | `deu+eng` | Tesseract-Sprachen für die OCR |
 | `TRUST_PROXY` | `false` | Hinter einem Reverse Proxy setzen, damit Rate-Limits die echte Client-IP sehen: `true`, wenn nur der Proxy den Port erreicht; sonst die Adresse oder das Netz des Proxys (z. B. `172.18.0.0/16`, mehrere mit Komma) |
 | `SESSION_TTL_DAYS` | `180` | Ein Gerät, das so viele Tage keine Anfrage gestellt hat, wird abgemeldet. Jede Synchronisierung verlängert die Frist. |
+| `CORS_ORIGINS` | – | Weitere Web-Ursprünge, die die API aus dem Browser aufrufen dürfen (Komma-Liste, z. B. `https://readr.example`). Die vom Server ausgelieferte Web-App und die Erweiterung brauchen keinen Eintrag; alle anderen Webseiten erreichen den Server nicht. |
 | `FETCH_ALLOW_PRIVATE` | `false` | Beim Speichern von Artikeln darf der Server auch private Adressen abrufen (Heimnetz, Intranet, `localhost`). Standardmäßig blockiert, damit niemand über den Server interne Dienste abfragt. |
 
 Nur für die `docker-compose.yml` (nicht für den Server selbst): `READR_VERSION` (Image-Tag, Standard `latest`), `READR_PORT` (Port auf dem Host, Standard `8080`), `READR_UID`/`READR_GID` (Benutzer, als der der Server läuft und dem `./data` gehört, Standard `1000`), `READR_MEMORY` (Speichergrenze des Containers, Standard `2g`).

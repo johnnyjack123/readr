@@ -241,10 +241,16 @@ readr-admin registration [open|closed]
 
 ## CORS
 
-Any origin, methods `GET HEAD POST PUT PATCH DELETE`, the headers from §7, exposed
-`Content-Range`, `Content-Length`, `Content-Disposition`, `ETag`, `Accept-Ranges`. Preflights asking for Private Network
-Access get `Access-Control-Allow-Private-Network: true`, so the extension can reach a server
-on the LAN.
+Allowed origins: browser extensions (`chrome-extension://`, `moz-extension://`,
+`safari-web-extension://`; a web page cannot send such an `Origin`) and those in
+`CORS_ORIGINS`. The server's own web app is the same origin and needs no CORS. Any other
+origin gets no CORS headers: its page can neither read answers nor send the JSON requests
+that need a preflight (login, register), so a website a user opens cannot reach a server in
+the home network through their browser. Allowed origins get methods
+`GET HEAD POST PUT PATCH DELETE`, the headers from §7, exposed `Content-Range`,
+`Content-Length`, `Content-Disposition`, `ETag`, `Accept-Ranges`, and
+`Access-Control-Allow-Private-Network: true` on preflights that ask for Private Network
+Access.
 
 ## Security headers
 
@@ -301,6 +307,7 @@ When `STATIC_DIR/index.html` exists at start-up, the directory is served under `
 | `TRUST_PROXY` | `false` | Whose `X-Forwarded-For` to believe: `true` = the one proxy in front (only safe when nothing else reaches the port), a number of proxies in a row, or the proxies' IPs/CIDR ranges (`loopback`, `linklocal`, `uniquelocal` too), comma-separated |
 | `SESSION_TTL_DAYS` | `180` | Days without any request after which a device is signed out (positive integer) |
 | `FETCH_ALLOW_PRIVATE` | `false` | Let article/image fetches reach private and reserved addresses |
+| `CORS_ORIGINS` | – | Web origins besides the server's own that may call the API from a browser, comma-separated (see CORS) |
 
 ## Known limitations
 

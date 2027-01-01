@@ -130,7 +130,7 @@ test('tampered and missing tokens are rejected', async () => {
   }
 });
 
-test('health reports converters and CORS allows any origin', async () => {
+test('health reports converters and CORS lets the extension in', async () => {
   const server = await createTestServer();
   try {
     const res = await server.app.inject({ method: 'GET', url: '/api/health', headers: { origin: 'chrome-extension://abc' } });
@@ -141,13 +141,13 @@ test('health reports converters and CORS allows any origin', async () => {
       registrationOpen: true,
       converters: { ebook: false, rar: false, ocr: false },
     });
-    assert.equal(res.headers['access-control-allow-origin'], '*');
+    assert.equal(res.headers['access-control-allow-origin'], 'chrome-extension://abc');
 
     const preflight = await server.app.inject({
       method: 'OPTIONS',
       url: '/api/files/abc',
       headers: {
-        origin: 'https://app.example',
+        origin: 'chrome-extension://abc',
         'access-control-request-method': 'PUT',
         'access-control-request-headers': 'authorization,x-file-name',
         'access-control-request-private-network': 'true',

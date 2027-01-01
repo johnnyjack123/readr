@@ -17,6 +17,7 @@ import { FileStore } from './files/fileStore.js';
 import { createAuthHook } from './http/auth.js';
 import { toErrorResponse } from './http/errors.js';
 import { addSecurityHeaders } from './http/securityHeaders.js';
+import { corsAllows } from './http/cors.js';
 import { OcrService } from './ocr/ocrService.js';
 import { contentRoutes } from './routes/content.js';
 import { fileRoutes } from './routes/files.js';
@@ -140,17 +141,22 @@ export async function buildApp(options: BuildOptions): Promise<ReadrApp> {
 
   app.decorateRequest('auth', null);
 
+  const corsAllowed = corsAllows(config.corsOrigins);
   await app.register(cors, {
-    origin: '*',
+    origin: (origin, callback) => callback(null, corsAllowed(origin)),
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: CORS_HEADERS,
     exposedHeaders: EXPOSED_HEADERS,
     maxAge: 86_400,
   });
   // Chrome's Private Network Access asks before a public origin (or extension) talks to a
-  // LAN address; answering yes lets the extension reach a server on the home network.
+  // LAN address; only origins CORS allows get a yes, so a website cannot reach the server.
   app.addHook('onSend', async (request, reply, payload) => {
-    if (request.method === 'OPTIONS' && request.headers['access-control-request-private-network'] === 'true') {
+    if (
+      request.method === 'OPTIONS' &&
+      request.headers['access-control-request-private-network'] === 'true' &&
+      corsAllowed(request.headers.origin)
+    ) {
       reply.header('access-control-allow-private-network', 'true');
     }
     return payload;

@@ -45,6 +45,8 @@ export interface Config {
   sessionTtlDays: number;
   /** Let server-side fetches (articles by URL, images) reach private and reserved addresses. */
   fetchAllowPrivate: boolean;
+  /** Web origins besides the server's own that may call the API, see {@link parseCorsOrigins}. */
+  corsOrigins: string[];
 }
 
 /**
@@ -78,7 +80,36 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     ocrLangs: sanitizeOcrLangs(env.OCR_LANGS) ?? 'deu+eng',
     sessionTtlDays: parseInteger(env.SESSION_TTL_DAYS, DEFAULT_SESSION_TTL_DAYS, 'SESSION_TTL_DAYS'),
     fetchAllowPrivate: parseBoolean(env.FETCH_ALLOW_PRIVATE),
+    corsOrigins: parseCorsOrigins(env.CORS_ORIGINS),
   };
+}
+
+/**
+ * Reads `CORS_ORIGINS`: web origins (`https://readr.example`, `http://localhost:5000`) that
+ * may call the API from a browser besides the server's own web app, comma-separated.
+ *
+ * @param raw - The variable's value.
+ * @returns The origins, normalised (`https://Readr.Example/` becomes `https://readr.example`).
+ * @throws {Error} If an entry is not an http(s) origin without a path.
+ */
+export function parseCorsOrigins(raw: string | undefined): string[] {
+  const origins: string[] = [];
+  for (const entry of (raw ?? '').split(',').map((part) => part.trim())) {
+    if (entry.length === 0) {
+      continue;
+    }
+    let url: URL | null = null;
+    try {
+      url = new URL(entry);
+    } catch {
+      // Reported below.
+    }
+    if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:') || url.pathname !== '/' || url.search || url.hash || url.username) {
+      throw new Error(`CORS_ORIGINS: "${entry}" is not an origin like https://readr.example or http://localhost:5000`);
+    }
+    origins.push(url.origin);
+  }
+  return origins;
 }
 
 /**

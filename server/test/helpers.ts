@@ -47,6 +47,7 @@ export async function createTestServer(
     ocrLangs: 'deu+eng',
     sessionTtlDays: 180,
     fetchAllowPrivate: false,
+    corsOrigins: [],
     ...configOverrides,
   };
   const { app, services } = await buildApp({
