@@ -1,6 +1,6 @@
 import { type Db, transaction } from '../db/database.js';
 import { ApiError } from '../http/errors.js';
-import { isHlc } from './hlc.js';
+import { isHlc, MAX_AHEAD_MS, parseHlc } from './hlc.js';
 import { conflictRecordFields, detectConflicts, type PushedChange, type SyncRecord } from './merge.js';
 import type { RecordStore } from './recordStore.js';
 
@@ -60,7 +60,8 @@ export class SyncService {
    */
   sync(userId: string, request: SyncRequest): SyncResponse {
     const changes = request.changes ?? [];
-    changes.forEach(validateChange);
+    const latest = Date.now() + MAX_AHEAD_MS;
+    changes.forEach((change, index) => validateChange(change, index, latest));
     const limit = Math.min(Math.max(request.limit ?? DEFAULT_SYNC_LIMIT, 1), MAX_SYNC_LIMIT);
 
     return transaction(this.db, () => {
@@ -104,15 +105,19 @@ export class SyncService {
   }
 }
 
-function validateChange(change: PushedChange, index: number): void {
+function validateChange(change: PushedChange, index: number, latest: number): void {
   const fieldKeys = Object.keys(change.fields);
   const clockKeys = Object.keys(change.clocks);
   if (fieldKeys.length !== clockKeys.length || fieldKeys.some((key) => !Object.hasOwn(change.clocks, key))) {
     throw new ApiError(400, 'invalid_change', `changes[${index}]: every field needs exactly one clock`);
   }
   for (const key of clockKeys) {
-    if (!isHlc(change.clocks[key])) {
+    const clock = change.clocks[key];
+    if (!isHlc(clock)) {
       throw new ApiError(400, 'invalid_change', `changes[${index}].clocks.${key} is not a valid HLC`);
+    }
+    if ((parseHlc(clock)?.ms ?? 0) > latest) {
+      throw new ApiError(400, 'invalid_change', `changes[${index}].clocks.${key} is more than a day ahead of the server's time`);
     }
   }
   for (const [key, base] of Object.entries(change.base ?? {})) {

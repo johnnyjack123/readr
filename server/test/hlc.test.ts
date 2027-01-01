@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatHlc, HybridLogicalClock, isHlc, parseHlc } from '../src/sync/hlc.js';
+import { formatHlc, HybridLogicalClock, isHlc, MAX_AHEAD_MS, parseHlc } from '../src/sync/hlc.js';
 import { clock } from './helpers.js';
 
 const NODE = 'ab12cd34';
@@ -92,4 +92,13 @@ test('a restored clock continues after the persisted value', () => {
   const wall = { now: 10 };
   const hlc = clockAt(wall, clock(50_000, 4, NODE));
   assert.equal(hlc.now(), clock(50_000, 5, NODE));
+});
+
+test('receive() runs at most a day ahead of the wall clock', () => {
+  const wall = { now: 1_000_000 };
+  const hlc = clockAt(wall);
+  assert.equal(hlc.receive(clock(999_999_999_999_999, 99_999, 'ffffffff')), clock(wall.now + MAX_AHEAD_MS, 1, NODE));
+  assert.equal(hlc.now(), clock(wall.now + MAX_AHEAD_MS, 2, NODE));
+  // Within the day a remote clock is followed exactly.
+  assert.equal(hlc.receive(clock(wall.now + MAX_AHEAD_MS, 5, 'ffffffff')), clock(wall.now + MAX_AHEAD_MS, 6, NODE));
 });

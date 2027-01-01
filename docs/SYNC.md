@@ -43,6 +43,12 @@ Rules (standard HLC):
   if `ms == last.ms`, `remote.counter + 1` if `ms == remote.ms`, else `0`.
 - Comparison is plain string comparison. A missing clock compares as the empty string
   (older than everything).
+- A counter past 99999 carries into the next millisecond (`ms + 1`, counter 0), so a clock
+  keeps its width and order.
+- `receive()` never moves a clock more than 24 h past its own wall clock: a remote clock
+  beyond that counts as `wallClock + 24 h` with counter 0. The server refuses a push whose
+  clocks are more than 24 h ahead of its wall clock (400 `invalid_change`), so one account
+  cannot move the server's clock, which stamps the fields it writes for every account.
 
 ## 3. Records
 

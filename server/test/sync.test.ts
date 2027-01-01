@@ -156,6 +156,27 @@ test('invalid changes are rejected without applying anything', async () => {
   assert.equal(server.services.records.get((await meId()).id, 'book', 'good'), null);
 });
 
+test('clocks from the future are refused and never reach the shared clock', async () => {
+  const mallory = await register(server.app, 'mallory-clock');
+  const before = server.services.records.hlc.last;
+  for (const ahead of [999_999_999_999_999, Date.now() + 2 * 24 * 60 * 60 * 1000]) {
+    const res = await server.app.inject({
+      method: 'POST',
+      url: '/api/sync',
+      headers: bearer(mallory.token),
+      payload: { device: 'eeeeeeee', cursor: 0, changes: [{ type: 'book', id: 'poison', fields: { title: 'x' }, clocks: { title: clock(ahead) } }] },
+    });
+    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.json().error, 'invalid_change');
+  }
+  assert.equal(server.services.records.hlc.last, before);
+
+  // A device a few hours ahead still syncs.
+  const soon = clock(Date.now() + 3 * 60 * 60 * 1000);
+  await syncCall(server.app, mallory.token, { device: 'eeeeeeee', cursor: 0, changes: [{ type: 'book', id: 'fast', fields: { title: 'y' }, clocks: { title: soon } }] });
+  assert.ok(server.services.records.hlc.last > soon);
+});
+
 test('sync requires authentication and isolates users', async () => {
   const anonymous = await server.app.inject({ method: 'POST', url: '/api/sync', payload: { device: 'aaaaaaaa', cursor: 0 } });
   assert.equal(anonymous.statusCode, 401);
