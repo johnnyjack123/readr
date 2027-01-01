@@ -76,14 +76,32 @@ class ReadrApi {
 
   static const _timeout = Duration(seconds: 30);
 
-  /// Accepts `host:port`, with or without scheme and trailing slash.
+  /// Accepts `host:port`, with or without scheme and trailing slash. Without a scheme, a
+  /// host in the home network gets http (it rarely has a certificate) and any other host
+  /// https, so a password never crosses the internet unencrypted because a scheme was left
+  /// out. The extension applies the same rule.
   static String normalizeServer(String input) {
     var s = input.trim();
-    if (!s.startsWith('http://') && !s.startsWith('https://')) s = 'http://$s';
+    if (!s.startsWith('http://') && !s.startsWith('https://')) s = '${_looksLocal(s) ? 'http' : 'https'}://$s';
     while (s.endsWith('/')) {
       s = s.substring(0, s.length - 1);
     }
     return s;
+  }
+
+  // localhost, LAN suffixes, IPv6 literals and private or Tailscale (100.64/10) IPv4.
+  static bool _looksLocal(String hostAndRest) {
+    if (hostAndRest.startsWith('[')) return true;
+    final host = hostAndRest.split(RegExp('[/:?#]')).first.toLowerCase();
+    if (host == 'localhost' || RegExp(r'\.(local|lan|home|internal|home\.arpa)$').hasMatch(host)) return true;
+    final octets = host.split('.').map(int.tryParse).toList();
+    if (octets.length != 4 || octets.any((o) => o == null || o < 0 || o > 255)) return false;
+    final [a!, b!, _, _] = octets;
+    return a == 10 ||
+        a == 127 ||
+        (a == 192 && b == 168) ||
+        (a == 172 && b >= 16 && b <= 31) ||
+        (a == 100 && b >= 64 && b <= 127);
   }
 
   Uri _uri(String path, [Map<String, String>? query]) => Uri.parse('$base/api$path').replace(queryParameters: query);
