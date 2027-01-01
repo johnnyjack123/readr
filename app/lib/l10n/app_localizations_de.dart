@@ -674,7 +674,7 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get errorRateLimited => 'Zu viele Versuche. Bitte warte eine Minute.';
+  String get errorRateLimited => 'Zu viele Versuche. Bitte warte etwas und versuche es dann noch einmal.';
 
   @override
   String get errorSignedOut => 'Nicht angemeldet.';
@@ -1282,4 +1282,10 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get shareNoLink => 'Im Geteilten ist kein Link.';
+
+  @override
+  String get shareConfirmTitle => 'Diese Seite in readr speichern?';
+
+  @override
+  String get shareConfirmSave => 'Speichern';
 }

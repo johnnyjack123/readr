@@ -267,12 +267,14 @@ Future<String?> promptText(BuildContext context, {required String title, String?
   );
 }
 
-/// Themed confirmation dialog.
+/// Themed confirmation dialog. [danger] paints the action as destructive (delete, sign
+/// out); without it the action has the theme's accent.
 Future<bool> confirm(
   BuildContext context, {
   required String title,
   required String message,
   required String action,
+  bool danger = true,
 }) async {
   final ok = await showDialog<bool>(
     context: context,
@@ -282,10 +284,12 @@ Future<bool> confirm(
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: Text(context.l10n.commonCancel)),
         FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: context.tokens.colors.danger,
-            foregroundColor: context.tokens.colors.onDanger,
-          ),
+          style: danger
+              ? FilledButton.styleFrom(
+                  backgroundColor: context.tokens.colors.danger,
+                  foregroundColor: context.tokens.colors.onDanger,
+                )
+              : null,
           onPressed: () => Navigator.pop(context, true),
           child: Text(action),
         ),

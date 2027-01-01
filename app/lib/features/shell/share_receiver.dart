@@ -7,10 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/widgets/widgets.dart';
 import '../../l10n/l10n.dart';
+import '../book/book_sheet.dart';
 import 'add_sheet.dart';
 
 /// Saves web pages shared to readr from other apps (Android's share sheet)
-/// as articles. The platform side is `MainActivity.kt`.
+/// as articles, once the user agrees. The platform side is `MainActivity.kt`.
 class ShareReceiver extends ConsumerStatefulWidget {
   const ShareReceiver({super.key, required this.child});
 
@@ -30,12 +31,12 @@ class _ShareReceiverState extends ConsumerState<ShareReceiver> {
     super.initState();
     if (!_supported) return;
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'shared') _received(call.arguments as String?);
+      if (call.method == 'shared') unawaited(_received(call.arguments as String?));
     });
     // A share that started the app waits until the app can show the result.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final text = await _channel.invokeMethod<String>('initial').catchError((Object _) => null);
-      _received(text);
+      await _received(text);
     });
   }
 
@@ -45,13 +46,23 @@ class _ShareReceiverState extends ConsumerState<ShareReceiver> {
     super.dispose();
   }
 
-  void _received(String? text) {
+  Future<void> _received(String? text) async {
     if (!mounted || text == null) return;
+    final l = context.l10n;
     final url = extractUrl(text);
     if (url == null) {
-      toast(context, context.l10n.shareNoLink);
+      toast(context, l.shareNoLink);
       return;
     }
+    // Any app may share to readr, and the server fetches what gets saved: the user decides.
+    final ok = await confirm(
+      context,
+      title: l.shareConfirmTitle,
+      message: url,
+      action: l.shareConfirmSave,
+      danger: false,
+    );
+    if (!ok || !mounted) return;
     unawaited(saveLink(context, ref, url));
   }
 

@@ -177,7 +177,7 @@
   "errorServerUnreachable": "Server nicht erreichbar.",
   "errorServerUnreachableCheckAddress": "Server nicht erreichbar. Stimmt die Adresse?",
   "errorServer": "Fehler auf dem Server ({status}).",
-  "errorRateLimited": "Zu viele Versuche. Bitte warte eine Minute.",
+  "errorRateLimited": "Zu viele Versuche. Bitte warte etwas und versuche es dann noch einmal.",
   "errorSignedOut": "Nicht angemeldet.",
   "errorNotReadr": "Unter dieser Adresse läuft kein readr-Server.",
   "errorInvalidServerAddress": "Die Serveradresse ist ungültig.",
@@ -363,5 +363,7 @@
   "addLinkTitle": "Webseite speichern",
   "addLinkNeedsServer": "Zum Speichern von Webseiten brauchst du einen Server – er lädt die Seite.",
   "addLinkSaving": "Seite wird gespeichert …",
-  "shareNoLink": "Im Geteilten ist kein Link."
+  "shareNoLink": "Im Geteilten ist kein Link.",
+  "shareConfirmTitle": "Diese Seite in readr speichern?",
+  "shareConfirmSave": "Speichern"
 }

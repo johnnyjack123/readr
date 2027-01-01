@@ -1154,7 +1154,7 @@ abstract class AppLocalizations {
   /// No description provided for @errorRateLimited.
   ///
   /// In en, this message translates to:
-  /// **'Too many attempts. Please wait a minute.'**
+  /// **'Too many attempts. Please wait a while and try again.'**
   String get errorRateLimited;
 
   /// No description provided for @errorSignedOut.
@@ -2272,6 +2272,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'There\'s no link in what was shared.'**
   String get shareNoLink;
+
+  /// No description provided for @shareConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save this page to readr?'**
+  String get shareConfirmTitle;
+
+  /// No description provided for @shareConfirmSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get shareConfirmSave;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

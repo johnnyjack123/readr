@@ -695,7 +695,7 @@
       }
     }
   },
-  "errorRateLimited": "Too many attempts. Please wait a minute.",
+  "errorRateLimited": "Too many attempts. Please wait a while and try again.",
   "errorSignedOut": "You're not signed in.",
   "errorNotReadr": "There's no readr server at this address.",
   "errorInvalidServerAddress": "The server address is invalid.",
@@ -1106,5 +1106,7 @@
   "addLinkTitle": "Save web page",
   "addLinkNeedsServer": "Saving web pages needs a server: it fetches the page.",
   "addLinkSaving": "Saving the page…",
-  "shareNoLink": "There's no link in what was shared."
+  "shareNoLink": "There's no link in what was shared.",
+  "shareConfirmTitle": "Save this page to readr?",
+  "shareConfirmSave": "Save"
 }
