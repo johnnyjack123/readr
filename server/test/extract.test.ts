@@ -10,6 +10,17 @@ const prose = Array.from(
     'Legt man eine elektrische Spannung an, verformt sich der Kristall mechanisch und umgekehrt.</p>',
 ).join('\n');
 
+test('a page full of unclosed scripts and styles is read quickly', () => {
+  // Stripping these with the lazy regexes used before took about half a minute.
+  const junk = '<style>'.repeat(100_000) + '<script>'.repeat(100_000);
+  const page = `<html><head><title>Walfang</title></head><body><article><h1>Walfang</h1>${prose}</article>${junk}</body></html>`;
+  const started = performance.now();
+  const article = extractArticle(page, 'https://example.com/walfang');
+  assert.ok(performance.now() - started < 5_000, `took ${Math.round(performance.now() - started)} ms`);
+  assert.ok(article);
+  assert.equal(findAll(article.content, 'p').length, 6);
+});
+
 test('image components hand their real URL to the placeholder inside', () => {
   const placeholder = `data:image/svg+xml;base64,${'PHN2Zz4'.repeat(100)}`;
   const html = `<!doctype html><html lang="de"><head><title>Quarz</title></head><body><article>

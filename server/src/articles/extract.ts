@@ -1,6 +1,7 @@
 import { Readability } from '@mozilla/readability';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { resolveUrl, sanitizeDom, type CleanNode, type DomNode } from './sanitize.js';
+import { scanMarkup } from '../util/html.js';
 
 /** Result of running Readability on a page. */
 export interface ExtractedArticle {
@@ -90,11 +91,16 @@ function cleanByline(raw: string | null | undefined): string | null {
 }
 
 // Scripts never run (jsdom default) but their text still costs parse time and memory;
-// JSON-LD is kept because Readability reads author and date from it.
+// JSON-LD is kept because Readability reads author and date from it. One linear pass
+// (see scanMarkup): the regexes used before stalled the server on crafted pages.
 function stripHeavyMarkup(html: string): string {
-  return html
-    .replace(/<script\b([^>]*)>[\s\S]*?<\/script\s*>/gi, (match, attrs: string) => (/ld\+json/i.test(attrs) ? match : ''))
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, '');
+  const parts: string[] = [];
+  scanMarkup(html, {
+    text: (text) => parts.push(text),
+    tag: ({ raw }) => parts.push(raw),
+    drop: ({ name, raw }) => name === 'style' || (name === 'script' && !/ld\+json/i.test(raw)),
+  });
+  return parts.join('');
 }
 
 /** Custom elements that stand for an image: `<a-img>` (heise), `<amp-img>`. */

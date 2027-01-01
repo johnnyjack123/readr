@@ -5,10 +5,22 @@ import yauzl from 'yauzl';
 import yazl from 'yazl';
 
 /**
+ * Most entries an archive may have. Each costs about 700 bytes of heap, so a crafted file
+ * with millions of empty entries would exhaust the server's memory while being indexed.
+ * Books and comics have hundreds to a few thousand.
+ */
+export const MAX_ZIP_ENTRIES = 20_000;
+
+/** Most uncompressed bytes one {@link ZipReader} hands out over all its reads. */
+const MAX_TOTAL_BYTES = 512 * 1024 * 1024;
+
+/**
  * Random-access reader for zip archives (EPUB, CBZ) that reads entries on demand instead
  * of inflating the whole archive.
  */
 export class ZipReader {
+  private budget = MAX_TOTAL_BYTES;
+
   private constructor(
     private readonly zip: yauzl.ZipFile,
     private readonly entries: Map<string, yauzl.Entry>,
@@ -20,17 +32,27 @@ export class ZipReader {
    * @param guard - File guard that must allow reading `path`.
    * @param path - Archive path.
    * @returns The reader; call {@link close} when done.
-   * @throws {Error} If the file is not a valid zip.
+   * @throws {Error} If the file is not a valid zip or has more than {@link MAX_ZIP_ENTRIES} entries.
    * @throws {FsGuardError} If the guard refuses to read `path`.
    */
   static async open(guard: Guard, path: string): Promise<ZipReader> {
     // yauzl opens the file itself.
     guard.check('read', path);
     const zip = await yauzl.openPromise(path, { lazyEntries: true, autoClose: false });
+    const tooMany = (): Error => new Error(`The archive has more than ${MAX_ZIP_ENTRIES} entries`);
+    if (zip.entryCount > MAX_ZIP_ENTRIES) {
+      zip.close();
+      throw tooMany();
+    }
     const entries = new Map<string, yauzl.Entry>();
     await new Promise<void>((resolve, reject) => {
       zip.on('entry', (entry: yauzl.Entry) => {
         entries.set(entry.fileName, entry);
+        if (entries.size > MAX_ZIP_ENTRIES) {
+          zip.close();
+          reject(tooMany());
+          return;
+        }
         zip.readEntry();
       });
       zip.once('end', () => resolve());
@@ -50,13 +72,16 @@ export class ZipReader {
    *
    * @param name - Entry path inside the archive.
    * @param maxBytes - Refuse entries larger than this (zip bomb guard).
-   * @returns The content, or `null` if missing or too large.
+   * @returns The content, or `null` if missing, too large or past the reader's budget
+   *   (512 MiB over all reads).
    */
   async read(name: string, maxBytes = 32 * 1024 * 1024): Promise<Buffer | null> {
     const entry = this.entries.get(name);
-    if (!entry || entry.uncompressedSize > maxBytes) {
+    if (!entry || entry.uncompressedSize > maxBytes || entry.uncompressedSize > this.budget) {
       return null;
     }
+    // yauzl checks while inflating that an entry is no larger than it claims.
+    this.budget -= entry.uncompressedSize;
     const stream: Readable = await this.zip.openReadStreamPromise(entry);
     const chunks: Buffer[] = [];
     for await (const chunk of stream) {

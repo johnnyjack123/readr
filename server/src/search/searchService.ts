@@ -37,6 +37,13 @@ export interface SearchServiceDeps {
 // Bump to force a re-index of every book after changing the extraction logic.
 const INDEX_VERSION = 'v1';
 
+// Besides a book's signature, `search_state.signature` can hold an attempt in progress or a
+// failed one. A book in either state is not tried again until it changes: an attempt left
+// behind means the process died while indexing it, and a book that crashes the server or
+// throws every time must not do so again after each restart.
+const ATTEMPT = 'attempt:';
+const FAILED = 'failed:';
+
 /**
  * Full-text search over book contents with SQLite FTS5, indexed in the background.
  *
@@ -61,7 +68,12 @@ export class SearchService {
    */
   start(): void {
     for (const { userId, record } of this.deps.records.allActiveBooks()) {
-      if (this.storedSignature(userId, record.id) !== this.signatureOf(record)) {
+      const signature = this.signatureOf(record);
+      const stored = this.storedSignature(userId, record.id);
+      if (stored === ATTEMPT + signature) {
+        this.deps.log.warn({ bookId: record.id }, 'The server stopped while indexing this book; it stays unindexed until it changes');
+        this.setState(userId, record.id, FAILED + signature);
+      } else if (!settled(stored, signature)) {
         this.schedule(userId, record.id);
       }
     }
@@ -95,7 +107,7 @@ export class SearchService {
       this.remove(userId, record.id);
       return;
     }
-    if (this.storedSignature(userId, record.id) !== this.signatureOf(record)) {
+    if (!settled(this.storedSignature(userId, record.id), this.signatureOf(record))) {
       this.schedule(userId, record.id);
     }
   }
@@ -156,6 +168,20 @@ export class SearchService {
     return row?.signature ?? null;
   }
 
+  /** Stores a book's index state; `null` removes it. */
+  private setState(userId: string, bookId: string, signature: string | null): void {
+    if (signature === null) {
+      this.deps.db.prepare('DELETE FROM search_state WHERE user_id = ? AND book_id = ?').run(userId, bookId);
+      return;
+    }
+    this.deps.db
+      .prepare(
+        `INSERT INTO search_state (user_id, book_id, signature, indexed_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(user_id, book_id) DO UPDATE SET signature = excluded.signature, indexed_at = excluded.indexed_at`,
+      )
+      .run(userId, bookId, signature, Date.now());
+  }
+
   private remove(userId: string, bookId: string): void {
     transaction(this.deps.db, () => {
       this.deps.db.prepare('DELETE FROM search_docs WHERE user_id = ? AND book_id = ?').run(userId, bookId);
@@ -208,24 +234,35 @@ export class SearchService {
       return;
     }
     const signature = this.signatureOf(record);
-    if (this.storedSignature(userId, bookId) === signature) {
+    const previous = this.storedSignature(userId, bookId);
+    if (settled(previous, signature)) {
       return;
     }
     const workDir = await this.deps.files.createWorkDir('-index');
     try {
-      const units = await extractUnits(userId, indexSourceOf(record), {
-        files: this.deps.files,
-        pdfText: this.deps.pdfText,
-        workDir,
-        signal: this.abort.signal,
-      });
+      this.setState(userId, bookId, ATTEMPT + signature);
+      let units: Awaited<ReturnType<typeof extractUnits>>;
+      try {
+        units = await extractUnits(userId, indexSourceOf(record), {
+          files: this.deps.files,
+          pdfText: this.deps.pdfText,
+          workDir,
+          signal: this.abort.signal,
+        });
+      } catch (error) {
+        // A stop aborts the extraction, and the next start tries again.
+        this.setState(userId, bookId, this.stopped ? previous : FAILED + signature);
+        throw error;
+      }
       if (units === 'missing') {
         // Retried by onFileStored once the upload arrives.
+        this.setState(userId, bookId, previous);
         return;
       }
       // The book may have changed while we were extracting; index only what is current.
       const latest = this.deps.records.get(userId, 'book', bookId);
       if (!latest || latest.fields.deleted === true || this.signatureOf(latest) !== signature) {
+        this.setState(userId, bookId, previous);
         this.schedule(userId, bookId);
         return;
       }
@@ -236,15 +273,24 @@ export class SearchService {
         for (const unit of units) {
           insert.run(userId, bookId, unit.page ?? null, unit.section ?? null, unit.text);
         }
-        db.prepare(
-          `INSERT INTO search_state (user_id, book_id, signature, indexed_at) VALUES (?, ?, ?, ?)
-           ON CONFLICT(user_id, book_id) DO UPDATE SET signature = excluded.signature, indexed_at = excluded.indexed_at`,
-        ).run(userId, bookId, signature, Date.now());
+        this.setState(userId, bookId, signature);
       });
     } finally {
       await this.deps.files.removeWorkDir(workDir);
     }
   }
+}
+
+/**
+ * Whether a book needs no indexing: it is indexed with this signature, or an attempt with it
+ * failed or never finished.
+ *
+ * @param stored - The stored state.
+ * @param signature - The book's current signature.
+ * @returns True if the book is left alone.
+ */
+function settled(stored: string | null, signature: string): boolean {
+  return stored === signature || stored === FAILED + signature || stored === ATTEMPT + signature;
 }
 
 /**

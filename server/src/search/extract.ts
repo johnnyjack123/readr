@@ -4,7 +4,7 @@ import type { FileStore } from '../files/fileStore.js';
 import { linesToText, type TextLayer } from '../ocr/textLayer.js';
 import type { SyncRecord } from '../sync/merge.js';
 import type { PdfTextExtractor } from '../tools/pdf.js';
-import { decodeEntities, decodeText, htmlToText } from '../util/html.js';
+import { decodeEntities, decodeText, htmlToText, scanMarkup } from '../util/html.js';
 import { ZipReader } from '../util/zip.js';
 
 /** One indexable unit: a PDF page or a reading section (SYNC.md §5 locators). */
@@ -29,6 +29,9 @@ export interface IndexSource {
 
 /** Largest text file indexed; protects memory on small hosts. */
 const MAX_TEXT_BYTES = 64 * 1024 * 1024;
+
+/** Most text kept from one EPUB (UTF-16 code units); later sections are left out. */
+const MAX_BOOK_TEXT = 64 * 1024 * 1024;
 
 const MIME_KIND: Readonly<Record<string, IndexSource['kind']>> = {
   'application/pdf': 'pdf',
@@ -155,34 +158,57 @@ export async function extractEpub(guard: Guard, path: string): Promise<IndexUnit
     const opfDir = posix.dirname(opfPath);
 
     const manifest = new Map<string, string>();
-    for (const [tag] of opf.matchAll(/<(?:opf:)?item\b[^>]*>/g)) {
-      const id = attr(tag, 'id');
-      const href = attr(tag, 'href');
-      if (id && href) {
-        manifest.set(id, href);
-      }
-    }
-    const spine = [...opf.matchAll(/<(?:opf:)?itemref\b[^>]*>/g)].map(([tag]) => attr(tag, 'idref'));
+    const spine: (string | null)[] = [];
+    scanMarkup(opf, {
+      tag: ({ name, closing, raw }) => {
+        if (closing) {
+          return;
+        }
+        if (name === 'item' || name === 'opf:item') {
+          const id = attr(raw, 'id');
+          const href = attr(raw, 'href');
+          if (id && href) {
+            manifest.set(id, href);
+          }
+        } else if (name === 'itemref' || name === 'opf:itemref') {
+          spine.push(attr(raw, 'idref'));
+        }
+      },
+    });
 
     const units: IndexUnit[] = [];
+    let kept = 0;
     for (const [section, idref] of spine.entries()) {
       const href = idref ? manifest.get(idref) : undefined;
-      if (!href) {
+      const name = href ? entryName(href) : null;
+      if (name === null) {
         continue;
       }
-      const entryPath = posix.normalize(posix.join(opfDir === '.' ? '' : opfDir, decodeURIComponent(href.split('#')[0] ?? '')));
-      const content = await zip.read(entryPath);
+      const content = await zip.read(posix.normalize(posix.join(opfDir === '.' ? '' : opfDir, name)));
       if (!content) {
         continue;
       }
       const text = htmlToText(decodeText(content));
       if (text.length > 0) {
         units.push({ section, text });
+        kept += text.length;
+        if (kept > MAX_BOOK_TEXT) {
+          break;
+        }
       }
     }
     return units;
   } finally {
     zip.close();
+  }
+}
+
+/** The archive entry a manifest `href` points to, or `null` for a malformed one. */
+function entryName(href: string): string | null {
+  try {
+    return decodeURIComponent(href.split('#')[0] ?? '');
+  } catch {
+    return null;
   }
 }
 
